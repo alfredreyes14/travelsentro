@@ -40,9 +40,8 @@ export default async function UsersPage() {
         userId: profile.id,
       });
       if (factorsError) {
-        console.error("Failed to load two-step login status", {
+        logError("Failed to load two-step login status", factorsError, {
           userId: profile.id,
-          code: factorsError.code,
         });
       }
       twoStepOn[profile.id] = (data?.factors ?? []).some(

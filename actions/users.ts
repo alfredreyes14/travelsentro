@@ -253,7 +253,7 @@ export async function resetTwoStepLogin(id: string): Promise<ActionResult> {
     userId: id,
   });
   if (listError || !data) {
-    console.error("Could not list two-step factors", { userId: id, code: listError?.code });
+    logError("Could not list two-step factors", listError, { userId: id });
     return { ok: false, error: GENERIC_ERROR_MESSAGE };
   }
 
@@ -263,7 +263,7 @@ export async function resetTwoStepLogin(id: string): Promise<ActionResult> {
       userId: id,
     });
     if (error) {
-      console.error("Could not remove a two-step factor", { userId: id, code: error.code });
+      logError("Could not remove a two-step factor", error, { userId: id });
       return { ok: false, error: GENERIC_ERROR_MESSAGE };
     }
   }
