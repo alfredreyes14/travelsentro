@@ -46,9 +46,17 @@ begin
 end;
 $$;
 
+-- Signed in with password + authenticator code (aal2), as every admin and
+-- staff session must be (20261128140000_require_two_step_login).
 create function pg_temp.as_user(u uuid) returns void
 language sql as $$
-  select set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+  select set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated', 'aal', 'aal2')::text, true);
+$$;
+
+-- Signed in with the password only (aal1): before the 6-digit code.
+create function pg_temp.as_user_password_only(u uuid) returns void
+language sql as $$
+  select set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated', 'aal', 'aal1')::text, true);
 $$;
 
 create function pg_temp.affected(stmt text) returns int
@@ -132,6 +140,30 @@ select pg_temp.check((select count(*) from profiles) >= 5, 'admin: sees every pr
 select pg_temp.check(
   pg_temp.affected($$update profiles set permissions = '{"quotes": {"read": true}}' where id = '00000000-0000-0000-0000-0000000000a1'$$) = 1,
   'admin: can change staff permissions');
+reset role;
+
+-- Password only (no authenticator code yet): nothing, even for an admin ---------
+select pg_temp.as_user_password_only('00000000-0000-0000-0000-0000000000a4');
+set local role authenticated;
+select pg_temp.check((select count(*) from contacts) = 0, 'admin, password only: cannot read leads');
+select pg_temp.check((select count(*) from faqs where question = 'Perm Q') = 0, 'admin, password only: cannot read draft FAQs');
+select pg_temp.check((select count(*) from profiles) = 1, 'admin, password only: sees only their own profile');
+select pg_temp.check(
+  pg_temp.affected($$update profiles set permissions = '{"quotes": {"read": true}}' where id = '00000000-0000-0000-0000-0000000000a1'$$) = 0,
+  'admin, password only: cannot change staff permissions');
+select pg_temp.check(not public.is_admin('00000000-0000-0000-0000-0000000000a4'), 'admin, password only: is_admin() is false');
+select pg_temp.check((select count(*) from packages where name = 'Perm Draft') = 0, 'admin, password only: cannot read draft packages');
+reset role;
+select pg_temp.as_user_password_only('00000000-0000-0000-0000-0000000000a2');
+set local role authenticated;
+select pg_temp.check((select count(*) from contacts) = 0, 'staff with leads access, password only: cannot read leads');
+select pg_temp.check(not public.has_module_permission('00000000-0000-0000-0000-0000000000a2', 'leads', 'read'),
+  'staff, password only: has_module_permission() is false');
+reset role;
+-- No aal claim at all (an old-style token) counts as password only.
+select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000000000a4', 'role', 'authenticated')::text, true);
+set local role authenticated;
+select pg_temp.check((select count(*) from contacts) = 0, 'admin, no aal claim: cannot read leads');
 reset role;
 
 -- Staff cannot grant themselves anything.

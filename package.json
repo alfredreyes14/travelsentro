@@ -11,6 +11,7 @@
     "seed:admin": "tsx --env-file=.env.local scripts/seed-admin.ts",
     "seed:partners": "tsx --env-file=.env.local scripts/seed-partner-logos.ts",
     "ban:inactive-accounts": "tsx --env-file=.env.local scripts/ban-inactive-accounts.ts",
+    "reset:two-step-login": "tsx --env-file=.env.local scripts/reset-two-step-login.ts",
     "verify:permission-denial": "tsx --env-file=.env.local scripts/verify-permission-denial.ts",
     "verify:r2-storage": "tsx --env-file=.env.local scripts/verify-r2-storage.ts",
     "verify:r2-private": "tsx --env-file=.env.local scripts/verify-r2-private.ts",
