@@ -16,6 +16,11 @@
 --     They are now callable by the service role only; the server code that
 --     uses them does its checks first.
 --
+-- (3) Cleanup. An earlier version of this migration (20261118120000) added
+--     "active staff can read ..." policies and is_staff(). Where it ran, those
+--     policies would let any active staff member read every lead, bypassing
+--     module permissions. Remove them if present.
+--
 -- Data is untouched. Existing profiles keep their current is_active value.
 
 -- ============================================================================
@@ -53,3 +58,20 @@ revoke execute on function public.set_contact_opted_out(uuid)
   from public, anon, authenticated;
 grant execute on function public.set_contact_opted_out(uuid)
   to service_role;
+
+-- ============================================================================
+-- (3) Cleanup of the earlier version's policies
+-- ============================================================================
+drop policy if exists "active staff can read all contacts" on public.contacts;
+drop policy if exists "active staff can read all inquiries" on public.inquiries;
+drop policy if exists "active staff can read all messages" on public.messages;
+drop policy if exists "active staff can read contact documents" on public.contact_documents;
+drop policy if exists "active staff can read contact logs" on public.contact_logs;
+drop policy if exists "active staff can read message clicks" on public.message_clicks;
+drop policy if exists "active staff can read follow-up settings" on public.follow_up_settings;
+drop policy if exists "active staff can read messenger threads" on public.messenger_threads;
+drop policy if exists "active staff can read stage phrases" on public.messenger_stage_phrases;
+drop policy if exists "active staff can read messenger sync state" on public.messenger_sync_state;
+drop policy if exists "active staff can read meta lead sync runs" on public.meta_lead_sync_runs;
+
+drop function if exists public.is_staff();
