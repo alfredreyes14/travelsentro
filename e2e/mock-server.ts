@@ -7,6 +7,9 @@
  *   /semaphore     Semaphore SMS: accepts texts
  *   /graph/v25.0/* Meta Graph API: Messenger conversations and lead ad
  *                  forms/leads (set by tests)
+ *   /turnstile/siteverify  Cloudflare Turnstile: token "e2e-pass" passes,
+ *                  "e2e-other-action" passes for another form, "e2e-down"
+ *                  answers 500, anything else fails
  *
  * Tests read what was "sent" and set up Messenger chats through:
  *   GET  /__requests          everything received so far
@@ -91,6 +94,21 @@ const server = createServer(async (req, res) => {
         created_at: new Date().toISOString(),
       }))
     );
+  }
+
+  // ---- Cloudflare Turnstile
+  if (url.pathname === "/turnstile/siteverify") {
+    const token = String((body as Record<string, string>)?.response ?? "");
+    if (token === "e2e-down") return json(500, { error: "down" });
+    if (token === "e2e-pass" || token === "e2e-other-action") {
+      return json(200, {
+        success: true,
+        "error-codes": [],
+        action: token === "e2e-pass" ? "inquiry" : "newsletter",
+        hostname: "localhost",
+      });
+    }
+    return json(200, { success: false, "error-codes": ["invalid-input-response"] });
   }
 
   // ---- Meta Graph API

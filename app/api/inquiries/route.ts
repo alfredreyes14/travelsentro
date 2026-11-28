@@ -6,6 +6,8 @@ import { inquiryRequestSchema } from "@/lib/crm/inquiry-schema";
 import { sendInternalNotificationEmails } from "@/lib/crm/notify-staff";
 import { submitToFormspree } from "@/lib/formspree";
 import { FROM_EMAIL, resend } from "@/lib/resend";
+import { checkInquiryRateLimit, clientIp, INQUIRY_WINDOW_SECONDS } from "@/lib/spam/rate-limit";
+import { verifyTurnstileToken } from "@/lib/spam/turnstile";
 import { createServiceClient } from "@/lib/supabase/service";
 
 /**
@@ -38,9 +40,42 @@ export async function POST(request: Request) {
     return Response.json({ ok: true });
   }
 
-  // record_inquiry() is service-role only, so the validation and honeypot
-  // above can't be skipped by calling it with the public key.
+  // Spam protection, cheapest rejection first: the Turnstile "are you
+  // human?" token, then the per-visitor rate limit (5 an hour). Both run
+  // before anything is written or emailed. Logs carry only error codes.
+  const ip = clientIp(request.headers);
+  const human = await verifyTurnstileToken(
+    parsed.data.turnstileToken,
+    ip,
+    parsed.data.requestId
+  );
+  if (!human.ok) {
+    console.warn("Inquiry rejected: Turnstile check failed", {
+      reason: human.reason,
+      codes: human.codes.join(","),
+    });
+    return human.reason === "unavailable"
+      ? Response.json({ ok: false, error: "verification_unavailable" }, { status: 503 })
+      : Response.json({ ok: false, error: "verification_failed" }, { status: 403 });
+  }
+  if (human.skipped) {
+    console.warn("Inquiry accepted without a Turnstile check: TURNSTILE_SECRET_KEY is not set");
+  }
+
+  // record_inquiry() and check_inquiry_rate_limit() are service-role only,
+  // so the checks above can't be skipped by calling them with the public key.
   const supabase = createServiceClient();
+
+  const limit = await checkInquiryRateLimit(supabase, ip, parsed.data.requestId);
+  if (!limit.allowed) {
+    return Response.json(
+      { ok: false, error: "rate_limited" },
+      { status: 429, headers: { "Retry-After": String(INQUIRY_WINDOW_SECONDS) } }
+    );
+  }
+  if (limit.failedOpen) {
+    console.error("Inquiry rate limit check failed; submission allowed");
+  }
   const { data, error } = await supabase.rpc("record_inquiry", {
     p_request_id: parsed.data.requestId,
     p_email: parsed.data.email,
