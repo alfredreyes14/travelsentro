@@ -8,7 +8,7 @@ import { FROM_EMAIL, resend } from "@/lib/resend";
 import { checkInquiryRateLimit, clientIp, INQUIRY_WINDOW_SECONDS } from "@/lib/spam/rate-limit";
 import { verifyTurnstileToken } from "@/lib/spam/turnstile";
 import { createServiceClient } from "@/lib/supabase/service";
-import { logError } from "@/lib/log";
+import { logError, logWarn } from "@/lib/log";
 
 /**
  * This project's first Route Handler (D-01) -- the single write path every
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
     parsed.data.requestId
   );
   if (!human.ok) {
-    console.warn("Inquiry rejected: Turnstile check failed", {
+    logWarn("Inquiry rejected: Turnstile check failed", {
       reason: human.reason,
       codes: human.codes.join(","),
     });
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
       : Response.json({ ok: false, error: "verification_failed" }, { status: 403 });
   }
   if (human.skipped) {
-    console.warn("Inquiry accepted without a Turnstile check: TURNSTILE_SECRET_KEY is not set");
+    logWarn("Inquiry accepted without a Turnstile check: TURNSTILE_SECRET_KEY is not set");
   }
 
   // record_inquiry() and check_inquiry_rate_limit() are service-role only,
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
     );
   }
   if (limit.failedOpen) {
-    console.error("Inquiry rate limit check failed; submission allowed");
+    logError("Inquiry rate limit check failed; submission allowed");
   }
   const { data, error } = await supabase.rpc("record_inquiry", {
     p_request_id: parsed.data.requestId,
