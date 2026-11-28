@@ -10,6 +10,7 @@ import {
 import type { VoucherStatus, VoucherType } from "@/lib/vouchers/status";
 import { contactLabel } from "@/lib/crm/contact-label";
 import type { Database } from "@/types/database";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
   title: "Vouchers | TravelSentro Admin",
@@ -37,16 +38,13 @@ export default async function AdminVouchersPage() {
   ]);
 
   if (vouchersResult.error) {
-    console.error("Failed to load vouchers:", vouchersResult.error.message);
+    logError("Failed to load vouchers", vouchersResult.error);
   }
   if (partnersResult.error) {
-    console.error(
-      "Failed to load voucher partners:",
-      partnersResult.error.message
-    );
+    logError("Failed to load voucher partners", partnersResult.error);
   }
   if (contactsResult.error) {
-    console.error("Failed to load contacts:", contactsResult.error.message);
+    logError("Failed to load contacts", contactsResult.error);
   }
 
   const vouchers: VoucherListItem[] = (

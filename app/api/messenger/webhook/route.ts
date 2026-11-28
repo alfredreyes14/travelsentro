@@ -12,6 +12,7 @@ import { flushMetaOutboxSafely } from "@/lib/meta-sync/schedule";
 import { isLabelRemoval, stageForLabel } from "@/lib/meta-sync/stages";
 import { buildGreeting, sendMessengerText, verifySignature } from "@/lib/messenger/webhook";
 import { createClient } from "@/lib/supabase/server";
+import { logError, logInfo } from "@/lib/log";
 
 /**
  * Meta's one-time webhook verification handshake (Messenger Platform docs):
@@ -80,7 +81,7 @@ export async function POST(request: Request) {
   try {
     payload = JSON.parse(rawBody) as MessengerWebhookPayload;
   } catch (err) {
-    console.error("Messenger webhook: malformed JSON body", err);
+    logError("Messenger webhook: malformed JSON body", err);
     return Response.json({ ok: true });
   }
 
@@ -101,7 +102,7 @@ export async function POST(request: Request) {
       // no message text, no raw payload. `ref` is safe to keep when it's
       // an internal package slug; follow-up refs (fu_<token>) are logged
       // only as "follow-up", since a token links to a contact.
-      console.log("Messenger webhook event:", {
+      logInfo("Messenger webhook event", {
         hasReferral: Boolean(referral),
         ref: referral?.ref?.startsWith(FOLLOW_UP_REF_PREFIX) ? "follow-up" : referral?.ref,
         hasMessage: Boolean(event.message),
@@ -129,7 +130,7 @@ export async function POST(request: Request) {
           }
           await sendMessengerText(senderId, buildGreeting(packageName));
         } catch (err) {
-          console.error("Messenger auto-greeting failed", err);
+          logError("Messenger auto-greeting failed", err);
         }
       });
       if (ref?.startsWith(FOLLOW_UP_REF_PREFIX)) touchedCrm = true;
@@ -141,7 +142,7 @@ export async function POST(request: Request) {
       const psid = value.user?.id;
       const labelName = value.label?.page_label_name;
       // Confirms the real action values in the logs (no PII).
-      console.log("Messenger inbox label change:", {
+      logInfo("Messenger inbox label change", {
         action: value.action,
         isStageLabel: stageForLabel(labelName) !== null,
       });

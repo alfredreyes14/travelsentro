@@ -19,6 +19,7 @@ import {
 import { buildMessengerLink } from "@/lib/messenger/link";
 import { CONTACT_EMAIL, CONTACT_ADDRESS, INSTAGRAM_URL } from "@/lib/constants";
 import type { Database } from "@/types/database";
+import { logError } from "@/lib/log";
 
 const FOOTER_LINKS = [
   { href: "/", label: "Home" },
@@ -70,7 +71,7 @@ export default async function PublicLayout({
     .order("created_at", { ascending: true });
 
   if (upsellItemsError) {
-    console.error("Failed to load upsell items:", upsellItemsError.message);
+    logError("Failed to load upsell items", upsellItemsError);
   }
 
   const upsellItems: UpsellItemDisplay[] = ((rawUpsellItems ?? []) as UpsellItemRow[])

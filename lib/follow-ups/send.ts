@@ -12,6 +12,7 @@ import { signContactId } from "@/lib/unsubscribe-token";
 
 import { buildTrackedUrl } from "./links";
 import { toFollowUpSequence, type FollowUpSequence } from "./templates";
+import { logError } from "@/lib/log";
 
 /**
  * The one send path for follow-ups, shared by staff actions
@@ -103,7 +104,7 @@ export async function nextFollowUps(
     .select("contact_id, sequence, sent_count")
     .in("contact_id", contactIds);
 
-  if (error) console.error("nextFollowUps failed:", error.message);
+  if (error) logError("nextFollowUps failed", error);
   for (const row of data ?? []) {
     next.set(row.contact_id, {
       sequence: toFollowUpSequence(row.sequence),
@@ -131,7 +132,7 @@ export async function latestPackageNames(
     .not("package_id", "is", null)
     .order("created_at", { ascending: false });
 
-  if (error) console.error("latestPackageNames failed:", error.message);
+  if (error) logError("latestPackageNames failed", error);
   for (const row of (data ?? []) as unknown as {
     contact_id: string;
     packages: { name: string } | null;
@@ -163,10 +164,10 @@ async function logAndAdvance(
   if (rows.length === 0) return summary;
 
   for (const row of failures) {
-    console.error(
-      `Follow-up ${row.channel} to contact ${row.contact_id} failed:`,
-      row.failure_reason ?? "unknown reason"
-    );
+    logError("Follow-up send failed", row.failure_reason ?? "unknown reason", {
+      channel: row.channel,
+      contactId: row.contact_id,
+    });
   }
 
   const { data, error } = await supabase
@@ -176,7 +177,7 @@ async function logAndAdvance(
   if (error) {
     // The messages went out; only the log failed. Clicks on their links
     // still reach the chat (the route redirects unknown tokens too).
-    console.error("Follow-up message log failed:", error.message);
+    logError("Follow-up message log failed", error);
     return summary;
   }
 
@@ -188,7 +189,7 @@ async function logAndAdvance(
       p_message_ids: sentIds,
     });
     if (stageError) {
-      console.error("mark_follow_ups_sent failed:", stageError.message);
+      logError("mark_follow_ups_sent failed", stageError);
     }
   }
 

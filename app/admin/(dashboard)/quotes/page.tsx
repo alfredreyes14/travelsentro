@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/admin/page-header";
 import { QuoteTable, type QuoteListItem } from "@/components/admin/quote-table";
 import { Button } from "@/components/ui/button";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
   title: "Quotes | TravelSentro Admin",
@@ -22,7 +23,7 @@ export default async function AdminQuotesPage() {
     .select("id, quote_no, title, customer_name, updated_at, contacts(name)")
     .order("updated_at", { ascending: false });
 
-  if (error) console.error("Failed to load quotes:", error.message);
+  if (error) logError("Failed to load quotes", error);
 
   // The embedded contact is a to-one join; the generated types model it as an
   // array, so cast (same approach as the vouchers page).

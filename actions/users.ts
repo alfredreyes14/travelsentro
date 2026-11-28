@@ -8,6 +8,7 @@ import { normalizePermissions } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/lib/action-result";
 import type { Database } from "@/types/database";
+import { logError } from "@/lib/log";
 
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
@@ -204,7 +205,7 @@ export async function deactivateAccount(id: string): Promise<ActionResult> {
     { ban_duration: "876000h" }
   );
   if (banError) {
-    console.error(`Could not block login for ${id}:`, banError);
+    logError("Could not block login", banError, { userId: id });
     return { ok: false, error: GENERIC_ERROR_MESSAGE };
   }
 

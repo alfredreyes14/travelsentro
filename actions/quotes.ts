@@ -11,6 +11,7 @@ import {
 } from "@/components/admin/quote-form-schema";
 import { quoteValuesToRow, type QuoteSource } from "@/lib/quotes/quote-row";
 import { packageRowToContentValues } from "@/lib/packages/package-content";
+import { logError } from "@/lib/log";
 
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
@@ -43,7 +44,7 @@ export async function createQuote(
     .single();
 
   if (error || !data) {
-    console.error("createQuote failed:", error?.message);
+    logError("createQuote failed", error);
     return { ok: false, error: GENERIC_ERROR_MESSAGE };
   }
 
@@ -72,7 +73,7 @@ export async function updateQuote(
     .select("id");
 
   if (error) {
-    console.error("updateQuote failed:", error.message);
+    logError("updateQuote failed", error);
     return { ok: false, error: GENERIC_ERROR_MESSAGE };
   }
   if (!data || data.length === 0) {
@@ -91,7 +92,7 @@ export async function deleteQuote(id: string): Promise<ActionResult> {
   const { error } = await supabase.from("quotes").delete().eq("id", id);
 
   if (error) {
-    console.error("deleteQuote failed:", error.message);
+    logError("deleteQuote failed", error);
     return { ok: false, error: "Something went wrong deleting that quote. Please try again." };
   }
 
@@ -125,7 +126,7 @@ export async function getPackageQuoteValues(
     .maybeSingle();
 
   if (error) {
-    console.error("getPackageQuoteValues failed:", error.message);
+    logError("getPackageQuoteValues failed", error);
     return { ok: false, error: "Couldn't load that package. Please try again." };
   }
   if (!data) {
@@ -158,7 +159,7 @@ export async function linkQuoteToContact(
     .select("id");
 
   if (error) {
-    console.error("linkQuoteToContact failed:", error.message);
+    logError("linkQuoteToContact failed", error);
     return { ok: false, error: GENERIC_ERROR_MESSAGE };
   }
   if (!data || data.length === 0) {
@@ -189,7 +190,7 @@ export async function unlinkQuoteFromContact(
     .eq("contact_id", contactId);
 
   if (error) {
-    console.error("unlinkQuoteFromContact failed:", error.message);
+    logError("unlinkQuoteFromContact failed", error);
     return { ok: false, error: GENERIC_ERROR_MESSAGE };
   }
 

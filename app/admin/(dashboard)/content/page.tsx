@@ -31,6 +31,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import type { Database } from "@/types/database";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
   title: "Site Content | TravelSentro Admin",
@@ -98,29 +99,26 @@ export default async function AdminContentPage() {
   ]);
 
   if (heroSlidesError) {
-    console.error("Failed to load hero slides:", heroSlidesError.message);
+    logError("Failed to load hero slides", heroSlidesError);
   }
   if (testimonialsError) {
-    console.error("Failed to load testimonials:", testimonialsError.message);
+    logError("Failed to load testimonials", testimonialsError);
   }
   if (upsellItemsError) {
-    console.error("Failed to load upsell items:", upsellItemsError.message);
+    logError("Failed to load upsell items", upsellItemsError);
   }
   if (publishedPackagesError) {
-    console.error(
-      "Failed to load published packages:",
-      publishedPackagesError.message
-    );
+    logError("Failed to load published packages", publishedPackagesError);
   }
 
   if (faqsError) {
-    console.error("Failed to load FAQs:", faqsError.message);
+    logError("Failed to load FAQs", faqsError);
   }
   if (bookingTermsError) {
-    console.error("Failed to load booking terms:", bookingTermsError.message);
+    logError("Failed to load booking terms", bookingTermsError);
   }
   if (visaServicesError) {
-    console.error("Failed to load visa services:", visaServicesError.message);
+    logError("Failed to load visa services", visaServicesError);
   }
 
   const heroSlides: HeroSlideListItem[] = (heroSlideRows ?? []).map((row) => ({

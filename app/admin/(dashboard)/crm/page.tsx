@@ -18,6 +18,7 @@ import {
 import { applyNameTemplate } from "@/lib/crm/messages";
 import { chatUrl } from "@/lib/meta-sync/chats";
 import { MessengerTodo } from "@/components/admin/messenger-todo";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
   title: "Leads | TravelSentro Admin",
@@ -78,20 +79,20 @@ export default async function AdminCrmPage({
       p_window_days: MESSENGER_WINDOW_DAYS,
     }),
   ]);
-  if (chatsResult.error) console.error("Failed to load Messenger chats:", chatsResult.error.message);
+  if (chatsResult.error) logError("Failed to load Messenger chats", chatsResult.error);
   if (messengerDueResult.error) {
-    console.error("Failed to load Messenger follow-ups:", messengerDueResult.error.message);
+    logError("Failed to load Messenger follow-ups", messengerDueResult.error);
   }
   const { data: contacts, error } = contactsResult;
 
   if (error) {
-    console.error("Failed to load contacts:", error.message);
+    logError("Failed to load contacts", error);
   }
   if (activityResult.error) {
-    console.error("Failed to load lead activity dates:", activityResult.error.message);
+    logError("Failed to load lead activity dates", activityResult.error);
   }
   if (progressResult.error) {
-    console.error("Failed to load follow-up progress:", progressResult.error.message);
+    logError("Failed to load follow-up progress", progressResult.error);
   }
   const progressById = new Map(
     (progressResult.data ?? []).map((row) => [row.contact_id, toFollowUpProgress(row)])

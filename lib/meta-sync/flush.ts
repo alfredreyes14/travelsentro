@@ -14,6 +14,7 @@ import {
   sendCapiEvents,
 } from "./graph";
 import { isStageLabel, metaStageName } from "./stages";
+import { logError, logInfo } from "@/lib/log";
 
 /**
  * Sends what the database queued in meta_outbox (see the meta_stage_sync
@@ -70,7 +71,7 @@ export async function flushMetaOutbox(): Promise<MetaSyncResult> {
       .from("meta_outbox")
       .update({ sent_at: new Date().toISOString(), last_error: lastError })
       .in("id", ids);
-    if (updateError) console.error("meta_outbox update failed:", updateError.message);
+    if (updateError) logError("meta_outbox update failed", updateError);
   }
 
   async function fail(ids: number[], message: string) {
@@ -115,7 +116,7 @@ export async function flushMetaOutbox(): Promise<MetaSyncResult> {
           result.capiSent += fresh.length;
           await finish(fresh.map((r) => r.id), null);
         } catch (err) {
-          console.error("Conversions API send failed:", err);
+          logError("Conversions API send failed", err);
           await fail(fresh.map((r) => r.id), String(err));
         }
       }
@@ -168,13 +169,13 @@ export async function flushMetaOutbox(): Promise<MetaSyncResult> {
           result.labelsSynced += 1;
           await finish([row.id], null);
         } catch (err) {
-          console.error("Inbox label sync failed:", err);
+          logError("Inbox label sync failed", err);
           await fail([row.id], String(err));
         }
       }
     }
   }
 
-  console.log("Meta stage sync:", result);
+  logInfo("Meta stage sync", result);
   return result;
 }

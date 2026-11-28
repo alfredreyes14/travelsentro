@@ -9,6 +9,7 @@ import { PackageTable } from "@/components/admin/package-table";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import type { Database } from "@/types/database";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
   title: "Packages | TravelSentro Admin",
@@ -100,7 +101,7 @@ export default async function AdminPackagesPage() {
     .order("created_at", { ascending: false });
 
   if (error) {
-    console.error("Failed to load packages:", error.message);
+    logError("Failed to load packages", error);
   }
 
   // Every destination in the DB is offered in the filter, not just those
@@ -112,7 +113,7 @@ export default async function AdminPackagesPage() {
     .order("name", { ascending: true });
 
   if (destinationsError) {
-    console.error("Failed to load destinations:", destinationsError.message);
+    logError("Failed to load destinations", destinationsError);
   }
 
   // Embedded select — `as unknown as` is this codebase's convention for

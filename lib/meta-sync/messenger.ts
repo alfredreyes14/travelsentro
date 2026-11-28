@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 
 import { messengerUserName, pageTokenOrNull } from "./graph";
 import { extractEmails, extractPhoneKeys } from "./parse";
+import { logError } from "@/lib/log";
 
 /**
  * The webhook's database side (app/api/messenger/webhook/route.ts). Each
@@ -53,9 +54,9 @@ export async function recordInboundMessage(psid: string, text: string): Promise<
       p_emails: extractEmails(text),
       p_phone_keys: extractPhoneKeys(text),
     });
-    if (error) console.error("record_messenger_inbound failed:", error.message);
+    if (error) logError("record_messenger_inbound failed", error);
   } catch (err) {
-    console.error("Recording a Messenger message failed:", err);
+    logError("Recording a Messenger message failed", err);
   }
 }
 
@@ -66,10 +67,10 @@ export async function linkFollowUpChat(psid: string, token: string): Promise<str
       p_psid: psid,
       p_token: token,
     });
-    if (error) console.error("link_messenger_by_token failed:", error.message);
+    if (error) logError("link_messenger_by_token failed", error);
     return data?.[0]?.package_name ?? null;
   } catch (err) {
-    console.error("Linking a follow-up chat failed:", err);
+    logError("Linking a follow-up chat failed", err);
     return null;
   }
 }
@@ -80,8 +81,8 @@ export async function applyInboxStage(psid: string, stage: string): Promise<void
       p_psid: psid,
       p_stage: stage,
     });
-    if (error) console.error("apply_inbox_stage failed:", error.message);
+    if (error) logError("apply_inbox_stage failed", error);
   } catch (err) {
-    console.error("Applying an inbox stage label failed:", err);
+    logError("Applying an inbox stage label failed", err);
   }
 }

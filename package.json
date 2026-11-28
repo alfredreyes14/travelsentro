@@ -18,6 +18,7 @@
     "verify:password-reset-redirect": "tsx --env-file=.env.local scripts/verify-password-reset-redirect.ts",
     "verify:semaphore-error-handling": "tsx scripts/verify-semaphore-error-handling.ts",
     "verify:unsubscribe-token-secret": "tsx scripts/verify-unsubscribe-token-secret.ts",
+    "verify:log-redaction": "tsx scripts/verify-log-redaction.ts",
     "verify:bulk-email-status": "tsx scripts/verify-bulk-email-status-accuracy.ts",
     "verify:poster-extraction": "tsx scripts/verify-poster-extraction.ts",
     "verify:poster-extraction:live": "tsx --env-file=.env.local scripts/verify-poster-extraction.ts --live",

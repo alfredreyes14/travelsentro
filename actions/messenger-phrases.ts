@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { ActionResult } from "@/lib/action-result";
 import { requireModule } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
+import { logError } from "@/lib/log";
 
 /**
  * Saved-reply rules for the Messenger sync: when a staff message in a
@@ -37,7 +38,7 @@ export async function addStagePhrase(values: {
   });
   if (error?.code === "23505") return { ok: false, error: "That phrase is already a rule." };
   if (error) {
-    console.error("addStagePhrase failed:", error.message);
+    logError("addStagePhrase failed", error);
     return { ok: false, error: "Couldn't save the rule. Please try again." };
   }
 
@@ -51,7 +52,7 @@ export async function deleteStagePhrase(id: string): Promise<ActionResult> {
   const supabase = await createClient();
   const { error } = await supabase.from("messenger_stage_phrases").delete().eq("id", id);
   if (error) {
-    console.error("deleteStagePhrase failed:", error.message);
+    logError("deleteStagePhrase failed", error);
     return { ok: false, error: "Couldn't delete the rule. Please try again." };
   }
 

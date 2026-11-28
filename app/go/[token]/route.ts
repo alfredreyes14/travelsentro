@@ -7,6 +7,7 @@ import {
 } from "@/lib/follow-ups/links";
 import { scheduleMetaSync } from "@/lib/meta-sync/schedule";
 import { createPublicClient } from "@/lib/supabase/public";
+import { logError } from "@/lib/log";
 
 /**
  * Tracked chat button/link from a follow-up email or text:
@@ -43,7 +44,7 @@ async function recordClick(
       { p_token: token, p_target: target }
     );
     if (error) {
-      console.error("record_follow_up_click failed:", error.message);
+      logError("record_follow_up_click failed", error);
       return {};
     }
     const row = data?.[0];
@@ -51,7 +52,7 @@ async function recordClick(
       ? { name: row.contact_name, channel: row.channel, packageSlug: row.package_slug }
       : {};
   } catch (err) {
-    console.error("record_follow_up_click threw:", err);
+    logError("record_follow_up_click threw", err);
     return {};
   }
 }

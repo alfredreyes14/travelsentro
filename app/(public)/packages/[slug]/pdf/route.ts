@@ -1,6 +1,7 @@
 import { fetchPackageForPdf, renderPackagePdf } from "@/lib/pdf/package-pdf";
 import { createClient } from "@/lib/supabase/server";
 import { packageCodeFromSegment } from "@/lib/packages/package-url";
+import { logError } from "@/lib/log";
 
 /**
  * Public PDF download for a single published package. Same
@@ -30,7 +31,7 @@ export async function GET(
   try {
     buffer = await renderPackagePdf(pkg, logoSrc);
   } catch (err) {
-    console.error("renderPackagePdf failed:", err);
+    logError("renderPackagePdf failed", err);
     return Response.json({ error: "Failed to generate PDF" }, { status: 500 });
   }
 
