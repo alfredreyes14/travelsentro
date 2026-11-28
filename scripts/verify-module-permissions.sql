@@ -16,6 +16,12 @@ insert into auth.users (id, email, aud, role) values
   ('00000000-0000-0000-0000-0000000000a4', 'admin@perm.test', 'authenticated', 'authenticated'),
   ('00000000-0000-0000-0000-0000000000a5', 'inactive@perm.test', 'authenticated', 'authenticated');
 
+-- New profiles start inactive (20261120120000_lead_data_hardening); an admin
+-- turns them on. Do the same here; a1 stays as a fresh sign-up would.
+update profiles set is_active = true
+  where id in ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000a3',
+               '00000000-0000-0000-0000-0000000000a4', '00000000-0000-0000-0000-0000000000a5');
+
 update profiles set permissions = '{"leads": {"read": true}, "packages": {"read": true}}'
   where id = '00000000-0000-0000-0000-0000000000a2';
 update profiles set permissions = '{"packages": {"read": true, "create": true}, "content": {"read": true, "create": true}}'
@@ -59,8 +65,8 @@ $$;
 
 -- New accounts start with nothing.
 select pg_temp.check(
-  (select permissions = '{}'::jsonb and role = 'staff' from profiles where id = '00000000-0000-0000-0000-0000000000a1'),
-  'new account: staff with no permissions');
+  (select permissions = '{}'::jsonb and role = 'staff' and not is_active from profiles where id = '00000000-0000-0000-0000-0000000000a1'),
+  'new account: inactive staff with no permissions');
 
 -- No permissions --------------------------------------------------------------
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
