@@ -54,7 +54,7 @@ test("an admin deletes a customer; the Meta sync doesn't bring them back; the lo
   const contactId = inquiry!.contact_id;
   const { data: lead } = await db().from("contacts").select("name").eq("id", contactId).single();
 
-  // A quote to keep and a log entry, so the dialog has something to say.
+  // A quote and a log entry, deleted with them.
   await db().from("quotes").insert({
     contact_id: contactId,
     title: "E2E Privacy Quote",
@@ -77,7 +77,7 @@ test("an admin deletes a customer; the Meta sync doesn't bring them back; the lo
   await test.step("delete needs the name typed in", async () => {
     await page.getByRole("button", { name: "Delete customer" }).click();
     const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toContainText("Also delete 1 quote");
+    await expect(dialog).toContainText("1 quote");
     const confirm = dialog.getByRole("button", { name: "Delete customer" });
     await expect(confirm).toBeDisabled();
     await dialog.getByLabel("Customer name").fill("someone else");
@@ -88,16 +88,18 @@ test("an admin deletes a customer; the Meta sync doesn't bring them back; the lo
     await expect(page.getByText("Customer deleted.")).toBeVisible();
   });
 
-  await test.step("everything about them is gone; the quote is kept, unlinked", async () => {
+  await test.step("everything about them is gone, the quote too", async () => {
     expect(await exists(contactId)).toBe(false);
     const { count: inquiries } = await db()
       .from("inquiries")
       .select("id", { count: "exact", head: true })
       .eq("external_id", leadgenId);
     expect(inquiries).toBe(0);
-    const { data: quote } = await db().from("quotes").select("contact_id").eq("title", "E2E Privacy Quote").single();
-    expect(quote?.contact_id).toBeNull();
-    await db().from("quotes").delete().eq("title", "E2E Privacy Quote");
+    const { count: quotes } = await db()
+      .from("quotes")
+      .select("id", { count: "exact", head: true })
+      .eq("title", "E2E Privacy Quote");
+    expect(quotes).toBe(0);
   });
 
   await test.step("the next Meta sync skips the erased lead", async () => {
@@ -113,14 +115,14 @@ test("an admin deletes a customer; the Meta sync doesn't bring them back; the lo
   await test.step("the activity log page lists the deletion", async () => {
     const deletions = await activity("delete_lead", contactId);
     expect(deletions).toHaveLength(1);
-    expect(deletions[0].details).toMatchObject({ quotes_kept: 1, contact_logs: 1, inquiries: 1 });
+    expect(deletions[0].details).toMatchObject({ quotes: 1, contact_logs: 1, inquiries: 1 });
 
     await page.goto("/admin/activity?action=delete_lead");
     const row = page.getByTestId("activity-row").first();
     await expect(row).toContainText("Deleted a customer");
     await expect(row).toContainText("E2E Admin");
     await expect(row).toContainText("Deleted customer");
-    await expect(row).toContainText(/kept 1 quote(?!s)/);
+    await expect(row).toContainText(/1 quote(?!s)/);
   });
 });
 

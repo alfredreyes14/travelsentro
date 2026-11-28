@@ -53,18 +53,10 @@ function describe(action: ActivityAction, details: Details): string | null {
         count(num(details, "inquiries"), "inquiry", "inquiries"),
         count(num(details, "messages"), "message", "messages"),
         count(num(details, "documents"), "document", "documents"),
+        count(num(details, "quotes"), "quote", "quotes"),
+        count(num(details, "statements"), "statement", "statements"),
       ];
-      const quotes = num(details, "quotes_deleted");
-      const statements = num(details, "statements_deleted");
-      const keptQuotes = num(details, "quotes_kept");
-      const keptStatements = num(details, "statements_kept");
-      if (quotes) parts.push(count(quotes, "quote", "quotes"));
-      if (statements) parts.push(count(statements, "statement", "statements"));
-      const kept = [
-        keptQuotes ? count(keptQuotes, "quote", "quotes") : null,
-        keptStatements ? count(keptStatements, "statement", "statements") : null,
-      ].filter(Boolean);
-      return `Removed ${parts.join(", ")}${kept.length ? `; kept ${kept.join(", ")}` : ""}`;
+      return `Removed ${parts.join(", ")}`;
     }
     default:
       return null;

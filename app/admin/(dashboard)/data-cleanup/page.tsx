@@ -81,8 +81,7 @@ export default async function DataCleanupPage() {
             </li>
             <li>
               Deleting works like <span className="font-semibold">Delete customer</span> on a lead:
-              details, inquiries, messages, notes and documents go. Quotes and statements are kept
-              for your records, unlinked.
+              everything about them goes, quotes and statements included.
             </li>
             <li>Up to 200 leads a night. Each one is recorded in the Activity Log.</li>
           </ul>

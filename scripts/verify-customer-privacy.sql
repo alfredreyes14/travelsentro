@@ -56,13 +56,6 @@ insert into statement_emails (statement_id, sent_to, subject, status)
 insert into vouchers (title, type, value_label, contact_id)
   values ('Voucher', 'digital', '10%', '00000000-0000-0000-0000-00000000e001');
 
--- A second customer whose quote and statement are erased with them.
-insert into contacts (id, name, email) values ('00000000-0000-0000-0000-00000000e002', 'Erase All', 'erase-all@privacy.test');
-insert into quotes (contact_id, title, customer_name, price_per_pax, duration_label)
-  values ('00000000-0000-0000-0000-00000000e002', 'Quote 2', 'Erase All', 100, '3D2N');
-insert into statements (contact_id, bill_to_name, issue_date, kind, original_no, file_storage_key, file_name, file_content_type, file_size_bytes)
-  values ('00000000-0000-0000-0000-00000000e002', 'Erase All', current_date, 'previous', 'OLD-2', 'soa/e302.pdf', 'soa.pdf', 'application/pdf', 10);
-
 set local role authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -83,13 +76,13 @@ exception when insufficient_privilege then raise notice 'ok: admin without the 6
 end $$;
 
 do $$ begin
-  perform erase_contact_as('00000000-0000-0000-0000-00000000e001', false, false, null, null, 'auto_cleanup');
+  perform erase_contact_as('00000000-0000-0000-0000-00000000e001', null, null, 'auto_cleanup');
   raise exception 'FAILED: signed-in user could call erase_contact_as';
 exception when insufficient_privilege then raise notice 'ok: erase_contact_as is service-role only';
 end $$;
 
 -- ---------------------------------------------------------------------------
--- Erase, keeping quotes and statements
+-- Erase: everything goes, quotes and statements included
 -- ---------------------------------------------------------------------------
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
 create temp table erase_result as
@@ -104,19 +97,16 @@ select pg_temp.check((select count(*) from message_clicks where contact_id = '00
 select pg_temp.check((select count(*) from contact_logs where contact_id = '00000000-0000-0000-0000-00000000e001') = 0, 'contact logs removed');
 select pg_temp.check((select count(*) from contact_documents where contact_id = '00000000-0000-0000-0000-00000000e001') = 0, 'document rows removed');
 select pg_temp.check((select count(*) from messenger_threads where psid = 'psid-erase') = 0, 'Messenger chat row removed');
-select pg_temp.check((select contact_id is null from quotes where id = '00000000-0000-0000-0000-00000000e201'), 'kept quote unlinked');
-select pg_temp.check((select contact_id is null from statements where id = '00000000-0000-0000-0000-00000000e301'), 'kept statement unlinked');
+select pg_temp.check((select count(*) from quotes where id = '00000000-0000-0000-0000-00000000e201') = 0, 'quote deleted');
+select pg_temp.check((select count(*) from statements where id = '00000000-0000-0000-0000-00000000e301') = 0, 'statement deleted');
+select pg_temp.check((select count(*) from statement_emails where statement_id = '00000000-0000-0000-0000-00000000e301') = 0, 'statement email history deleted');
 select pg_temp.check((select count(*) from vouchers where title = 'Voucher' and contact_id is null) = 1, 'voucher unlinked, not blocking');
 select pg_temp.check(
-  (select array_agg(sent_to order by sent_to) from statement_emails where statement_id = '00000000-0000-0000-0000-00000000e301')
-    = array['(removed)', 'billing@company.test'],
-  'customer email removed from kept statement history, other addresses kept');
+  (select r -> 'storage_keys' from erase_result) = '["contacts/e001/doc.pdf", "soa/e301.pdf"]'::jsonb,
+  'returns the document and statement files to delete');
 select pg_temp.check(
-  (select r -> 'storage_keys' from erase_result) = '["contacts/e001/doc.pdf"]'::jsonb,
-  'returns the document file to delete, not the kept statement file');
-select pg_temp.check(
-  (select (r -> 'counts' ->> 'quotes_kept')::int = 1 and (r -> 'counts' ->> 'statements_kept')::int = 1 from erase_result),
-  'counts kept quotes and statements');
+  (select (r -> 'counts' ->> 'quotes')::int = 1 and (r -> 'counts' ->> 'statements')::int = 1 from erase_result),
+  'counts deleted quotes and statements');
 
 select pg_temp.check(
   (select count(*) from activity_log
@@ -145,33 +135,18 @@ select pg_temp.check(
   and (select count(*) from erased_meta_leads where leadgen_id_hash = 'leadgen-erase-1') = 0,
   'only a hash of the lead id is stored');
 
--- ---------------------------------------------------------------------------
--- Erase with quotes and statements
--- ---------------------------------------------------------------------------
-set local role authenticated;
-select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
-create temp table erase_all_result as
-  select erase_contact('00000000-0000-0000-0000-00000000e002', true, true) as r;
-reset role;
-
-select pg_temp.check((select count(*) from quotes where title = 'Quote 2') = 0, 'quote deleted when asked');
-select pg_temp.check((select count(*) from statements where bill_to_name = 'Erase All') = 0, 'statement deleted when asked');
-select pg_temp.check(
-  (select r -> 'storage_keys' from erase_all_result) = '["soa/e302.pdf"]'::jsonb,
-  'returns the deleted statement file');
-
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
 select pg_temp.check(
-  erase_contact('00000000-0000-0000-0000-00000000e002') is null,
+  erase_contact('00000000-0000-0000-0000-00000000e001') is null,
   'erasing a missing contact returns null');
 
 -- ---------------------------------------------------------------------------
 -- Activity log permissions
 -- ---------------------------------------------------------------------------
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000d2');
-select log_activity('view_lead', array['00000000-0000-0000-0000-00000000e002'::uuid]);
-select log_activity('view_lead', array['00000000-0000-0000-0000-00000000e002'::uuid]);
+select log_activity('view_lead', array['00000000-0000-0000-0000-00000000e001'::uuid]);
+select log_activity('view_lead', array['00000000-0000-0000-0000-00000000e001'::uuid]);
 select pg_temp.check((select count(*) from activity_log) = 0, 'staff cannot read the activity log');
 
 do $$ begin
@@ -200,7 +175,7 @@ select pg_temp.check(
 
 update activity_log set actor_name = 'x';
 delete from activity_log;
-select pg_temp.check((select count(*) from activity_log where actor_name <> 'x') = 3, 'nobody can edit or delete log entries');
+select pg_temp.check((select count(*) from activity_log where actor_name <> 'x') = 2, 'nobody can edit or delete log entries');
 
 -- ---------------------------------------------------------------------------
 -- Privacy settings
@@ -242,7 +217,7 @@ select pg_temp.check(
   'only a lead Lost for 12+ months with no recent inquiry, message or chat is a candidate');
 select pg_temp.check((select count(*) from list_cleanup_candidates(null)) = 0, 'no period = no candidates');
 
-select erase_contact_as('00000000-0000-0000-0000-00000000f001', false, false, null, 'Automatic clean-up', 'auto_cleanup');
+select erase_contact_as('00000000-0000-0000-0000-00000000f001', null, 'Automatic clean-up', 'auto_cleanup');
 select pg_temp.check(
   (select count(*) from activity_log where action = 'auto_cleanup' and actor_id is null
      and contact_ids = array['00000000-0000-0000-0000-00000000f001'::uuid]) = 1,

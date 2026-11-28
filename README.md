@@ -146,9 +146,9 @@ Verify offline: `npm run verify:meta-sync`.
 ## Customer privacy (admins only)
 
 - **Delete customer** (lead page): erases the lead, inquiries, messages,
-  notes, documents (from R2 too) and their Messenger chat row. Quotes and
-  statements are kept and unlinked unless ticked. Their Meta lead IDs are
-  remembered (as hashes) so the Meta lead sync never re-imports them.
+  notes, documents (from R2 too), quotes, statements and their Messenger
+  chat row. Their Meta lead IDs are remembered (as hashes) so the Meta
+  lead sync never re-imports them.
 - **Activity Log** (`/admin/activity`): who opened a lead, opened a
   document or statement, bulk-messaged, or deleted customers. Append-only;
   holds IDs and counts, no names or contact details.

@@ -165,12 +165,8 @@ export default function PrivacyPolicyPage() {
               automatically after a set period with no further contact.
             </li>
             <li>
-              Quotes, statements of account and payment records are kept as
-              long as accounting and tax rules require.
-            </li>
-            <li>
-              Anything else is deleted when you ask us to, unless the law
-              requires us to keep it.
+              Everything else, including quotes and statements of account,
+              is kept until you ask us to delete it.
             </li>
           </ul>
         </section>
@@ -200,8 +196,8 @@ export default function PrivacyPolicyPage() {
             <li>have wrong or out-of-date information corrected;</li>
             <li>object to its use, or withdraw your consent, including opting out of follow-ups;</li>
             <li>
-              have it deleted or blocked — we remove your details,
-              inquiries, messages and files from our systems;
+              have it deleted — we remove your details, inquiries, messages,
+              quotes, statements and files from our systems;
             </li>
             <li>be compensated for damage caused by its misuse; and</li>
             <li>
@@ -222,8 +218,10 @@ export default function PrivacyPolicyPage() {
             Contact us
           </h2>
           <p>
-            If you have questions about this policy or how we handle your
-            information, or want to use your rights, reach us at{" "}
+            Our Data Protection Officer looks after your information and
+            answers privacy requests. If you have questions about this policy
+            or how we handle your information, or want to use your rights,
+            reach them at{" "}
             <a
               href={`mailto:${CONTACT_EMAIL}`}
               className="text-primary underline underline-offset-2"

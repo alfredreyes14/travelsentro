@@ -12,37 +12,22 @@ import { logError } from "@/lib/log";
 const DELETE_ERROR_MESSAGE = "Something went wrong deleting this customer. Please try again.";
 const SETTINGS_ERROR_MESSAGE = "Something went wrong saving the clean-up setting. Please try again.";
 
-const deleteSchema = z.object({
-  contactId: z.uuid(),
-  deleteQuotes: z.boolean(),
-  deleteStatements: z.boolean(),
-});
-
 /**
  * "Delete this customer": erases the lead and everything about them in one
- * go (erase_contact, admins only). Quotes and statements are deleted only
- * when asked; otherwise they're kept for the business's records and
- * unlinked. Logged in the activity log by the database.
+ * go, quotes and statements included (erase_contact, admins only). Logged
+ * in the activity log by the database.
  */
-export async function deleteCustomer(input: {
-  contactId: string;
-  deleteQuotes: boolean;
-  deleteStatements: boolean;
-}): Promise<ActionResult> {
+export async function deleteCustomer(contactId: string): Promise<ActionResult> {
   await requireAdmin();
 
-  const parsed = deleteSchema.safeParse(input);
+  const parsed = z.uuid().safeParse(contactId);
   if (!parsed.success) return { ok: false, error: DELETE_ERROR_MESSAGE };
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("erase_contact", {
-    p_contact_id: parsed.data.contactId,
-    p_delete_quotes: parsed.data.deleteQuotes,
-    p_delete_statements: parsed.data.deleteStatements,
-  });
+  const { data, error } = await supabase.rpc("erase_contact", { p_contact_id: parsed.data });
 
   if (error) {
-    logError("deleteCustomer failed", error, { contactId: parsed.data.contactId });
+    logError("deleteCustomer failed", error, { contactId: parsed.data });
     return { ok: false, error: DELETE_ERROR_MESSAGE };
   }
 

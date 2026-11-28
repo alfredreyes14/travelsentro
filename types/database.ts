@@ -1570,19 +1570,9 @@ export type Database = {
         Args: { p_limit: number };
         Returns: Database["public"]["Tables"]["meta_outbox"]["Row"][];
       };
-      erase_contact: {
-        Args: { p_contact_id: string; p_delete_quotes?: boolean; p_delete_statements?: boolean };
-        Returns: Json;
-      };
+      erase_contact: { Args: { p_contact_id: string }; Returns: Json };
       erase_contact_as: {
-        Args: {
-          p_action: string;
-          p_actor_id: string | null;
-          p_actor_name: string | null;
-          p_contact_id: string;
-          p_delete_quotes: boolean;
-          p_delete_statements: boolean;
-        };
+        Args: { p_action: string; p_actor_id: string | null; p_actor_name: string | null; p_contact_id: string };
         Returns: Json;
       };
       get_notification_recipients: {

@@ -7,7 +7,8 @@ import { logError } from "@/lib/log";
 
 /**
  * Erasing a customer (supabase/migrations/20261129120000_customer_privacy.sql).
- * The database removes the rows in one transaction and hands back the
+ * The database removes the rows (quotes and statements included) in one
+ * transaction and hands back the
  * private files to remove; this deletes those from R2 afterwards. A file
  * that can't be deleted is logged by its storage key (never a name) so it
  * can be removed by hand.
@@ -18,10 +19,8 @@ export type EraseCounts = {
   messages: number;
   contact_logs: number;
   documents: number;
-  quotes_deleted: number;
-  quotes_kept: number;
-  statements_deleted: number;
-  statements_kept: number;
+  quotes: number;
+  statements: number;
 };
 
 export type EraseOutcome = { counts: EraseCounts; storageKeys: string[] };
@@ -38,10 +37,8 @@ export function toEraseOutcome(value: unknown): EraseOutcome | null {
       messages: n("messages"),
       contact_logs: n("contact_logs"),
       documents: n("documents"),
-      quotes_deleted: n("quotes_deleted"),
-      quotes_kept: n("quotes_kept"),
-      statements_deleted: n("statements_deleted"),
-      statements_kept: n("statements_kept"),
+      quotes: n("quotes"),
+      statements: n("statements"),
     },
     storageKeys: Array.isArray(raw.storage_keys)
       ? raw.storage_keys.filter((key): key is string => typeof key === "string")
@@ -78,8 +75,7 @@ export type CleanupResult = {
 /**
  * The daily clean-up (app/api/cron/lead-cleanup). Erases Lost leads with
  * nothing new for the chosen number of months, oldest first, up to 200 a
- * run. Quotes and statements are kept (unlinked), as payment records.
- * Needs the service-role client.
+ * run, the same way as "Delete customer". Needs the service-role client.
  */
 export async function runLeadCleanup(service: Supabase): Promise<CleanupResult> {
   const { data: settings, error: settingsError } = await service
@@ -101,8 +97,6 @@ export async function runLeadCleanup(service: Supabase): Promise<CleanupResult> 
   for (const contactId of ids ?? []) {
     const { data, error } = await service.rpc("erase_contact_as", {
       p_contact_id: contactId,
-      p_delete_quotes: false,
-      p_delete_statements: false,
       p_actor_id: null,
       p_actor_name: "Automatic clean-up",
       p_action: "auto_cleanup",

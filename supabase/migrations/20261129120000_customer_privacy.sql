@@ -6,9 +6,8 @@
 --         messages, message clicks, contact logs, document rows and pending
 --         Meta stage events
 --       * the linked Messenger chat row (name, last message preview)
---       * optionally its quotes and statements (kept by default: they are
---         sales and payment records; kept ones are unlinked, and the
---         customer's email is removed from a kept statement's email history)
+--       * its quotes and statements, with the statements' email history
+--         (decided 29 Nov 2026: a deleted customer leaves nothing behind)
 --     The private files (contract documents, attached statement files) are
 --     returned to the app, which deletes them from R2 after the commit.
 --     vouchers.contact_id had no ON DELETE rule, which blocked deleting any
@@ -194,7 +193,7 @@ create table public.activity_log (
   )),
   -- No foreign key on purpose: an entry outlives the customer it is about.
   contact_ids uuid[] not null default '{}',
-  -- Counts and record ids only (document id, statement id, quotes kept...).
+  -- Counts and record ids only (document id, statement id, how many removed).
   details jsonb not null default '{}'::jsonb
 );
 
@@ -263,8 +262,6 @@ grant execute on function public.log_activity(text, uuid[], jsonb) to authentica
 -- job (service role). Returns NULL when the contact doesn't exist.
 create or replace function public.erase_contact_as(
   p_contact_id uuid,
-  p_delete_quotes boolean,
-  p_delete_statements boolean,
   p_actor_id uuid,
   p_actor_name text,
   p_action text
@@ -275,19 +272,15 @@ set search_path = public
 as $$
 declare
   v_psid text;
-  v_email text;
   v_document_keys text[];
   v_statement_keys text[];
-  v_quotes int;
-  v_statements int;
   v_counts jsonb;
 begin
   if p_action not in ('delete_lead', 'auto_cleanup') then
     raise exception 'unknown action' using errcode = '22023';
   end if;
 
-  select messenger_psid, lower(email) into v_psid, v_email
-  from contacts where id = p_contact_id for update;
+  select messenger_psid into v_psid from contacts where id = p_contact_id for update;
   if not found then
     return null;
   end if;
@@ -296,11 +289,17 @@ begin
     'inquiries', (select count(*) from inquiries where contact_id = p_contact_id),
     'messages', (select count(*) from messages where contact_id = p_contact_id),
     'contact_logs', (select count(*) from contact_logs where contact_id = p_contact_id),
-    'documents', (select count(*) from contact_documents where contact_id = p_contact_id)
+    'documents', (select count(*) from contact_documents where contact_id = p_contact_id),
+    'quotes', (select count(*) from quotes where contact_id = p_contact_id),
+    'statements', (select count(*) from statements where contact_id = p_contact_id)
   ) into v_counts;
 
   select coalesce(array_agg(storage_key), '{}') into v_document_keys
   from contact_documents where contact_id = p_contact_id;
+
+  select coalesce(array_agg(file_storage_key) filter (where file_storage_key is not null), '{}')
+  into v_statement_keys
+  from statements where contact_id = p_contact_id;
 
   insert into erased_meta_leads (leadgen_id_hash)
   select public.meta_lead_hash(external_id)
@@ -311,40 +310,14 @@ begin
   delete from messenger_threads
   where contact_id = p_contact_id or (v_psid is not null and psid = v_psid);
 
-  select count(*) into v_quotes from quotes where contact_id = p_contact_id;
-  if p_delete_quotes then
-    delete from quotes where contact_id = p_contact_id;
-  end if;
-
-  select count(*), coalesce(array_agg(file_storage_key) filter (where file_storage_key is not null), '{}')
-  into v_statements, v_statement_keys
-  from statements where contact_id = p_contact_id;
-  if p_delete_statements then
-    delete from statements where contact_id = p_contact_id;
-  else
-    v_statement_keys := '{}';
-    -- A kept statement keeps its "emailed to" history, minus this
-    -- customer's address.
-    update statement_emails se
-    set sent_to = '(removed)'
-    from statements s
-    where se.statement_id = s.id
-      and s.contact_id = p_contact_id
-      and v_email is not null
-      and lower(se.sent_to) = v_email;
-  end if;
+  -- Statements first: a statement can point at one of these quotes.
+  -- statement_emails go with them (ON DELETE CASCADE).
+  delete from statements where contact_id = p_contact_id;
+  delete from quotes where contact_id = p_contact_id;
 
   -- Cascades to inquiries, messages, message_clicks, contact_logs,
-  -- contact_documents and meta_outbox; quotes, statements and vouchers left
-  -- above are unlinked (ON DELETE SET NULL).
+  -- contact_documents and meta_outbox; vouchers are unlinked.
   delete from contacts where id = p_contact_id;
-
-  v_counts := v_counts || jsonb_build_object(
-    'quotes_deleted', case when p_delete_quotes then v_quotes else 0 end,
-    'quotes_kept', case when p_delete_quotes then 0 else v_quotes end,
-    'statements_deleted', case when p_delete_statements then v_statements else 0 end,
-    'statements_kept', case when p_delete_statements then 0 else v_statements end
-  );
 
   insert into activity_log (actor_id, actor_name, action, contact_ids, details)
   values (p_actor_id, p_actor_name, p_action, array[p_contact_id], v_counts);
@@ -356,17 +329,14 @@ begin
 end;
 $$;
 
-revoke execute on function public.erase_contact_as(uuid, boolean, boolean, uuid, text, text)
+revoke execute on function public.erase_contact_as(uuid, uuid, text, text)
   from public, anon, authenticated;
-grant execute on function public.erase_contact_as(uuid, boolean, boolean, uuid, text, text)
+grant execute on function public.erase_contact_as(uuid, uuid, text, text)
   to service_role;
 
 -- Admins only (and, through is_admin, only after the authenticator code).
-create or replace function public.erase_contact(
-  p_contact_id uuid,
-  p_delete_quotes boolean default false,
-  p_delete_statements boolean default false
-) returns jsonb
+create or replace function public.erase_contact(p_contact_id uuid)
+returns jsonb
 language plpgsql
 security definer
 set search_path = public
@@ -378,14 +348,12 @@ begin
     raise exception 'permission denied' using errcode = '42501';
   end if;
   select name into v_name from profiles where id = auth.uid();
-  return public.erase_contact_as(
-    p_contact_id, p_delete_quotes, p_delete_statements, auth.uid(), v_name, 'delete_lead'
-  );
+  return public.erase_contact_as(p_contact_id, auth.uid(), v_name, 'delete_lead');
 end;
 $$;
 
-revoke execute on function public.erase_contact(uuid, boolean, boolean) from public, anon;
-grant execute on function public.erase_contact(uuid, boolean, boolean) to authenticated, service_role;
+revoke execute on function public.erase_contact(uuid) from public, anon;
+grant execute on function public.erase_contact(uuid) to authenticated, service_role;
 
 -- ============================================================================
 -- (4) privacy_settings + clean-up candidates
