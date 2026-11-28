@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { db, unique } from "./helpers";
+import { db, setUpTwoStep, unique } from "./helpers";
 
 const PASSWORD = "e2e-Staff-Password-1!";
 
@@ -54,6 +54,7 @@ test("admin grants per-module permissions and staff only get those", async ({ pa
     await staffPage.getByLabel("Email").fill(email);
     await staffPage.getByLabel("Password").fill(PASSWORD);
     await staffPage.getByRole("button", { name: "Log In" }).click();
+    await setUpTwoStep(staffPage);
 
     // Lands on the first page they can open.
     await staffPage.waitForURL(/\/admin\/crm$/);

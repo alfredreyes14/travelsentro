@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 
 import { createClient } from "@supabase/supabase-js";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 
 import { E2E_ENV, MOCK_URL } from "./env";
 
@@ -186,4 +186,95 @@ export async function contact(id: string) {
   const { data, error } = await db().from("contacts").select("*").eq("id", id).single();
   if (error) throw error;
   return data;
+}
+
+// ------------------------------------------------ two-step login (TOTP)
+
+function base32Decode(secret: string): Buffer {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const char of secret.replace(/[\s=]/g, "").toUpperCase()) {
+    bits += alphabet.indexOf(char).toString(2).padStart(5, "0");
+  }
+  const bytes: number[] = [];
+  for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
+  return Buffer.from(bytes);
+}
+
+/** The 6-digit code an authenticator app would show (RFC 6238, 30 s, SHA-1). */
+export function totpCode(secret: string, at = Date.now()): string {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+  const hmac = createHmac("sha1", base32Decode(secret)).update(counter).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  return String((hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+const lastCode = new Map<string, string>();
+
+/** A code not used before for this secret (waits for the next 30 s step if needed). */
+export async function freshTotpCode(secret: string): Promise<string> {
+  let code = totpCode(secret);
+  if (lastCode.get(secret) === code) {
+    await new Promise((resolve) => setTimeout(resolve, 30_000 - (Date.now() % 30_000) + 500));
+    code = totpCode(secret);
+  }
+  lastCode.set(secret, code);
+  return code;
+}
+
+export async function logIn(page: Page, email: string, password: string) {
+  await page.goto("/admin/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Log In" }).click();
+}
+
+const leftTwoStep = (url: URL) => !/^\/admin\/(mfa|login)/.test(url.pathname);
+
+/** On the setup screen: turns on two-step login and returns the secret. */
+export async function setUpTwoStep(page: Page): Promise<string> {
+  await page.waitForURL(/\/admin\/mfa\/setup$/);
+  await page.getByRole("button", { name: "Set up two-step login" }).click();
+  const secret = await page.getByTestId("totp-secret").getAttribute("data-secret");
+  if (!secret) throw new Error("no TOTP secret on the setup screen");
+  await page.getByLabel("6-digit code").fill(await freshTotpCode(secret));
+  await page.getByRole("button", { name: "Turn on two-step login" }).click();
+  await page.waitForURL(leftTwoStep);
+  return secret;
+}
+
+/** On the code screen: enters the current code. */
+export async function enterTwoStepCode(page: Page, secret: string) {
+  await page.waitForURL(/\/admin\/mfa\/verify$/);
+  await page.getByLabel("6-digit code").fill(await freshTotpCode(secret));
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForURL(leftTwoStep);
+}
+
+/** Removes every authenticator factor from an account (as an admin reset would). */
+export async function removeTwoStep(userId: string) {
+  const { data, error } = await db().auth.admin.mfa.listFactors({ userId });
+  if (error) throw error;
+  for (const factor of data.factors) {
+    const { error: deleteError } = await db().auth.admin.mfa.deleteFactor({ id: factor.id, userId });
+    if (deleteError) throw deleteError;
+  }
+}
+
+/**
+ * An active staff account, made directly in the database (not through the
+ * Users page). New profiles start inactive, so this switches it on.
+ */
+export async function createStaff(permissions: Record<string, Record<string, boolean>>) {
+  const email = `${unique("e2e-staff").replace(/\s+/g, "-")}@example.com`;
+  const password = `e2e-Staff-${randomUUID()}`;
+  const { data, error } = await db().auth.admin.createUser({ email, password, email_confirm: true });
+  if (error || !data.user) throw error ?? new Error("no user");
+  const { error: profileError } = await db()
+    .from("profiles")
+    .update({ is_active: true, name: "E2E Staff", permissions })
+    .eq("id", data.user.id);
+  if (profileError) throw profileError;
+  return { id: data.user.id, email, password };
 }

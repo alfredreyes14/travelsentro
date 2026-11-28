@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { MoreHorizontalIcon, SearchIcon } from "lucide-react";
 import { toast } from "sonner";
 
-import { deactivateAccount } from "@/actions/users";
+import { deactivateAccount, resetTwoStepLogin } from "@/actions/users";
 import { AccountForm } from "@/components/admin/account-form";
 import { DataTableToolbar } from "@/components/admin/data-table-toolbar";
 import { Badge } from "@/components/ui/badge";
@@ -49,13 +49,24 @@ import { permissionSummary } from "@/components/admin/account-permissions";
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
 
-export function UsersTable({ profiles }: { profiles: Profile[] }) {
+export function UsersTable({
+  profiles,
+  twoStepOn,
+  currentUserId,
+}: {
+  profiles: Profile[];
+  /** Account id -> has an authenticator app set up. */
+  twoStepOn: Record<string, boolean>;
+  currentUserId: string;
+}) {
   const router = useRouter();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<Profile | null>(null);
   const [deactivatingAccount, setDeactivatingAccount] =
     useState<Profile | null>(null);
   const [isDeactivating, startDeactivating] = useTransition();
+  const [resettingAccount, setResettingAccount] = useState<Profile | null>(null);
+  const [isResetting, startResetting] = useTransition();
   const [search, setSearch] = useState("");
 
   const filteredProfiles = useMemo(() => {
@@ -99,6 +110,30 @@ export function UsersTable({ profiles }: { profiles: Profile[] }) {
         toast.error(GENERIC_ERROR_MESSAGE);
       }
     });
+  }
+
+  function handleResetTwoStep() {
+    if (!resettingAccount) return;
+    const target = resettingAccount;
+
+    startResetting(async () => {
+      try {
+        const result = await resetTwoStepLogin(target.id);
+        if (result.ok) {
+          toast.success("Two-step login reset.");
+          setResettingAccount(null);
+          router.refresh();
+        } else {
+          toast.error(result.error);
+        }
+      } catch {
+        toast.error(GENERIC_ERROR_MESSAGE);
+      }
+    });
+  }
+
+  function canResetTwoStep(profile: Profile) {
+    return profile.is_active && twoStepOn[profile.id] && profile.id !== currentUserId;
   }
 
   return (
@@ -158,6 +193,7 @@ export function UsersTable({ profiles }: { profiles: Profile[] }) {
                   <TableHead>Role</TableHead>
                   <TableHead>Permissions</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead>Two-step login</TableHead>
                   <TableHead className="w-10">
                     <span className="sr-only">Actions</span>
                   </TableHead>
@@ -196,6 +232,9 @@ export function UsersTable({ profiles }: { profiles: Profile[] }) {
                       </Badge>
                     </TableCell>
                     <TableCell>
+                      <TwoStepBadge on={twoStepOn[profile.id] ?? false} />
+                    </TableCell>
+                    <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger
                           render={<Button variant="ghost" size="icon-sm" />}
@@ -209,6 +248,11 @@ export function UsersTable({ profiles }: { profiles: Profile[] }) {
                           >
                             Edit
                           </DropdownMenuItem>
+                          {canResetTwoStep(profile) && (
+                            <DropdownMenuItem onClick={() => setResettingAccount(profile)}>
+                              Reset two-step login
+                            </DropdownMenuItem>
+                          )}
                           {profile.is_active && (
                             <DropdownMenuItem
                               variant="destructive"
@@ -249,6 +293,11 @@ export function UsersTable({ profiles }: { profiles: Profile[] }) {
                       >
                         Edit
                       </DropdownMenuItem>
+                      {canResetTwoStep(profile) && (
+                        <DropdownMenuItem onClick={() => setResettingAccount(profile)}>
+                          Reset two-step login
+                        </DropdownMenuItem>
+                      )}
                       {profile.is_active && (
                         <DropdownMenuItem
                           variant="destructive"
@@ -276,6 +325,7 @@ export function UsersTable({ profiles }: { profiles: Profile[] }) {
                   >
                     {profile.is_active ? "Active" : "Inactive"}
                   </Badge>
+                  <TwoStepBadge on={twoStepOn[profile.id] ?? false} />
                 </div>
               </Card>
             ))}
@@ -300,6 +350,29 @@ export function UsersTable({ profiles }: { profiles: Profile[] }) {
           )}
         </DialogContent>
       </Dialog>
+
+      <AlertDialog
+        open={resettingAccount !== null}
+        onOpenChange={(open) => !open && setResettingAccount(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reset two-step login?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {resettingAccount?.name ?? resettingAccount?.email}&apos;s authenticator app
+              will stop working for TravelSentro. Next time they sign in, they&apos;ll set
+              it up again on their new phone. Only do this after confirming with them
+              directly (in person or by phone) that they asked for it.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction disabled={isResetting} onClick={handleResetTwoStep}>
+              {isResetting ? "Resetting..." : "Reset"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={deactivatingAccount !== null}
@@ -327,6 +400,14 @@ export function UsersTable({ profiles }: { profiles: Profile[] }) {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+function TwoStepBadge({ on }: { on: boolean }) {
+  return (
+    <Badge variant={on ? "secondary" : "outline"}>
+      {on ? "2-step on" : "2-step not set up"}
+    </Badge>
   );
 }
 

@@ -224,3 +224,49 @@ export async function deactivateAccount(id: string): Promise<ActionResult> {
   revalidatePath("/admin/users");
   return { ok: true };
 }
+
+/**
+ * Recovery path for a lost or replaced phone: removes the account's
+ * authenticator app(s), so their next sign-in asks them to set one up
+ * again. Admin only (and requireAdmin() itself needs a two-step session).
+ * An admin can't reset their own: another admin does it, or, if no other
+ * admin can sign in, scripts/reset-two-step-login.ts with the service key.
+ */
+export async function resetTwoStepLogin(id: string): Promise<ActionResult> {
+  const caller = await requireAdmin();
+
+  if (caller.id === id) {
+    return {
+      ok: false,
+      error: "You can't reset your own two-step login. Ask another admin to do it.",
+    };
+  }
+
+  await ensureWebSocketPolyfill();
+  const serviceRoleClient = createAdminAuthClient();
+  if (!serviceRoleClient) {
+    return { ok: false, error: GENERIC_ERROR_MESSAGE };
+  }
+
+  const { data, error: listError } = await serviceRoleClient.auth.admin.mfa.listFactors({
+    userId: id,
+  });
+  if (listError || !data) {
+    console.error("Could not list two-step factors", { userId: id, code: listError?.code });
+    return { ok: false, error: GENERIC_ERROR_MESSAGE };
+  }
+
+  for (const factor of data.factors) {
+    const { error } = await serviceRoleClient.auth.admin.mfa.deleteFactor({
+      id: factor.id,
+      userId: id,
+    });
+    if (error) {
+      console.error("Could not remove a two-step factor", { userId: id, code: error.code });
+      return { ok: false, error: GENERIC_ERROR_MESSAGE };
+    }
+  }
+
+  revalidatePath("/admin/users");
+  return { ok: true };
+}
