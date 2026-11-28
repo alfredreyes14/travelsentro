@@ -409,6 +409,12 @@ export type Database = {
         Update: { id?: boolean; launched_at?: string };
         Relationships: [];
       };
+      inquiry_rate_limit_hits: {
+        Row: { created_at: string; id: number; request_id: string; visitor_hash: string };
+        Insert: { created_at?: string; id?: never; request_id: string; visitor_hash: string };
+        Update: { created_at?: string; id?: never; request_id?: string; visitor_hash?: string };
+        Relationships: [];
+      };
       inquiries: {
         Row: {
           contact_id: string;
@@ -1499,6 +1505,10 @@ export type Database = {
     Functions: {
       add_lead_from_chat: { Args: { p_psid: string }; Returns: string | null };
       apply_inbox_stage: { Args: { p_psid: string; p_stage: string }; Returns: string | null };
+      check_inquiry_rate_limit: {
+        Args: { p_limit: number; p_request_id: string; p_visitor_hash: string; p_window_seconds: number };
+        Returns: boolean;
+      };
       claim_meta_outbox: {
         Args: { p_limit: number };
         Returns: Database["public"]["Tables"]["meta_outbox"]["Row"][];
