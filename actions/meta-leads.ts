@@ -10,6 +10,7 @@ import {
   runMetaLeadSync,
   type MetaLeadSyncResult,
 } from "@/lib/meta-leads/run-sync";
+import { logError } from "@/lib/log";
 
 export type MetaLeadSyncActionResult =
   | { ok: true; result: MetaLeadSyncResult }
@@ -39,7 +40,7 @@ export async function syncMetaLeadsNow(): Promise<MetaLeadSyncActionResult> {
     revalidatePath("/admin/crm", "layout");
     return { ok: true, result };
   } catch (err) {
-    console.error("Manual Meta lead sync failed", err);
+    logError("Manual Meta lead sync failed", err);
     revalidatePath("/admin/crm/sync-log");
     return {
       ok: false,

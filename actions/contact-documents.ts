@@ -20,6 +20,7 @@ import {
   headObject,
   presignUpload,
 } from "@/lib/storage/r2-private";
+import { logError } from "@/lib/log";
 
 const UPLOAD_ERROR_MESSAGE =
   "Something went wrong uploading that document. Please try again.";
@@ -75,7 +76,7 @@ export async function createDocumentUpload(
     const url = await presignUpload(key, checked.contentType);
     return { ok: true, url, key, contentType: checked.contentType };
   } catch (err) {
-    console.error("createDocumentUpload failed:", err);
+    logError("createDocumentUpload failed", err);
     return { ok: false, error: UPLOAD_ERROR_MESSAGE };
   }
 }
@@ -104,7 +105,7 @@ export async function confirmDocumentUpload(
   try {
     stored = await headObject(key);
   } catch (err) {
-    console.error("confirmDocumentUpload head failed:", err);
+    logError("confirmDocumentUpload head failed", err);
     return { ok: false, error: UPLOAD_ERROR_MESSAGE };
   }
   if (!stored) {
@@ -113,7 +114,7 @@ export async function confirmDocumentUpload(
 
   const removeStored = () =>
     deletePrivateObject(key).catch((err) =>
-      console.error(`Orphaned private object ${key}:`, err)
+      logError("Orphaned private object", err, { storageKey: key })
     );
 
   if (
@@ -140,7 +141,7 @@ export async function confirmDocumentUpload(
 
   // 23505 = this key is already recorded (a double submit): that is success.
   if (error && error.code !== "23505") {
-    console.error("confirmDocumentUpload insert failed:", error.message);
+    logError("confirmDocumentUpload insert failed", error);
     await removeStored();
     return { ok: false, error: UPLOAD_ERROR_MESSAGE };
   }
@@ -165,7 +166,7 @@ export async function deleteDocument(documentId: string): Promise<ActionResult> 
     .select("contact_id, storage_key");
 
   if (error) {
-    console.error("deleteDocument failed:", error.message);
+    logError("deleteDocument failed", error);
     return { ok: false, error: DELETE_ERROR_MESSAGE };
   }
   if (!data || data.length === 0) {
@@ -177,7 +178,7 @@ export async function deleteDocument(documentId: string): Promise<ActionResult> 
   try {
     await deletePrivateObject(data[0].storage_key);
   } catch (err) {
-    console.error(`Orphaned private object ${data[0].storage_key}:`, err);
+    logError("Orphaned private object", err, { storageKey: data[0].storage_key });
   }
 
   revalidatePath(`/admin/crm/${data[0].contact_id}`);

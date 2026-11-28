@@ -7,6 +7,7 @@ import { quoteRowToFormValues } from "@/lib/quotes/quote-row";
 import { PageHeader } from "@/components/admin/page-header";
 import { PosterImportProvider } from "@/components/admin/poster-import-context";
 import { QuoteForm } from "@/components/admin/quote-form";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
   title: "Edit Quote | TravelSentro Admin",
@@ -27,9 +28,9 @@ export default async function EditQuotePage({
     supabase.from("contacts").select("id, name, email, phone").order("name"),
   ]);
 
-  if (quoteResult.error) console.error("Failed to load quote:", quoteResult.error.message);
+  if (quoteResult.error) logError("Failed to load quote", quoteResult.error);
   if (!quoteResult.data) notFound();
-  if (contactsResult.error) console.error("Failed to load contacts:", contactsResult.error.message);
+  if (contactsResult.error) logError("Failed to load contacts", contactsResult.error);
 
   const quote = quoteResult.data;
   // Throws on malformed stored jsonb -> the admin error boundary, never a

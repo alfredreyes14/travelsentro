@@ -9,6 +9,7 @@ import {
   type SyncRunStatus,
 } from "@/components/admin/meta-lead-sync-log";
 import { isMetaLeadSyncEnabled } from "@/lib/meta-leads/run-sync";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
   title: "Meta Lead Sync Log | TravelSentro Admin",
@@ -43,7 +44,7 @@ export default async function MetaLeadSyncLogPage() {
     .limit(RUN_LIMIT);
 
   if (error) {
-    console.error("Failed to load the Meta lead sync log:", error.message);
+    logError("Failed to load the Meta lead sync log", error);
   }
 
   const now = new Date().getTime();

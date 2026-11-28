@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ItineraryPdfData } from "@/lib/pdf/itinerary-pdf";
 import { quoteRowToFormValues, toItineraryContent } from "@/lib/quotes/quote-row";
 import type { Database, Tables } from "@/types/database";
+import { logError } from "@/lib/log";
 
 /**
  * Fetches one quote by id through the caller's client -- RLS
@@ -20,7 +21,7 @@ export async function fetchQuoteForPdf(
     .maybeSingle();
 
   if (error) {
-    console.error("fetchQuoteForPdf failed:", error);
+    logError("fetchQuoteForPdf failed", error);
     return null;
   }
   return data;

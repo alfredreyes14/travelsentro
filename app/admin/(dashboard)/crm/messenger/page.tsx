@@ -10,6 +10,7 @@ import { can } from "@/lib/auth/permissions";
 import { isMetaLeadSyncEnabled } from "@/lib/meta-leads/run-sync";
 import { toContactStage } from "@/lib/crm/stage";
 import { createClient } from "@/lib/supabase/server";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
   title: "Messenger settings | TravelSentro Admin",
@@ -36,7 +37,7 @@ export default async function MessengerSettingsPage() {
       .order("created_at", { ascending: true }),
     supabase.from("messenger_sync_state").select("last_synced_at, last_result").maybeSingle(),
   ]);
-  if (phrasesResult.error) console.error("Failed to load stage phrases:", phrasesResult.error.message);
+  if (phrasesResult.error) logError("Failed to load stage phrases", phrasesResult.error);
 
   const phrases: StagePhrase[] = (phrasesResult.data ?? []).map((p) => ({
     id: p.id,

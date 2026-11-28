@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { InternalNotificationEmail } from "@/components/email/internal-notification-email";
 import { FROM_EMAIL, resend } from "@/lib/resend";
 import { createServiceClient } from "@/lib/supabase/service";
+import { logError } from "@/lib/log";
 
 type NotifyStaffParams = {
   name: string;
@@ -29,7 +30,7 @@ export async function sendInternalNotificationEmails(
   const { data: recipients, error } = await supabase.rpc("get_notification_recipients");
 
   if (error || !recipients?.length) {
-    console.error("get_notification_recipients failed", error);
+    logError("get_notification_recipients failed", error);
     return;
   }
 
@@ -46,10 +47,10 @@ export async function sendInternalNotificationEmails(
     });
 
     if (result.error) {
-      console.error("Internal notification email failed", result.error);
+      logError("Internal notification email failed", result.error);
     }
   } catch (err) {
-    console.error("Internal notification email failed", err);
+    logError("Internal notification email failed", err);
   }
 }
 
@@ -70,7 +71,7 @@ export async function sendInternalNotificationEmailsBatch(
   const { data: recipients, error } = await supabase.rpc("get_notification_recipients");
 
   if (error || !recipients?.length) {
-    console.error("get_notification_recipients failed", error);
+    logError("get_notification_recipients failed", error);
     return;
   }
   const bcc = recipients.map((r: { email: string }) => r.email);
@@ -88,10 +89,10 @@ export async function sendInternalNotificationEmailsBatch(
         }))
       );
       if (result.error) {
-        console.error("Internal notification emails failed", result.error);
+        logError("Internal notification emails failed", result.error);
       }
     } catch (err) {
-      console.error("Internal notification emails failed", err);
+      logError("Internal notification emails failed", err);
     }
   }
 }

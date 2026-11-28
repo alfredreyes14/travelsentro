@@ -13,6 +13,7 @@ import {
   eventFormSchema,
   type EventFormValues,
 } from "@/components/admin/events/event-form-schema";
+import { logError } from "@/lib/log";
 
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
@@ -68,7 +69,7 @@ async function deleteObjectsQuietly(paths: string[]) {
       try {
         await deleteObject(path);
       } catch (err) {
-        console.error(`Could not delete event image ${path}:`, err);
+        logError("Could not delete event image", err, { storagePath: path });
       }
     })
   );

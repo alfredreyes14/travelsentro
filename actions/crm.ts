@@ -18,6 +18,7 @@ import {
   type ClientType,
   type ContactStage,
 } from "@/lib/crm/stage";
+import { logError } from "@/lib/log";
 
 const STAGE_ERROR_MESSAGE =
   "Something went wrong updating the stage. Please try again.";
@@ -42,7 +43,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 async function loadExistingTags(supabase: Supabase): Promise<string[]> {
   const { data, error } = await supabase.rpc("list_contact_tags");
-  if (error) console.error("list_contact_tags failed:", error.message);
+  if (error) logError("list_contact_tags failed", error);
   return data ?? [];
 }
 
@@ -98,7 +99,7 @@ export async function createContact(
     return duplicateEmailResult(supabase, row.email);
   }
   if (error || !data) {
-    console.error("createContact failed:", error?.message);
+    logError("createContact failed", error);
     return { ok: false, error: CONTACT_ERROR_MESSAGE };
   }
 
@@ -132,7 +133,7 @@ export async function updateContact(
     return duplicateEmailResult(supabase, row.email, id);
   }
   if (error) {
-    console.error("updateContact failed:", error.message);
+    logError("updateContact failed", error);
     return { ok: false, error: CONTACT_ERROR_MESSAGE };
   }
   if (!data || data.length === 0) return { ok: false, error: GONE_MESSAGE };
@@ -169,7 +170,7 @@ export async function updateStage(
     return { ok: false, error: STAGE_MISMATCH_MESSAGE };
   }
   if (error) {
-    console.error("updateStage failed:", error.message);
+    logError("updateStage failed", error);
     return { ok: false, error: STAGE_ERROR_MESSAGE };
   }
   if (!data || data.length === 0) return { ok: false, error: GONE_MESSAGE };
@@ -203,7 +204,7 @@ export async function convertContactType(
     .select("id");
 
   if (error) {
-    console.error("convertContactType failed:", error.message);
+    logError("convertContactType failed", error);
     return { ok: false, error: CONTACT_ERROR_MESSAGE };
   }
   if (!data || data.length === 0) return { ok: false, error: GONE_MESSAGE };

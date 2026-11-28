@@ -10,6 +10,7 @@ import { BackToHomeLink } from "@/components/layout/back-to-home-link";
 import { EventCard } from "@/components/events/event-card";
 import { SectionHeading } from "@/components/ui/section-heading";
 import type { Tables } from "@/types/database";
+import { logError } from "@/lib/log";
 
 // Upcoming vs past is decided by today's Manila date at render time, so
 // the page re-renders at most a minute after midnight once a request comes in.
@@ -29,7 +30,7 @@ export default async function EventsPage() {
   // RLS also limits anonymous reads to published events.
   const { data, error } = await supabase.from("events").select("*").eq("is_published", true);
   if (error) {
-    console.error("Failed to load events:", error.message);
+    logError("Failed to load events", error);
   }
 
   const events = ((data ?? []) as Tables<"events">[]).map(toPublicEvent);

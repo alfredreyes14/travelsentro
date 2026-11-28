@@ -8,6 +8,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 
 import { describeLeadFailures, describeSyncError } from "./errors";
 import { MetaLeadSyncError, syncMetaLeads, type LeadOutcome, type SyncSummary } from "./sync";
+import { logError, logInfo, logWarn } from "@/lib/log";
 
 /**
  * One Meta lead sync run, shared by the nightly cron
@@ -104,7 +105,7 @@ async function startLog(
     .select("id")
     .single();
   if (error || !data) {
-    console.error("Meta lead sync: couldn't write the sync log", error?.message);
+    logError("Meta lead sync: couldn't write the sync log", error);
     return null;
   }
   return (data as { id: string }).id;
@@ -141,7 +142,7 @@ async function finishLog(
     })
     .eq("id", runId);
   if (error) {
-    console.error("Meta lead sync: couldn't update the sync log", error.message);
+    logError("Meta lead sync: couldn't update the sync log", error, { runId });
   }
 }
 
@@ -179,9 +180,8 @@ export async function runMetaLeadSync(
             form_name: outcome.formName,
             error: outcome.error ?? "unknown error",
           });
-          console.error("Meta lead save failed", {
+          logError("Meta lead save failed", outcome.error, {
             leadgenId: outcome.parsed.leadgenId,
-            error: outcome.error,
           });
         }
       },
@@ -218,7 +218,7 @@ export async function runMetaLeadSync(
   await notifyStaff(added.slice(0, MAX_ALERTS_PER_RUN));
   const alertsSkipped = Math.max(0, added.length - MAX_ALERTS_PER_RUN);
   if (alertsSkipped > 0) {
-    console.warn(`Meta lead sync: ${alertsSkipped} new lead(s) saved without a staff email`);
+    logWarn("Meta lead sync: new leads saved without a staff email", { alertsSkipped });
   }
 
   const result: MetaLeadSyncResult = {
@@ -228,7 +228,7 @@ export async function runMetaLeadSync(
     status,
     error: described?.message ?? null,
   };
-  console.log("Meta lead sync:", result);
+  logInfo("Meta lead sync", result);
   return result;
 }
 

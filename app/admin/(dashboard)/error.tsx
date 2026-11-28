@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { logError } from "@/lib/log";
 
 /**
  * Route-segment error boundary for app/admin/(dashboard)/**. Every
@@ -19,7 +20,7 @@ export default function DashboardError({
 }) {
   useEffect(() => {
     // Developer-debugging only — never surfaced to the user.
-    console.error(error);
+    logError("Admin page error", error, { digest: error.digest });
   }, [error]);
 
   return (

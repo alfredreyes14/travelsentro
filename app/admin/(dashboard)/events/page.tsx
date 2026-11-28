@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/admin/page-header";
 import { EventsTable } from "@/components/admin/events/events-table";
 import { toEventRecord } from "@/components/admin/events/event-record";
 import { Button } from "@/components/ui/button";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
   title: "Events | TravelSentro Admin",
@@ -26,7 +27,7 @@ export default async function AdminEventsPage() {
     .order("start_date", { ascending: false });
 
   if (error) {
-    console.error("Failed to load events:", error.message);
+    logError("Failed to load events", error);
   }
 
   return (

@@ -18,6 +18,7 @@ import { SoaForm } from "@/components/admin/soa/soa-form";
 import type { SoaEmailDefaults } from "@/components/admin/soa/soa-shared";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
   title: "Edit SOA | TravelSentro Admin",
@@ -47,9 +48,9 @@ export default async function EditSoaPage({
       .order("created_at", { ascending: false }),
   ]);
 
-  if (soaResult.error) console.error("Failed to load statement:", soaResult.error.message);
+  if (soaResult.error) logError("Failed to load statement", soaResult.error);
   if (!soaResult.data) notFound();
-  if (emailsResult.error) console.error("Failed to load SOA emails:", emailsResult.error.message);
+  if (emailsResult.error) logError("Failed to load SOA emails", emailsResult.error);
 
   const soa = soaResult.data;
   const kind = toSoaKind(soa.kind);

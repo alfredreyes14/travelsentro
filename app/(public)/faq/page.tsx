@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/accordion";
 import { GetInTouchSection } from "@/components/inquiry/get-in-touch-section";
 import { Reveal } from "@/components/motion/reveal";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = buildPageMetadata({
   title: "Frequently Asked Questions",
@@ -38,7 +39,7 @@ export default async function FaqPage() {
     .order("sort_order", { ascending: true });
 
   if (error) {
-    console.error("Failed to load FAQs:", error.message);
+    logError("Failed to load FAQs", error);
   }
 
   const faqs = data ?? [];

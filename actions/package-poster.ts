@@ -12,6 +12,7 @@ import {
   mapPosterToFormValues,
   type UnmappedField,
 } from "@/lib/packages/poster-mapping";
+import { logError } from "@/lib/log";
 
 // Only async functions may be exported from a "use server" module. A type
 // alias is erased at compile time, so this one is fine.
@@ -40,7 +41,7 @@ export async function extractPackageFromPoster(input: {
     .order("sort_order", { ascending: true });
 
   if (destinationsError) {
-    console.error("Failed to load destinations:", destinationsError.message);
+    logError("Failed to load destinations", destinationsError);
     return { ok: false, error: POSTER_GENERIC_ERROR_MESSAGE };
   }
 

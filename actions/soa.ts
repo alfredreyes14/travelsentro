@@ -33,6 +33,7 @@ import {
   presignUpload,
 } from "@/lib/storage/r2-private";
 import { getSiteOrigin } from "@/actions/auth";
+import { logError } from "@/lib/log";
 
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
@@ -56,7 +57,7 @@ function revalidateSoa(id?: string) {
 
 const removeStored = (key: string) =>
   deletePrivateObject(key).catch((err) =>
-    console.error(`Orphaned private object ${key}:`, err)
+    logError("Orphaned private object", err, { storageKey: key })
   );
 
 // ---------------------------------------------------------------------------
@@ -91,7 +92,7 @@ export async function createSoaFileUpload(file: {
     const url = await presignUpload(key, checked.contentType);
     return { ok: true, url, key, contentType: checked.contentType };
   } catch (err) {
-    console.error("createSoaFileUpload failed:", err);
+    logError("createSoaFileUpload failed", err);
     return { ok: false, error: UPLOAD_ERROR_MESSAGE };
   }
 }
@@ -125,7 +126,7 @@ async function verifyUploadedFile(
   try {
     stored = await headObject(change.key);
   } catch (err) {
-    console.error("verifyUploadedFile head failed:", err);
+    logError("verifyUploadedFile head failed", err);
     return { ok: false, error: UPLOAD_ERROR_MESSAGE };
   }
   if (!stored) {
@@ -175,7 +176,7 @@ export async function createSoa(
     .single();
 
   if (error || !data) {
-    console.error("createSoa failed:", error?.message);
+    logError("createSoa failed", error);
     return { ok: false, error: GENERIC_ERROR_MESSAGE };
   }
 
@@ -201,7 +202,7 @@ export async function updateSoa(
     .select("id");
 
   if (error) {
-    console.error("updateSoa failed:", error.message);
+    logError("updateSoa failed", error);
     return { ok: false, error: GENERIC_ERROR_MESSAGE };
   }
   if (!data || data.length === 0) return { ok: false, error: GONE_MESSAGE };
@@ -235,7 +236,7 @@ export async function createPreviousSoa(
     .single();
 
   if (error || !data) {
-    console.error("createPreviousSoa failed:", error?.message);
+    logError("createPreviousSoa failed", error);
     if (filePatch.file_storage_key) await removeStored(filePatch.file_storage_key);
     return { ok: false, error: GENERIC_ERROR_MESSAGE };
   }
@@ -262,7 +263,7 @@ export async function updatePreviousSoa(
     .eq("kind", "previous")
     .maybeSingle();
   if (currentError) {
-    console.error("updatePreviousSoa read failed:", currentError.message);
+    logError("updatePreviousSoa read failed", currentError);
     return { ok: false, error: GENERIC_ERROR_MESSAGE };
   }
   if (!current) return { ok: false, error: GONE_MESSAGE };
@@ -286,7 +287,7 @@ export async function updatePreviousSoa(
     .eq("id", id);
 
   if (error) {
-    console.error("updatePreviousSoa failed:", error.message);
+    logError("updatePreviousSoa failed", error);
     if (filePatch?.file_storage_key) await removeStored(filePatch.file_storage_key);
     return { ok: false, error: GENERIC_ERROR_MESSAGE };
   }
@@ -311,7 +312,7 @@ export async function deleteSoa(id: string): Promise<ActionResult> {
     .select("file_storage_key");
 
   if (error) {
-    console.error("deleteSoa failed:", error.message);
+    logError("deleteSoa failed", error);
     return {
       ok: false,
       error: "Something went wrong deleting that statement. Please try again.",
@@ -349,7 +350,7 @@ export async function linkSoaToContact(
     .select("id");
 
   if (error) {
-    console.error("linkSoaToContact failed:", error.message);
+    logError("linkSoaToContact failed", error);
     return { ok: false, error: GENERIC_ERROR_MESSAGE };
   }
   if (!data || data.length === 0) {
@@ -378,7 +379,7 @@ export async function unlinkSoaFromContact(
     .eq("contact_id", contactId);
 
   if (error) {
-    console.error("unlinkSoaFromContact failed:", error.message);
+    logError("unlinkSoaFromContact failed", error);
     return { ok: false, error: GENERIC_ERROR_MESSAGE };
   }
 
@@ -409,7 +410,7 @@ async function logSend(
     provider_message_id: entry.providerMessageId,
     sent_by_name: entry.sentByName,
   });
-  if (error) console.error("statement_emails insert failed:", error.message);
+  if (error) logError("statement_emails insert failed", error);
 }
 
 /**
@@ -439,7 +440,7 @@ export async function sendSoaEmail(
     const logoSrc = new URL("/logo.png", await getSiteOrigin()).toString();
     attachment = await buildSoaAttachment(soa, logoSrc);
   } catch (err) {
-    console.error(`sendSoaEmail attachment failed for ${soa.soa_no}:`, err);
+    logError("sendSoaEmail attachment failed", err, { soaNo: soa.soa_no });
     return { ok: false, error: "Couldn't prepare the SOA file. Please try again." };
   }
 
@@ -460,7 +461,7 @@ export async function sendSoaEmail(
     sendError = err instanceof Error ? err.message : String(err);
   }
 
-  if (sendError) console.error(`sendSoaEmail failed for ${soa.soa_no}:`, sendError);
+  if (sendError) logError("sendSoaEmail failed", sendError, { soaNo: soa.soa_no });
 
   await logSend(supabase, {
     statementId: soa.id,

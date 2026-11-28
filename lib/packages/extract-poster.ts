@@ -15,6 +15,7 @@ import {
   POSTER_PREP_FAILED_MESSAGE,
   UNSUPPORTED_POSTER_MESSAGE,
 } from "@/lib/packages/poster-upload-limits";
+import { logError } from "@/lib/log";
 
 export const POSTER_GENERIC_ERROR_MESSAGE =
   "Something went wrong reading that poster. Please try again.";
@@ -71,9 +72,7 @@ export async function extractPosterData(input: {
   // so a missing key on a fresh deploy (the single most likely first-deploy
   // failure) surfaces the real cause.
   if (!process.env.ANTHROPIC_API_KEY) {
-    console.error(
-      "Poster extraction attempted with no ANTHROPIC_API_KEY configured."
-    );
+    logError("Poster extraction attempted with no ANTHROPIC_API_KEY configured");
     return {
       ok: false,
       error:
@@ -125,9 +124,9 @@ export async function extractPosterData(input: {
       // (adaptive thinking hitting max_tokens: 16000). Without this
       // breadcrumb, the "try a clearer image" copy misdirects an admin
       // toward image quality when the real cause is a token cap.
-      console.error(
-        `Poster extraction produced no parsed_output (stop_reason: ${response.stop_reason})`
-      );
+      logError("Poster extraction produced no parsed_output", undefined, {
+        stopReason: response.stop_reason,
+      });
       return {
         ok: false,
         error:
@@ -140,7 +139,7 @@ export async function extractPosterData(input: {
     // Branch selection and copy live in describePosterExtractionError so
     // every case is verifiable offline (scripts/verify-poster-extraction.ts).
     const { message, log } = describePosterExtractionError(error);
-    console.error(log);
+    logError(log);
     return { ok: false, error: message };
   }
 }
