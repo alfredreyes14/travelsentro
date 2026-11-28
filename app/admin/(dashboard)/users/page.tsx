@@ -28,19 +28,27 @@ export default async function UsersPage() {
   }
 
   // Which accounts have an authenticator app set up. Factors live in
-  // Supabase Auth, not the profiles table, so this reads them with the
-  // service key (this page is admin-only, checked above).
+  // Supabase Auth, not the profiles table, so they're read with the service
+  // key (this page is admin-only, checked above). One call per account:
+  // Supabase's list-all-users call doesn't include factors.
+  const authAdmin = createServiceClient().auth.admin;
   const twoStepOn: Record<string, boolean> = {};
-  const { data: authUsers, error: authUsersError } = await createServiceClient()
-    .auth.admin.listUsers({ perPage: 1000 });
-  if (authUsersError) {
-    console.error("Failed to load two-step login status:", authUsersError.code);
-  }
-  for (const user of authUsers?.users ?? []) {
-    twoStepOn[user.id] = (user.factors ?? []).some(
-      (factor) => factor.factor_type === "totp" && factor.status === "verified"
-    );
-  }
+  await Promise.all(
+    (profiles ?? []).map(async (profile) => {
+      const { data, error: factorsError } = await authAdmin.mfa.listFactors({
+        userId: profile.id,
+      });
+      if (factorsError) {
+        console.error("Failed to load two-step login status", {
+          userId: profile.id,
+          code: factorsError.code,
+        });
+      }
+      twoStepOn[profile.id] = (data?.factors ?? []).some(
+        (factor) => factor.factor_type === "totp" && factor.status === "verified"
+      );
+    })
+  );
 
   return (
     <div className="flex flex-col gap-6">

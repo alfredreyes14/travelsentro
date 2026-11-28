@@ -66,7 +66,17 @@ test("a password alone gets no data until two-step login is set up", async ({ br
     await expect(page).toHaveURL(/\/admin\/crm$/);
     await expect(page.getByRole("heading", { name: "Leads" })).toBeVisible();
 
-    // The same code in the API turns the session into a two-step one, which sees the lead.
+    // Finishing setup signed out the account's other sessions, the API one
+    // included. A new password-only session still sees nothing...
+    const { error: againError } = await api.auth.signInWithPassword({
+      email: staff.email,
+      password: staff.password,
+    });
+    expect(againError).toBeNull();
+    const { data: stillBlocked } = await api.from("contacts").select("id").eq("id", lead.id);
+    expect(stillBlocked).toEqual([]);
+
+    // ...and the authenticator code turns it into a two-step one, which sees the lead.
     const { data: factors } = await api.auth.mfa.listFactors();
     const factor = factors?.totp.find((f) => f.status === "verified");
     expect(factor).toBeTruthy();
