@@ -192,9 +192,8 @@ export async function deactivateAccount(id: string): Promise<ActionResult> {
 
   // Ban the login first, so the account can't sign in or refresh a session.
   // Done before the is_active flip: the Deactivate button disappears once an
-  // account is inactive, so a failed ban must leave it retryable. There is
-  // no reactivate action; lifting the ban needs ban_duration "none" via the
-  // Supabase dashboard or API.
+  // account is inactive, so a failed ban must leave it retryable.
+  // reactivateAccount() below undoes both steps.
   await ensureWebSocketPolyfill();
   const serviceRoleClient = createAdminAuthClient();
   if (!serviceRoleClient) {
@@ -216,6 +215,43 @@ export async function deactivateAccount(id: string): Promise<ActionResult> {
   const { error } = await supabase
     .from("profiles")
     .update({ is_active: false })
+    .eq("id", id);
+
+  if (error) {
+    return { ok: false, error: GENERIC_ERROR_MESSAGE };
+  }
+
+  revalidatePath("/admin/users");
+  return { ok: true };
+}
+
+/**
+ * Undoes deactivateAccount(): lifts the login ban, then flips is_active back
+ * on. Unban runs first for the same reason deactivate bans first -- the
+ * Reactivate button disappears once the account is active, so a failed
+ * unban must leave the account inactive and the action retryable.
+ */
+export async function reactivateAccount(id: string): Promise<ActionResult> {
+  await requireAdmin();
+
+  await ensureWebSocketPolyfill();
+  const serviceRoleClient = createAdminAuthClient();
+  if (!serviceRoleClient) {
+    return { ok: false, error: GENERIC_ERROR_MESSAGE };
+  }
+  const { error: unbanError } =
+    await serviceRoleClient.auth.admin.updateUserById(id, {
+      ban_duration: "none",
+    });
+  if (unbanError) {
+    logError("Could not lift login block", unbanError, { userId: id });
+    return { ok: false, error: GENERIC_ERROR_MESSAGE };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("profiles")
+    .update({ is_active: true })
     .eq("id", id);
 
   if (error) {

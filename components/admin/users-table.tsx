@@ -5,7 +5,11 @@ import { useRouter } from "next/navigation";
 import { MoreHorizontalIcon, SearchIcon } from "lucide-react";
 import { toast } from "sonner";
 
-import { deactivateAccount, resetTwoStepLogin } from "@/actions/users";
+import {
+  deactivateAccount,
+  reactivateAccount,
+  resetTwoStepLogin,
+} from "@/actions/users";
 import { AccountForm } from "@/components/admin/account-form";
 import { DataTableToolbar } from "@/components/admin/data-table-toolbar";
 import { Badge } from "@/components/ui/badge";
@@ -65,6 +69,7 @@ export function UsersTable({
   const [deactivatingAccount, setDeactivatingAccount] =
     useState<Profile | null>(null);
   const [isDeactivating, startDeactivating] = useTransition();
+  const [isReactivating, startReactivating] = useTransition();
   const [resettingAccount, setResettingAccount] = useState<Profile | null>(null);
   const [isResetting, startResetting] = useTransition();
   const [search, setSearch] = useState("");
@@ -102,6 +107,22 @@ export function UsersTable({
         if (result.ok) {
           toast.success("Account deactivated.");
           setDeactivatingAccount(null);
+          router.refresh();
+        } else {
+          toast.error(result.error);
+        }
+      } catch {
+        toast.error(GENERIC_ERROR_MESSAGE);
+      }
+    });
+  }
+
+  function handleReactivate(target: Profile) {
+    startReactivating(async () => {
+      try {
+        const result = await reactivateAccount(target.id);
+        if (result.ok) {
+          toast.success("Account reactivated.");
           router.refresh();
         } else {
           toast.error(result.error);
@@ -253,12 +274,19 @@ export function UsersTable({
                               Reset two-step login
                             </DropdownMenuItem>
                           )}
-                          {profile.is_active && (
+                          {profile.is_active ? (
                             <DropdownMenuItem
                               variant="destructive"
                               onClick={() => setDeactivatingAccount(profile)}
                             >
                               Deactivate
+                            </DropdownMenuItem>
+                          ) : (
+                            <DropdownMenuItem
+                              disabled={isReactivating}
+                              onClick={() => handleReactivate(profile)}
+                            >
+                              Reactivate
                             </DropdownMenuItem>
                           )}
                         </DropdownMenuContent>
@@ -298,12 +326,19 @@ export function UsersTable({
                           Reset two-step login
                         </DropdownMenuItem>
                       )}
-                      {profile.is_active && (
+                      {profile.is_active ? (
                         <DropdownMenuItem
                           variant="destructive"
                           onClick={() => setDeactivatingAccount(profile)}
                         >
                           Deactivate
+                        </DropdownMenuItem>
+                      ) : (
+                        <DropdownMenuItem
+                          disabled={isReactivating}
+                          onClick={() => handleReactivate(profile)}
+                        >
+                          Reactivate
                         </DropdownMenuItem>
                       )}
                     </DropdownMenuContent>
