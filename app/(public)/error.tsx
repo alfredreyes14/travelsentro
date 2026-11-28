@@ -7,6 +7,7 @@ import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WhatsAppCta } from "@/components/packages/whatsapp-cta";
 import { FacebookCta } from "@/components/packages/facebook-cta";
+import { logError } from "@/lib/log";
 
 export default function PublicError({
   error,
@@ -16,7 +17,7 @@ export default function PublicError({
   unstable_retry: () => void;
 }) {
   useEffect(() => {
-    console.error(error);
+    logError("Public page error", error, { digest: error.digest });
   }, [error]);
 
   return (

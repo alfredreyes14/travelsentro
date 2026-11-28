@@ -4,6 +4,7 @@ import { createPublicClient } from "@/lib/supabase/public";
 import { buildPageMetadata } from "@/lib/seo/page-metadata";
 import { splitParagraphs } from "@/lib/text/split-paragraphs";
 import { formatManilaDate } from "@/lib/text/format-manila-date";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = buildPageMetadata({
   title: "Booking Terms and Conditions",
@@ -26,7 +27,7 @@ export default async function BookingTermsPage() {
     .maybeSingle();
 
   if (error) {
-    console.error("Failed to load booking terms:", error.message);
+    logError("Failed to load booking terms", error);
   }
 
   const paragraphs = splitParagraphs(data?.content ?? "");

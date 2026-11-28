@@ -10,6 +10,7 @@ import {
   followUpEmailTemplate,
   toFollowUpSequence,
 } from "./templates";
+import { logInfo } from "@/lib/log";
 
 /**
  * The daily lead follow-up run (app/api/cron/follow-ups): emails every B2C
@@ -64,7 +65,7 @@ export async function runFollowUpAutomation(): Promise<FollowUpRunResult> {
   const limit = Math.min(envNumber("FOLLOW_UP_DAILY_LIMIT", DEFAULT_DAILY_LIMIT), quotaLeft);
   if (limit <= 0) {
     const result = { due: 0, sent: 0, failed: 0, limit: 0, skippedReason: "quota" as const };
-    console.log("Follow-up automation:", result);
+    logInfo("Follow-up automation", result);
     return result;
   }
 
@@ -110,6 +111,6 @@ export async function runFollowUpAutomation(): Promise<FollowUpRunResult> {
     failed: summary.failed,
     limit,
   };
-  console.log("Follow-up automation:", result);
+  logInfo("Follow-up automation", result);
   return result;
 }

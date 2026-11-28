@@ -4,6 +4,7 @@ import { requireModuleOrRedirect } from "@/lib/auth/dal";
 import { contentDisposition } from "@/lib/crm/documents";
 import { presignDownload } from "@/lib/storage/r2-private";
 import { createClient } from "@/lib/supabase/server";
+import { logError } from "@/lib/log";
 
 /**
  * Opens one contact document. The file lives in a private bucket, so this
@@ -40,7 +41,7 @@ export async function GET(
       document.content_type
     );
   } catch (err) {
-    console.error(`Document link failed for ${documentId}:`, err);
+    logError("Document link failed", err, { documentId });
     return Response.json({ error: "Failed to open document" }, { status: 500 });
   }
 

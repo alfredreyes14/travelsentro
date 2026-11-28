@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { toClientType, type ClientType } from "@/lib/crm/stage";
 import type { Database } from "@/types/database";
+import { logError } from "@/lib/log";
 
 export type SoaContactOption = {
   id: string;
@@ -58,9 +59,9 @@ export async function loadSoaFormOptions(
       .order("updated_at", { ascending: false }),
   ]);
 
-  if (contactsResult.error) console.error("Failed to load contacts:", contactsResult.error.message);
-  if (vouchersResult.error) console.error("Failed to load vouchers:", vouchersResult.error.message);
-  if (quotesResult.error) console.error("Failed to load quotes:", quotesResult.error.message);
+  if (contactsResult.error) logError("Failed to load contacts", contactsResult.error);
+  if (vouchersResult.error) logError("Failed to load vouchers", vouchersResult.error);
+  if (quotesResult.error) logError("Failed to load quotes", quotesResult.error);
 
   return {
     contacts: (contactsResult.data ?? []).map((row) => ({

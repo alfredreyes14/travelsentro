@@ -14,6 +14,7 @@ import { MONTH_OPTIONS } from "@/lib/months";
 import { buildPageMetadata } from "@/lib/seo/page-metadata";
 import { BackToHomeLink } from "@/components/layout/back-to-home-link";
 import type { Database } from "@/types/database";
+import { logError } from "@/lib/log";
 
 const PAGE_SIZE = 6;
 const MAX_QUERY_LENGTH = 100;
@@ -285,7 +286,7 @@ export default async function PackagesPage({
   if (error) {
     // Surfaced server-side only — the page still renders the empty state
     // below rather than crashing the whole route on a transient DB error.
-    console.error("Failed to load packages:", error.message);
+    logError("Failed to load packages", error);
   }
 
   // select() is a dynamically built string (not a literal), so Supabase's

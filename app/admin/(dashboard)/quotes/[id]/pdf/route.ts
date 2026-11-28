@@ -2,6 +2,7 @@ import { requireModuleOrRedirect } from "@/lib/auth/dal";
 import { renderItineraryPdf } from "@/lib/pdf/itinerary-pdf";
 import { fetchQuoteForPdf, quoteToPdfData } from "@/lib/pdf/quote-pdf";
 import { createClient } from "@/lib/supabase/server";
+import { logError } from "@/lib/log";
 
 /**
  * Admin PDF download for a quote -- same shape as
@@ -30,7 +31,7 @@ export async function GET(
   try {
     buffer = await renderItineraryPdf(quoteToPdfData(quote), logoSrc);
   } catch (err) {
-    console.error(`Quote PDF failed for ${quote.quote_no}:`, err);
+    logError("Quote PDF failed", err, { quoteNo: quote.quote_no });
     return Response.json({ error: "Failed to generate PDF" }, { status: 500 });
   }
 

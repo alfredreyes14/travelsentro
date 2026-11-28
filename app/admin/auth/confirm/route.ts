@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
+import { logError, logInfo } from "@/lib/log";
 
 /**
  * PKCE code-exchange Route Handler (02-REVIEW.md CR-01, D-06). The emailed
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
     // 02-15 (AUTH-01/D-06 gap closure): distinguishable diagnostic for the
     // missing-code failure path — never logs a query-supplied value, only a
     // fixed literal and the request path.
-    console.error("[admin-auth-confirm] missing code param", {
+    logError("[admin-auth-confirm] missing code param", undefined, {
       path: request.nextUrl.pathname,
       userAgent: request.headers.get("user-agent"),
     });
@@ -36,7 +37,7 @@ export async function GET(request: NextRequest) {
     // can compare it against a later failed exchange's User-Agent, to test
     // whether a non-human client (e.g. an email link-scanner/prefetcher)
     // consumed the single-use code before a human's click failed on it.
-    console.log("[admin-auth-confirm] exchangeCodeForSession succeeded", {
+    logInfo("[admin-auth-confirm] exchangeCodeForSession succeeded", {
       userAgent: request.headers.get("user-agent"),
       timestamp: new Date().toISOString(),
     });
@@ -48,10 +49,7 @@ export async function GET(request: NextRequest) {
   // 02-15 (AUTH-01/D-06 gap closure): distinguishable diagnostic for the
   // exchange-failure path — only the SDK's own AuthError fields are logged,
   // never the raw single-use PKCE code or any cookie/session content.
-  console.error("[admin-auth-confirm] exchangeCodeForSession failed", {
-    message: error.message,
-    status: error.status,
-    code: error.code,
+  logError("[admin-auth-confirm] exchangeCodeForSession failed", error, {
     userAgent: request.headers.get("user-agent"),
   });
 

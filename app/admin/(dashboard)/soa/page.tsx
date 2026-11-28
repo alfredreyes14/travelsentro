@@ -9,6 +9,7 @@ import { formatPeso } from "@/lib/soa/totals";
 import { PageHeader } from "@/components/admin/page-header";
 import { SoaTable, type SoaListItem } from "@/components/admin/soa/soa-table";
 import { Button } from "@/components/ui/button";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
   title: "Statements of Account | TravelSentro Admin",
@@ -27,7 +28,7 @@ export default async function AdminSoaPage() {
     .order("issue_date", { ascending: false })
     .order("soa_no", { ascending: false });
 
-  if (error) console.error("Failed to load statements:", error.message);
+  if (error) logError("Failed to load statements", error);
 
   // The embedded contact is a to-one join; the generated types model it as
   // an array, so cast (same approach as the quotes page).

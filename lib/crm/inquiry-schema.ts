@@ -15,6 +15,8 @@ export const inquiryRequestSchema = z.object({
   packageId: z.uuid().nullable().optional(),
   packageName: z.string().max(200).optional(),
   _gotcha: z.string().optional(),
+  /** Cloudflare Turnstile token (lib/spam/turnstile.ts). Cloudflare caps them at 2048 chars. */
+  turnstileToken: z.string().max(2048).optional(),
 });
 
 export type InquiryRequestValues = z.infer<typeof inquiryRequestSchema>;

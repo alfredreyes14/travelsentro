@@ -28,6 +28,7 @@ import {
 } from "@/lib/crm/message-schema";
 import { getSiteOrigin } from "@/actions/auth";
 import type { ActionResult } from "@/lib/action-result";
+import { logError } from "@/lib/log";
 
 const SEND_ERROR_MESSAGE = "Couldn't send the message. Please try again.";
 const NO_ELIGIBLE_RECIPIENTS_MESSAGE =
@@ -159,7 +160,7 @@ export async function sendIndividualSms(
         : "sent";
     providerMessageId = result.message_id ?? null;
   } catch (error) {
-    console.error("sendIndividualSms: Semaphore send failed", error);
+    logError("sendIndividualSms: Semaphore send failed", error);
     status = "failed";
     providerMessageId = null;
   }
@@ -338,7 +339,7 @@ export async function sendBulkSms(
       );
     }
   } catch (error) {
-    console.error("sendBulkSms: Semaphore send failed", error);
+    logError("sendBulkSms: Semaphore send failed", error);
     for (const contact of contacts) {
       statusByPhone.set(contact.phone!, "failed");
     }

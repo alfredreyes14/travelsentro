@@ -6,6 +6,7 @@ import type { ActionResult } from "@/lib/action-result";
 import { requireModule } from "@/lib/auth/dal";
 import { scheduleMetaSync } from "@/lib/meta-sync/schedule";
 import { createClient } from "@/lib/supabase/server";
+import { logError } from "@/lib/log";
 
 /**
  * Staff linking a contact to a Messenger chat by hand, for chats the
@@ -27,7 +28,7 @@ export async function linkMessengerChat(
     p_psid: psid,
   });
   if (error) {
-    console.error("link_messenger_thread failed:", error.message);
+    logError("link_messenger_thread failed", error);
     return { ok: false, error: ERROR };
   }
   if (!data) {
@@ -54,7 +55,7 @@ export async function unlinkMessengerChat(contactId: string): Promise<ActionResu
     };
   }
   if (error) {
-    console.error("unlink_messenger_thread failed:", error.message);
+    logError("unlink_messenger_thread failed", error);
     return { ok: false, error: ERROR };
   }
 

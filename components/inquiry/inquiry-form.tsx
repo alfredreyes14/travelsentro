@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 
 import { inquirySchema, type InquiryFormValues } from "./inquiry-schema";
+import { TURNSTILE_SITE_KEY, TurnstileWidget } from "./turnstile-widget";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -36,6 +37,18 @@ function RequiredMark() {
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong sending your inquiry. Please try again, or reach us directly on WhatsApp or Facebook.";
 
+// Keyed by the `error` the /api/inquiries route returns.
+const ERROR_MESSAGES: Record<string, string> = {
+  rate_limited:
+    "You've sent several inquiries in a short time. Please try again in an hour, or message us on WhatsApp or Facebook.",
+  verification_failed:
+    "We couldn't confirm you're not a robot. Please complete the check again and resend, or reach us on WhatsApp or Facebook.",
+  verification_unavailable:
+    "We couldn't run the robot check just now. Please try again in a minute, or reach us on WhatsApp or Facebook.",
+};
+const CHECK_PENDING_MESSAGE =
+  "Please wait for the \"I'm human\" check above the Send button to finish, then send again.";
+
 export function InquiryForm({
   packageName,
   packageId,
@@ -52,6 +65,10 @@ export function InquiryForm({
   // submit, below) so record_inquiry()'s request_id-keyed dedup actually
   // catches near-simultaneous duplicate submit attempts (D-03).
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  // Turnstile tokens are single-use, so the widget is reset after every
+  // attempt and a new token is needed for the next one.
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   const form = useForm<InquiryFormValues>({
     resolver: zodResolver(inquirySchema),
@@ -67,12 +84,22 @@ export function InquiryForm({
   });
 
   async function onSubmit(values: InquiryFormValues) {
+    if (TURNSTILE_SITE_KEY && !turnstileToken) {
+      toast.error(CHECK_PENDING_MESSAGE);
+      return;
+    }
     setIsSubmitting(true);
     try {
       const res = await fetch("/api/inquiries", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requestId, ...values, packageId, packageName }),
+        body: JSON.stringify({
+          requestId,
+          ...values,
+          packageId,
+          packageName,
+          turnstileToken: turnstileToken ?? undefined,
+        }),
       });
       const result = await res.json();
 
@@ -82,12 +109,13 @@ export function InquiryForm({
         form.reset();
         setRequestId(crypto.randomUUID());
       } else {
-        toast.error(GENERIC_ERROR_MESSAGE);
+        toast.error(ERROR_MESSAGES[result?.error] ?? GENERIC_ERROR_MESSAGE);
       }
     } catch {
       toast.error(GENERIC_ERROR_MESSAGE);
     } finally {
       setIsSubmitting(false);
+      if (TURNSTILE_SITE_KEY) setTurnstileReset((n) => n + 1);
     }
   }
 
@@ -192,9 +220,9 @@ export function InquiryForm({
           )}
         />
 
-        {/* Honeypot — visually hidden (not display:none, per Formspree's own
-            recommendation), left empty by real users, silently discarded by
-            Formspree when filled by bots. */}
+        {/* Honeypot — visually hidden (not display:none, so bots still see
+            it), left empty by real users. /api/inquiries silently discards
+            a submission that fills it. */}
         <FormField
           control={form.control}
           name="_gotcha"
@@ -212,6 +240,8 @@ export function InquiryForm({
             </FormItem>
           )}
         />
+
+        <TurnstileWidget onToken={setTurnstileToken} resetSignal={turnstileReset} />
 
         <Button
           type="submit"

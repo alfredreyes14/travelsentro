@@ -3,6 +3,7 @@ import "server-only";
 import { after } from "next/server";
 
 import { flushMetaOutbox } from "./flush";
+import { logError } from "@/lib/log";
 
 /**
  * Sends queued Meta sync jobs after the current request or Server Action
@@ -18,6 +19,6 @@ export async function flushMetaOutboxSafely(): Promise<void> {
   try {
     await flushMetaOutbox();
   } catch (err) {
-    console.error("Meta stage sync failed:", err);
+    logError("Meta stage sync failed", err);
   }
 }

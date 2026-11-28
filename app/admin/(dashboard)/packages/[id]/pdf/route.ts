@@ -1,6 +1,7 @@
 import { requireModuleOrRedirect } from "@/lib/auth/dal";
 import { fetchPackageForPdf, renderPackagePdf } from "@/lib/pdf/package-pdf";
 import { createClient } from "@/lib/supabase/server";
+import { logError } from "@/lib/log";
 
 /**
  * Admin PDF download for any package, including unpublished drafts (no
@@ -30,7 +31,7 @@ export async function GET(
   try {
     buffer = await renderPackagePdf(pkg, logoSrc);
   } catch (err) {
-    console.error("renderPackagePdf failed:", err);
+    logError("renderPackagePdf failed", err);
     return Response.json({ error: "Failed to generate PDF" }, { status: 500 });
   }
 

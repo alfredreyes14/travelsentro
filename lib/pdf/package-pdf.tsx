@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { packageRowToContentValues } from "@/lib/packages/package-content";
 import { renderItineraryPdf, type ItineraryPdfData } from "@/lib/pdf/itinerary-pdf";
 import type { Database, Tables } from "@/types/database";
+import { logError } from "@/lib/log";
 
 export type PackagePdfData = Tables<"packages"> & {
   itinerary_days: Pick<
@@ -76,7 +77,7 @@ export async function fetchPackageForPdf(
           .single();
 
   if (error) {
-    console.error("fetchPackageForPdf failed:", error);
+    logError("fetchPackageForPdf failed", error);
     return null;
   }
   if (!data) return null;

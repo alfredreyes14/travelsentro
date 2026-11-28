@@ -13,6 +13,7 @@ import { PosterImportProvider } from "@/components/admin/poster-import-context";
 import { PosterImportButton } from "@/components/admin/poster-import-button";
 import { PosterImportBanner } from "@/components/admin/poster-import-banner";
 import type { Database } from "@/types/database";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
   title: "Edit Package | TravelSentro Admin",
@@ -75,7 +76,7 @@ export default async function EditPackagePage({
 
   if (error || !data) notFound();
   if (destinationsError) {
-    console.error("Failed to load destinations:", destinationsError.message);
+    logError("Failed to load destinations", destinationsError);
   }
 
   const pkg = data as PackageDetail;

@@ -13,6 +13,7 @@ import {
 import { applyNameTemplate } from "@/lib/crm/messages";
 import { scheduleMetaSync } from "@/lib/meta-sync/schedule";
 import { createClient } from "@/lib/supabase/server";
+import { logError } from "@/lib/log";
 
 /**
  * The Leads page's "Messenger to-do" (components/admin/messenger-todo.tsx):
@@ -43,7 +44,7 @@ export async function confirmQuoteSuggestion(contactId: string): Promise<ActionR
     .in("stage", ["new", "inquiry", "lost"])
     .select("id");
   if (error) {
-    console.error("confirmQuoteSuggestion failed:", error.message);
+    logError("confirmQuoteSuggestion failed", error);
     return { ok: false, error: ERROR };
   }
   if (!data?.length) {
@@ -63,7 +64,7 @@ export async function dismissQuoteSuggestion(contactId: string): Promise<ActionR
     .update({ quote_suggested_at: null })
     .eq("id", contactId);
   if (error) {
-    console.error("dismissQuoteSuggestion failed:", error.message);
+    logError("dismissQuoteSuggestion failed", error);
     return { ok: false, error: ERROR };
   }
   done();
@@ -85,7 +86,7 @@ export async function addLeadFromChat(psid: string): Promise<AddLeadResult> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("add_lead_from_chat", { p_psid: psid });
   if (error) {
-    console.error("add_lead_from_chat failed:", error.message);
+    logError("add_lead_from_chat failed", error);
     return { ok: false, error: ERROR };
   }
   if (!data) {
@@ -104,7 +105,7 @@ export async function markChatNotALead(psid: string): Promise<ActionResult> {
     p_ignored: true,
   });
   if (error) {
-    console.error("set_messenger_thread_ignored failed:", error.message);
+    logError("set_messenger_thread_ignored failed", error);
     return { ok: false, error: ERROR };
   }
   done();
@@ -162,7 +163,7 @@ export async function markMessengerFollowUpSent(contactId: string): Promise<Acti
     })
     .select("id");
   if (error) {
-    console.error("markMessengerFollowUpSent failed:", error.message);
+    logError("markMessengerFollowUpSent failed", error);
     return { ok: false, error: ERROR };
   }
 

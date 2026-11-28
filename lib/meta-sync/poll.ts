@@ -6,6 +6,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { newMessages, type GraphConversation } from "./chats";
 import { pageTokenOrNull } from "./graph";
 import { extractEmails, extractPhoneKeys } from "./parse";
+import { logError, logInfo } from "@/lib/log";
 
 /**
  * Reads new Messenger messages and applies them to the CRM, the no-App-Review
@@ -110,7 +111,7 @@ export async function syncMessengerChats(): Promise<MessengerSyncResult> {
       });
       if (error) {
         result.errors += 1;
-        console.error("record_messenger_inbound failed:", error.message);
+        logError("record_messenger_inbound failed", error);
         continue;
       }
       if (data?.[0]?.linked_now) result.linked += 1;
@@ -127,7 +128,7 @@ export async function syncMessengerChats(): Promise<MessengerSyncResult> {
       });
       if (error) {
         result.errors += 1;
-        console.error("record_messenger_staff_message failed:", error.message);
+        logError("record_messenger_staff_message failed", error);
         continue;
       }
       if (data === "suggested") result.quoteSuggestions += 1;
@@ -143,8 +144,8 @@ export async function syncMessengerChats(): Promise<MessengerSyncResult> {
       updated_at: new Date().toISOString(),
     })
     .eq("id", true);
-  if (stateError) console.error("messenger_sync_state update failed:", stateError.message);
+  if (stateError) logError("messenger_sync_state update failed", stateError);
 
-  console.log("Messenger sync:", result);
+  logInfo("Messenger sync", result);
   return result;
 }

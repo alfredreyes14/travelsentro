@@ -24,5 +24,11 @@ export const E2E_ENV = {
   META_GRAPH_URL: `${MOCK}/graph`,
   MESSENGER_PAGE_ACCESS_TOKEN: "e2e-fake-page-token",
   MESSENGER_APP_SECRET: "e2e-fake-app-secret",
+  // Spam protection is on, checked against the fake siteverify. The site key
+  // is Cloudflare's public always-pass test key; the tests replace the
+  // widget script with a fake one (e2e/inquiries.spec.ts).
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
+  TURNSTILE_SECRET_KEY: "e2e-turnstile-secret",
+  TURNSTILE_VERIFY_URL: `${MOCK}/turnstile/siteverify`,
 };
 

@@ -10,6 +10,7 @@ import { PosterImportBanner } from "@/components/admin/poster-import-banner";
 import { QuoteForm } from "@/components/admin/quote-form";
 import { EMPTY_QUOTE_VALUES } from "@/components/admin/quote-form-schema";
 import { QuotePackagePicker } from "@/components/admin/quote-package-picker";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
   title: "New Quote | TravelSentro Admin",
@@ -38,8 +39,8 @@ export default async function NewQuotePage({
       .order("name"),
   ]);
 
-  if (contactsResult.error) console.error("Failed to load contacts:", contactsResult.error.message);
-  if (packagesResult.error) console.error("Failed to load packages:", packagesResult.error.message);
+  if (contactsResult.error) logError("Failed to load contacts", contactsResult.error);
+  if (packagesResult.error) logError("Failed to load packages", packagesResult.error);
 
   const contacts = contactsResult.data ?? [];
   // Only a contact that really exists is preset; an unknown or tampered id
