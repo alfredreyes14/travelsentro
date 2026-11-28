@@ -34,6 +34,7 @@ import {
   toFollowUpSequence,
 } from "@/lib/follow-ups/templates";
 import type { Database } from "@/types/database";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
   title: "Lead | TravelSentro Admin",
@@ -113,7 +114,7 @@ export default async function CrmContactPage({
 
   if (contactResult.error || !contactResult.data) notFound();
   if (tagsResult.error) {
-    console.error("Failed to load tags:", tagsResult.error.message);
+    logError("Failed to load tags", tagsResult.error);
   }
 
   const contact = contactResult.data as unknown as ContactDetail;
@@ -185,7 +186,7 @@ export default async function CrmContactPage({
   // this sequence since the contact entered its stage), and the package to
   // mention in the draft.
   if (progressResult.error) {
-    console.error("Failed to load follow-up progress:", progressResult.error.message);
+    logError("Failed to load follow-up progress", progressResult.error);
   }
   const followUpProgress = progressResult.data
     ? toFollowUpProgress(progressResult.data)
@@ -195,7 +196,7 @@ export default async function CrmContactPage({
     step: (followUpProgress?.sentCount ?? 0) + 1,
   };
   if (chatsResult.error) {
-    console.error("Failed to load Messenger chats:", chatsResult.error.message);
+    logError("Failed to load Messenger chats", chatsResult.error);
   }
   const toChat = (row: {
     psid: string;
@@ -267,10 +268,10 @@ export default async function CrmContactPage({
         .order("updated_at", { ascending: false }),
     ]);
     if (linkedResult.error) {
-      console.error("Failed to load linked quotes:", linkedResult.error.message);
+      logError("Failed to load linked quotes", linkedResult.error);
     }
     if (unlinkedResult.error) {
-      console.error("Failed to load unlinked quotes:", unlinkedResult.error.message);
+      logError("Failed to load unlinked quotes", unlinkedResult.error);
     }
 
     quotesSlot = (
@@ -309,10 +310,10 @@ export default async function CrmContactPage({
         .order("issue_date", { ascending: false }),
     ]);
     if (linkedResult.error) {
-      console.error("Failed to load linked statements:", linkedResult.error.message);
+      logError("Failed to load linked statements", linkedResult.error);
     }
     if (unlinkedResult.error) {
-      console.error("Failed to load unlinked statements:", unlinkedResult.error.message);
+      logError("Failed to load unlinked statements", unlinkedResult.error);
     }
 
     soaSlot = (
@@ -347,7 +348,7 @@ export default async function CrmContactPage({
       .eq("contact_id", id)
       .order("created_at", { ascending: false });
     if (documentsError) {
-      console.error("Failed to load documents:", documentsError.message);
+      logError("Failed to load documents", documentsError);
     }
 
     documentsSlot = (

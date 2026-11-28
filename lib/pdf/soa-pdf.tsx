@@ -21,6 +21,7 @@ import {
 } from "@/lib/soa/totals";
 import { formatWhatsAppNumberForDisplay } from "@/lib/whatsapp";
 import type { Database, Tables } from "@/types/database";
+import { logError } from "@/lib/log";
 
 export type SoaPdfData = { soaNo: string; quoteNo?: string | null; values: SoaFormValues };
 
@@ -399,7 +400,7 @@ export async function fetchSoaForPdf(
     .maybeSingle();
 
   if (error) {
-    console.error("fetchSoaForPdf failed:", error);
+    logError("fetchSoaForPdf failed", error);
     return null;
   }
   if (!data) return null;

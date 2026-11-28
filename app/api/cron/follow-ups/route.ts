@@ -6,6 +6,7 @@ import {
   isFollowUpAutomationEnabled,
   runFollowUpAutomation,
 } from "@/lib/follow-ups/run-automation";
+import { logError } from "@/lib/log";
 
 /**
  * Daily lead follow-ups, run by Vercel Cron (vercel.json: 01:07 UTC =
@@ -16,7 +17,7 @@ export const maxDuration = 180;
 
 export async function GET(request: Request) {
   if (!process.env.CRON_SECRET) {
-    console.error("Follow-up automation: CRON_SECRET is not set");
+    logError("Follow-up automation: CRON_SECRET is not set");
     return Response.json({ error: "Not configured" }, { status: 500 });
   }
   if (!isCronAuthorized(request)) {
@@ -29,17 +30,17 @@ export async function GET(request: Request) {
   try {
     // Read Messenger first, so a lead who just replied isn't emailed.
     if (isMetaLeadSyncEnabled()) {
-      await syncMessengerChats().catch((err) => console.error("Messenger sync before follow-ups failed", err));
+      await syncMessengerChats().catch((err) => logError("Messenger sync before follow-ups failed", err));
     }
     const result = await runFollowUpAutomation();
     // Sends stage changes queued for Meta (Lost moves, missed jobs).
     const metaSync = await flushMetaOutbox().catch((err) => {
-      console.error("Meta stage sync failed", err);
+      logError("Meta stage sync failed", err);
       return null;
     });
     return Response.json({ ...result, metaSync }, { status: result.failed > 0 ? 500 : 200 });
   } catch (err) {
-    console.error("Follow-up automation failed", err);
+    logError("Follow-up automation failed", err);
     return Response.json({ error: "Run failed" }, { status: 500 });
   }
 }

@@ -15,6 +15,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
   title: "Partners | TravelSentro Admin",
@@ -34,7 +35,7 @@ export default async function AdminPartnersPage() {
     .order("sort_order", { ascending: true });
 
   if (error) {
-    console.error("Failed to load partners:", error.message);
+    logError("Failed to load partners", error);
   }
 
   function recordsOf(partnerType: PartnerType): PartnerRecord[] {

@@ -20,6 +20,7 @@ import { buildPageMetadata } from "@/lib/seo/page-metadata";
 import { manilaToday, pickHomepageEvents } from "@/lib/events/event-dates";
 import { toPublicEvent } from "@/lib/events/public-event";
 import type { Database } from "@/types/database";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = buildPageMetadata({
   title: "TravelSentro | Philippines Tour Packages",
@@ -126,7 +127,7 @@ export default async function HomePage() {
   ]);
 
   if (slidesError) {
-    console.error("Failed to load hero slides:", slidesError.message);
+    logError("Failed to load hero slides", slidesError);
   }
 
   const slides: HeroSlideDisplay[] = (rawSlides ?? []).map(
@@ -142,7 +143,7 @@ export default async function HomePage() {
   );
 
   if (featuredError) {
-    console.error("Failed to load featured packages:", featuredError.message);
+    logError("Failed to load featured packages", featuredError);
   }
 
   const featuredItems = ((featuredData ?? []) as PackageWithPhotos[]).map(
@@ -153,7 +154,7 @@ export default async function HomePage() {
   );
 
   if (testimonialsError) {
-    console.error("Failed to load testimonials:", testimonialsError.message);
+    logError("Failed to load testimonials", testimonialsError);
   }
 
   const testimonials = (testimonialsData ?? []).map(
@@ -169,7 +170,7 @@ export default async function HomePage() {
   );
 
   if (destinationsError) {
-    console.error("Failed to load destinations:", destinationsError.message);
+    logError("Failed to load destinations", destinationsError);
   }
 
   const destinationTiles = (destinationsData ?? []).map(
@@ -184,7 +185,7 @@ export default async function HomePage() {
     })
   );
   if (visaServicesError) {
-    console.error("Failed to load visa services:", visaServicesError.message);
+    logError("Failed to load visa services", visaServicesError);
   }
 
   const visaServices = (visaServicesData ?? []).map(
@@ -206,7 +207,7 @@ export default async function HomePage() {
   const operatorLogos = readLogoFolder("operators");
 
   if (partnersError) {
-    console.error("Failed to load partners:", partnersError.message);
+    logError("Failed to load partners", partnersError);
   }
 
   type PartnerRow = Pick<
@@ -231,7 +232,7 @@ export default async function HomePage() {
   }
 
   if (eventsError) {
-    console.error("Failed to load events:", eventsError.message);
+    logError("Failed to load events", eventsError);
   }
 
   const today = manilaToday();

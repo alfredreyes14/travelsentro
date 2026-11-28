@@ -192,9 +192,9 @@ export function InquiryForm({
           )}
         />
 
-        {/* Honeypot — visually hidden (not display:none, per Formspree's own
-            recommendation), left empty by real users, silently discarded by
-            Formspree when filled by bots. */}
+        {/* Honeypot — visually hidden (not display:none, so bots still see
+            it), left empty by real users. /api/inquiries silently discards
+            a submission that fills it. */}
         <FormField
           control={form.control}
           name="_gotcha"

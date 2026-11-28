@@ -6,6 +6,7 @@ import { requireModule } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { deleteObject } from "@/lib/storage/r2-client";
 import type { ActionResult } from "@/lib/action-result";
+import { logError } from "@/lib/log";
 
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
@@ -76,7 +77,7 @@ export async function deleteSlide(id: string): Promise<ActionResult> {
   try {
     await deleteObject(deleted.image_storage_path);
   } catch (error) {
-    console.error("Failed to delete hero slide image:", error);
+    logError("Failed to delete hero slide image", error);
   }
 
   revalidatePath("/");

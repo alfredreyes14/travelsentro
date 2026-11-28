@@ -6,6 +6,7 @@ import { fetchSoaForPdf, renderSoaPdf } from "@/lib/pdf/soa-pdf";
 import { statementToPrintValues } from "@/lib/soa/soa-row";
 import { presignDownload } from "@/lib/storage/r2-private";
 import { createClient } from "@/lib/supabase/server";
+import { logError } from "@/lib/log";
 
 /**
  * Opens an SOA in the browser (default) or downloads it (?download=1).
@@ -37,7 +38,7 @@ export async function GET(
         soa.file_content_type
       );
     } catch (err) {
-      console.error(`SOA file link failed for ${soa.soa_no}:`, err);
+      logError("SOA file link failed", err, { soaNo: soa.soa_no });
       return Response.json({ error: "Failed to open file" }, { status: 500 });
     }
     // Outside the try: redirect() works by throwing.
@@ -54,7 +55,7 @@ export async function GET(
       logoSrc
     );
   } catch (err) {
-    console.error(`SOA PDF failed for ${soa.soa_no}:`, err);
+    logError("SOA PDF failed", err, { soaNo: soa.soa_no });
     return Response.json({ error: "Failed to generate PDF" }, { status: 500 });
   }
 

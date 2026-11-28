@@ -1,6 +1,7 @@
 import { isCronAuthorized } from "@/lib/cron/authorize";
 import { flushMetaOutbox } from "@/lib/meta-sync/flush";
 import { isMetaLeadSyncEnabled, runMetaLeadSync } from "@/lib/meta-leads/run-sync";
+import { logError } from "@/lib/log";
 
 /**
  * Nightly Meta lead ads -> CRM sync, run by Vercel Cron (vercel.json:
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
     );
   }
   if (!process.env.CRON_SECRET) {
-    console.error("Meta lead sync: CRON_SECRET is not set");
+    logError("Meta lead sync: CRON_SECRET is not set");
     return Response.json({ error: "Not configured" }, { status: 500 });
   }
   if (!isCronAuthorized(request)) {
@@ -30,11 +31,11 @@ export async function GET(request: Request) {
   try {
     const result = await runMetaLeadSync({ kind: "cron" });
     // New Meta leads queue their first Conversions API event; send them.
-    await flushMetaOutbox().catch((err) => console.error("Meta stage sync failed", err));
+    await flushMetaOutbox().catch((err) => logError("Meta stage sync failed", err));
     return Response.json(result, { status: result.status === "success" ? 200 : 500 });
   } catch (err) {
     // Already recorded in the sync log (meta_lead_sync_runs) when it got that far.
-    console.error("Meta lead sync failed", err);
+    logError("Meta lead sync failed", err);
     return Response.json({ error: "Sync failed" }, { status: 500 });
   }
 }

@@ -7,6 +7,7 @@ import { requireModule } from "@/lib/auth/dal";
 import type { ActionResult } from "@/lib/action-result";
 import { contactLogSchema, type ContactLogValues } from "@/lib/crm/contact-logs";
 import { createClient } from "@/lib/supabase/server";
+import { logError } from "@/lib/log";
 
 const LOG_ERROR_MESSAGE = "Something went wrong logging this contact. Please try again.";
 const DELETE_ERROR_MESSAGE = "Something went wrong removing this entry. Please try again.";
@@ -47,7 +48,7 @@ export async function logContact(
   });
 
   if (error) {
-    console.error("logContact failed:", error.message);
+    logError("logContact failed", error);
     return { ok: false, error: LOG_ERROR_MESSAGE };
   }
 
@@ -73,7 +74,7 @@ export async function deleteContactLog(
     .eq("contact_id", ids.data.contactId);
 
   if (error) {
-    console.error("deleteContactLog failed:", error.message);
+    logError("deleteContactLog failed", error);
     return { ok: false, error: DELETE_ERROR_MESSAGE };
   }
 

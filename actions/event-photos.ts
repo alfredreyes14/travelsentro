@@ -10,6 +10,7 @@ import type { ActionResult } from "@/lib/action-result";
 import type { UploadedPhoto } from "@/actions/package-photos";
 import type { UploadImageInput } from "@/actions/site-content-uploads";
 import { EVENT_IMAGE_LIMIT_MESSAGE, isAcceptedEventImage } from "@/lib/events/image-limits";
+import { logError } from "@/lib/log";
 
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
@@ -119,7 +120,7 @@ export async function deleteEventPhoto(photoId: string): Promise<ActionResult> {
   try {
     await deleteObject(photo.storage_path);
   } catch (err) {
-    console.error(`Could not delete event photo ${photo.storage_path}:`, err);
+    logError("Could not delete event photo", err, { storagePath: photo.storage_path });
   }
 
   await revalidateEvent(supabase, photo.event_id);

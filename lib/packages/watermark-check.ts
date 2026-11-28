@@ -8,6 +8,7 @@ import {
   MAX_API_IMAGE_BYTES,
   isAcceptedMimeType,
 } from "@/lib/packages/poster-upload-limits";
+import { logError } from "@/lib/log";
 
 const WatermarkCheckSchema = z.object({
   hasThirdPartyWatermark: z.boolean(),
@@ -52,9 +53,9 @@ export async function checkImageForWatermark(input: {
   mimeType: string;
 }): Promise<WatermarkCheckResult> {
   if (!isAcceptedMimeType(input.mimeType)) {
-    console.error(
-      `Watermark check skipped: unsupported image type ${input.mimeType}`
-    );
+    logError("Watermark check skipped: unsupported image type", undefined, {
+      mimeType: input.mimeType,
+    });
     return { status: "unchecked" };
   }
 
@@ -65,16 +66,15 @@ export async function checkImageForWatermark(input: {
       : 0;
   const decodedBytes = Math.floor((input.base64.length * 3) / 4) - padding;
   if (decodedBytes <= 0 || decodedBytes > MAX_API_IMAGE_BYTES) {
-    console.error(
-      `Watermark check skipped: image is ${decodedBytes} bytes (limit ${MAX_API_IMAGE_BYTES})`
-    );
+    logError("Watermark check skipped: image too large", undefined, {
+      bytes: decodedBytes,
+      limit: MAX_API_IMAGE_BYTES,
+    });
     return { status: "unchecked" };
   }
 
   if (!process.env.ANTHROPIC_API_KEY) {
-    console.error(
-      "Watermark check skipped: no ANTHROPIC_API_KEY configured."
-    );
+    logError("Watermark check skipped: no ANTHROPIC_API_KEY configured");
     return { status: "unchecked" };
   }
 
@@ -119,9 +119,9 @@ export async function checkImageForWatermark(input: {
     });
 
     if (!response.parsed_output) {
-      console.error(
-        `Watermark check produced no parsed_output (stop_reason: ${response.stop_reason})`
-      );
+      logError("Watermark check produced no parsed_output", undefined, {
+        stopReason: response.stop_reason,
+      });
       return { status: "unchecked" };
     }
 
@@ -135,7 +135,7 @@ export async function checkImageForWatermark(input: {
         : error instanceof Error
           ? error.message
           : String(error);
-    console.error(`Watermark check failed, allowing upload: ${detail}`);
+    logError("Watermark check failed, allowing upload", detail);
     return { status: "unchecked" };
   }
 }

@@ -9,6 +9,7 @@ import {
 } from "@/components/admin/content/destinations-list";
 import { PageHeader } from "@/components/admin/page-header";
 import type { Database } from "@/types/database";
+import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
   title: "Destinations | TravelSentro Admin",
@@ -32,7 +33,7 @@ export default async function AdminDestinationsPage() {
     .order("sort_order", { ascending: true });
 
   if (error) {
-    console.error("Failed to load destinations:", error.message);
+    logError("Failed to load destinations", error);
   }
 
   const destinations: DestinationListItem[] = (
