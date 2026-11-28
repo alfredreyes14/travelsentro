@@ -8,6 +8,7 @@ import { createClient } from "@supabase/supabase-js";
  * - the Meta lead sync (lib/meta-leads/run-sync.ts), after the cron route's
  *   CRON_SECRET check or the "Sync Meta leads" Server Action's
  *   requireModule("leads", ...),
+ * - other cron jobs, after CRON_SECRET,
  * - the public inquiry route, after Zod validation and the honeypot, and only
  *   to call record_inquiry() / get_notification_recipients(),
  * - the unsubscribe page, after the HMAC link check, and only to call
