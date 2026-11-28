@@ -2,11 +2,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { ParsedMetaLead } from "./lead";
 
-export type RecordMetaLeadResult = {
-  contactId: string;
-  inquiryId: string;
-  isNew: boolean;
-};
+export type RecordMetaLeadResult =
+  | { erased: false; contactId: string; inquiryId: string; isNew: boolean }
+  /** The customer was erased from the CRM; the lead was skipped. */
+  | { erased: true };
 
 /**
  * Saves one lead through record_meta_lead(). The client must use the
@@ -27,9 +26,10 @@ export async function recordMetaLead(
     p_created_at: lead.createdAt,
   });
 
-  const row = (data as { contact_id: string; inquiry_id: string; is_new: boolean }[] | null)?.[0];
+  const row = (data as { contact_id: string | null; inquiry_id: string | null; is_new: boolean }[] | null)?.[0];
   if (error || !row) {
     throw new Error(`record_meta_lead failed: ${error?.message ?? "no row returned"}`);
   }
-  return { contactId: row.contact_id, inquiryId: row.inquiry_id, isNew: row.is_new };
+  if (!row.contact_id || !row.inquiry_id) return { erased: true };
+  return { erased: false, contactId: row.contact_id, inquiryId: row.inquiry_id, isNew: row.is_new };
 }

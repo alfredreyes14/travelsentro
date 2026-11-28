@@ -29,6 +29,7 @@ import {
 import { getSiteOrigin } from "@/actions/auth";
 import type { ActionResult } from "@/lib/action-result";
 import { logError } from "@/lib/log";
+import { logActivity } from "@/lib/privacy/activity";
 
 const SEND_ERROR_MESSAGE = "Couldn't send the message. Please try again.";
 const NO_ELIGIBLE_RECIPIENTS_MESSAGE =
@@ -280,14 +281,13 @@ export async function sendBulkEmail(
 
   await supabase.from("messages").insert(rows);
 
+  const sent = rows.filter((r) => r.status === "sent").length;
+  const failed = rows.filter((r) => r.status === "failed").length;
+  await logActivity(supabase, "bulk_email", contacts.map((c) => c.id), { batch_id: batchId, sent, failed });
+
   revalidatePath("/admin/crm");
 
-  return {
-    ok: true,
-    sent: rows.filter((r) => r.status === "sent").length,
-    failed: rows.filter((r) => r.status === "failed").length,
-    total: contacts.length,
-  };
+  return { ok: true, sent, failed, total: contacts.length };
 }
 
 /**
@@ -358,10 +358,11 @@ export async function sendBulkSms(
 
   await supabase.from("messages").insert(rows);
 
-  revalidatePath("/admin/crm");
-
   const sent = rows.filter((r) => r.status === "sent").length;
   const failed = rows.filter((r) => r.status === "failed").length;
+  await logActivity(supabase, "bulk_sms", contacts.map((c) => c.id), { batch_id: batchId, sent, failed });
+
+  revalidatePath("/admin/crm");
 
   return { ok: true, sent, failed, total: contacts.length };
 }

@@ -47,6 +47,7 @@ function parseArgs(argv: string[]) {
 const STATUS_LABEL = {
   added: "added",
   existing: "already in CRM",
+  erased: "skipped, customer was deleted from the CRM",
   "no-contact": "skipped, no email or phone on the lead",
   failed: "FAILED",
 } as const;

@@ -143,6 +143,23 @@ change and by the crons; parts that aren't configured are skipped.
 
 Verify offline: `npm run verify:meta-sync`.
 
+## Customer privacy (admins only)
+
+- **Delete customer** (lead page): erases the lead, inquiries, messages,
+  notes, documents (from R2 too) and their Messenger chat row. Quotes and
+  statements are kept and unlinked unless ticked. Their Meta lead IDs are
+  remembered (as hashes) so the Meta lead sync never re-imports them.
+- **Activity Log** (`/admin/activity`): who opened a lead, opened a
+  document or statement, bulk-messaged, or deleted customers. Append-only;
+  holds IDs and counts, no names or contact details.
+- **Data Clean-up** (`/admin/data-cleanup`): how long Lost leads are kept.
+  Off until an admin picks a period. Vercel Cron calls
+  `/api/cron/lead-cleanup` daily at 18:23 UTC (2:23 AM Manila) and erases
+  up to 200 leads that have been Lost with no activity for that long.
+
+Database checks: `psql "$LOCAL_DB_URL" -v ON_ERROR_STOP=1 -f
+scripts/verify-customer-privacy.sql` against a local `supabase start`.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

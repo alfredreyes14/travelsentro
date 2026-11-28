@@ -23,6 +23,36 @@ export type Database = {
   };
   public: {
     Tables: {
+      activity_log: {
+        Row: {
+          action: string;
+          actor_id: string | null;
+          actor_name: string | null;
+          contact_ids: string[];
+          created_at: string;
+          details: Json;
+          id: number;
+        };
+        Insert: {
+          action: string;
+          actor_id?: string | null;
+          actor_name?: string | null;
+          contact_ids?: string[];
+          created_at?: string;
+          details?: Json;
+          id?: never;
+        };
+        Update: {
+          action?: string;
+          actor_id?: string | null;
+          actor_name?: string | null;
+          contact_ids?: string[];
+          created_at?: string;
+          details?: Json;
+          id?: never;
+        };
+        Relationships: [];
+      };
       booking_terms: {
         Row: {
           content: string;
@@ -270,6 +300,12 @@ export type Database = {
           slug?: string;
           sort_order?: number;
         };
+        Relationships: [];
+      };
+      erased_meta_leads: {
+        Row: { erased_at: string; leadgen_id_hash: string };
+        Insert: { erased_at?: string; leadgen_id_hash: string };
+        Update: { erased_at?: string; leadgen_id_hash?: string };
         Relationships: [];
       };
       event_photos: {
@@ -999,6 +1035,27 @@ export type Database = {
         };
         Relationships: [];
       };
+      privacy_settings: {
+        Row: {
+          id: boolean;
+          lost_lead_retention_months: number | null;
+          updated_at: string;
+          updated_by_name: string | null;
+        };
+        Insert: {
+          id?: boolean;
+          lost_lead_retention_months?: number | null;
+          updated_at?: string;
+          updated_by_name?: string | null;
+        };
+        Update: {
+          id?: boolean;
+          lost_lead_retention_months?: number | null;
+          updated_at?: string;
+          updated_by_name?: string | null;
+        };
+        Relationships: [];
+      };
       profiles: {
         Row: {
           created_at: string;
@@ -1513,6 +1570,21 @@ export type Database = {
         Args: { p_limit: number };
         Returns: Database["public"]["Tables"]["meta_outbox"]["Row"][];
       };
+      erase_contact: {
+        Args: { p_contact_id: string; p_delete_quotes?: boolean; p_delete_statements?: boolean };
+        Returns: Json;
+      };
+      erase_contact_as: {
+        Args: {
+          p_action: string;
+          p_actor_id: string | null;
+          p_actor_name: string | null;
+          p_contact_id: string;
+          p_delete_quotes: boolean;
+          p_delete_statements: boolean;
+        };
+        Returns: Json;
+      };
       get_notification_recipients: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -1524,6 +1596,7 @@ export type Database = {
         Returns: boolean;
       };
       is_admin: { Args: { uid: string }; Returns: boolean };
+      list_cleanup_candidates: { Args: { p_limit?: number; p_months: number }; Returns: string[] };
       link_messenger_by_token: {
         Args: { p_psid: string; p_token: string };
         Returns: { contact_id: string; package_name: string | null }[];
@@ -1559,6 +1632,10 @@ export type Database = {
         }[];
       };
       mark_follow_ups_sent: { Args: { p_message_ids: string[] }; Returns: undefined };
+      log_activity: {
+        Args: { p_action: string; p_contact_ids: string[]; p_details?: Json };
+        Returns: undefined;
+      };
       record_follow_up_click: {
         Args: { p_target: string; p_token: string };
         Returns: {
@@ -1593,8 +1670,9 @@ export type Database = {
           p_phone: string | null;
         };
         Returns: {
-          contact_id: string;
-          inquiry_id: string;
+          /** Both null when the lead's customer was erased (skipped). */
+          contact_id: string | null;
+          inquiry_id: string | null;
           is_new: boolean;
         }[];
       };
