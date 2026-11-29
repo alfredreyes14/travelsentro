@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { CONTACT_EMAIL, CONTACT_ADDRESS } from "@/lib/constants";
 import { buildPageMetadata } from "@/lib/seo/page-metadata";
 
@@ -9,8 +10,10 @@ export const metadata: Metadata = buildPageMetadata({
   path: "/privacy-policy",
 });
 
-// Draft for legal review (security roadmap stage 4). Keep the provider list
-// in sync with what the site actually sends data to.
+// Written to cover what Section 16 of the Data Privacy Act (RA 10173) says
+// people must be told. Keep the provider list in sync with what the site
+// actually sends data to, and the retention text in sync with
+// Settings -> Data Clean-up.
 const LAST_UPDATED = "November 29, 2026";
 
 const PROVIDERS: { name: string; what: string }[] = [
@@ -20,15 +23,15 @@ const PROVIDERS: { name: string; what: string }[] = [
   },
   {
     name: "Vercel",
-    what: "Hosts this website and runs it. Sees your IP address and browser details when you visit.",
+    what: "Hosts this website. Sees your IP address and browser details when you visit.",
   },
   {
     name: "Cloudflare",
-    what: "Stores files (tour photos, and contracts or statements we keep for business clients), and runs the “are you human?” check on our inquiry form, which sees your IP address and browser details.",
+    what: "Stores files (such as contracts and statements of account), and runs the “are you human?” check on our inquiry form, which sees your IP address and browser details.",
   },
   {
     name: "Resend",
-    what: "Delivers the emails we send you (replies, follow-ups, statements of account).",
+    what: "Delivers the emails we send you.",
   },
   {
     name: "Semaphore",
@@ -36,13 +39,29 @@ const PROVIDERS: { name: string; what: string }[] = [
   },
   {
     name: "Meta (Facebook, Messenger, WhatsApp)",
-    what: "Carries the conversations you start with us there and the Facebook lead forms you fill in. When you came to us through a Facebook ad, we tell Meta how your inquiry progressed, using a scrambled (hashed) copy of your email and phone number, so our ads reach the right people. The Meta Pixel on this site records which pages you visit.",
+    what: "Carries the chats you start with us and the Facebook lead forms you fill in. If you found us through a Facebook ad, we tell Meta how your inquiry went, using a scrambled (hashed) copy of your email and phone number, so our ads reach people like you. The Meta Pixel on this site records which pages you visit.",
   },
   {
     name: "Google Analytics",
     what: "Counts visits and the pages people view, so we can improve the site.",
   },
 ];
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="font-heading text-lg font-semibold text-foreground">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Term({ children }: { children: ReactNode }) {
+  return <span className="font-semibold text-foreground">{children}</span>;
+}
+
+const list = "list-disc pl-5 [&>li]:mt-2";
+const link = "text-primary underline underline-offset-2";
 
 export default function PrivacyPolicyPage() {
   return (
@@ -58,179 +77,242 @@ export default function PrivacyPolicyPage() {
 
       <div className="flex flex-col gap-6 text-base leading-[1.6] text-muted-foreground">
         <p>
-          This Privacy Policy explains how TravelSentro (&quot;we&quot;,
-          &quot;us&quot;) collects, uses, shares, keeps and protects your
-          personal information when you browse travelsentro.com or reach out
-          to us about a tour package, in line with the Philippine Data
-          Privacy Act of 2012 (Republic Act No. 10173).
+          TravelSentro Travel and Tours (&quot;TravelSentro&quot;, &quot;we&quot;,
+          &quot;us&quot;), of {CONTACT_ADDRESS},
+          is responsible for the personal information you share with us. This
+          policy explains what we collect, why, who sees it, how long we keep
+          it and what you can ask us to do with it, as required by the
+          Philippine Data Privacy Act of 2012 (Republic Act No. 10173).
         </p>
 
-        <section className="flex flex-col gap-2">
-          <h2 className="font-heading text-lg font-semibold text-foreground">
-            Information we collect
-          </h2>
-          <ul className="list-disc pl-5 [&>li]:mt-2">
+        <Section title="What we collect">
+          <ul className={list}>
             <li>
-              <span className="font-semibold text-foreground">What you tell us.</span>{" "}
-              When you inquire through our inquiry form, a Facebook lead form,
-              Messenger or WhatsApp: your name, email address, phone number
-              and the details of your trip (destination, dates, number of
-              travelers and any message you send).
+              <Term>Your inquiry.</Term> When you contact us through our
+              website form, a Facebook lead form, Messenger, WhatsApp, email or
+              phone: your name, email address, phone number and your trip
+              details (destination, dates, number of travelers and your
+              messages).
             </li>
             <li>
-              <span className="font-semibold text-foreground">Booking records.</span>{" "}
-              Quotes and statements of account we prepare for you, payments
-              recorded on them, and, for business clients, contracts and
-              other documents you share with us.
+              <Term>Travel documents.</Term> To book a trip or help with a
+              visa: passport copies, birth dates, nationality and, for visas,
+              the supporting documents the embassy asks for (for example
+              photos, bank certificates or certificates of employment). Some
+              of these are <em>sensitive personal information</em> under the
+              law, so we ask for them only when needed and use them only for
+              your booking or application.
             </li>
             <li>
-              <span className="font-semibold text-foreground">Our contact with you.</span>{" "}
-              The emails and text messages we send you, whether you clicked
-              the chat buttons in them, and notes our team makes after
-              calling or messaging you.
+              <Term>Booking records.</Term> Quotes and statements of account
+              we prepare for you and the payments recorded on them. For
+              business clients, contracts and related documents.
             </li>
             <li>
-              <span className="font-semibold text-foreground">Website use.</span>{" "}
-              Your IP address and browser details, and the pages you visit
-              (through Google Analytics and the Meta Pixel). To limit spam,
-              our inquiry form stores a scrambled form of your IP address for
-              up to a day, never the address itself.
+              <Term>Our contact with you.</Term> The emails and texts we send
+              you, whether you tapped the chat buttons in them, and notes our
+              team makes after a call or chat.
+            </li>
+            <li>
+              <Term>Website use.</Term> Your IP address, browser details and
+              the pages you visit (see &quot;Cookies and tracking&quot;).
             </li>
           </ul>
-        </section>
+          <p>
+            If you book for other people, such as family members or children,
+            please make sure they (or, for children, their parent or guardian)
+            agree to you sharing their details with us.
+          </p>
+        </Section>
 
-        <section className="flex flex-col gap-2">
-          <h2 className="font-heading text-lg font-semibold text-foreground">
-            How we use your information
-          </h2>
-          <ul className="list-disc pl-5 [&>li]:mt-2">
-            <li>To respond to your inquiry and help plan and book your trip.</li>
+        <Section title="Why we use it">
+          <ul className={list}>
+            <li>To answer your inquiry and plan, book and manage your trip.</li>
+            <li>To apply for visas you ask us to help with.</li>
             <li>
-              To keep a record of your inquiry in our customer relationship
-              management (CRM) system so our team can follow up with you.
+              To send you updates about your inquiry or booking by email, SMS
+              or chat, and a few follow-ups if you haven&apos;t replied. You
+              can opt out any time.
             </li>
+            <li>To keep records of bookings and payments.</li>
             <li>
-              To send you email or SMS updates about your inquiry or booking,
-              and — only if you haven&apos;t opted out — a few follow-ups
-              about it.
-            </li>
-            <li>
-              To keep accounting and tax records of bookings and payments.
-            </li>
-            <li>
-              To protect the site from spam and abuse, and to measure and
+              To protect our website from spam and abuse, and to measure and
               improve our website and ads.
             </li>
           </ul>
           <p>
-            We rely on your consent when you send us an inquiry, on what is
-            needed to arrange the trip you ask for, on our legal duties (for
-            example, keeping tax records), and on our legitimate interest in
+            We do this because you asked us to (your consent), because it is
+            needed to provide the trip or service you requested, because the
+            law requires it, or because we have a legitimate interest in
             running and protecting our business.
           </p>
-        </section>
+        </Section>
 
-        <section className="flex flex-col gap-2">
-          <h2 className="font-heading text-lg font-semibold text-foreground">
-            Who we share it with
-          </h2>
-          <p>
-            We don&apos;t sell your information. We share it only with the
-            service providers below, who process it on our behalf to run the
-            business, and with the hotels, airlines and tour operators that
-            need your details to deliver a trip you book.
-          </p>
-          <ul className="list-disc pl-5 [&>li]:mt-2">
-            {PROVIDERS.map((provider) => (
-              <li key={provider.name}>
-                <span className="font-semibold text-foreground">{provider.name}:</span>{" "}
-                {provider.what}
-              </li>
-            ))}
-          </ul>
-          <p>
-            Some of these providers store data on servers outside the
-            Philippines. We use providers that protect it with security
-            measures comparable to those the Data Privacy Act requires.
-          </p>
-        </section>
-
-        <section className="flex flex-col gap-2">
-          <h2 className="font-heading text-lg font-semibold text-foreground">
-            How long we keep it
-          </h2>
-          <ul className="list-disc pl-5 [&>li]:mt-2">
+        <Section title="What is automated">
+          <ul className={list}>
             <li>
-              Inquiries that don&apos;t turn into a booking are deleted
-              automatically after a set period with no further contact.
+              Follow-up emails go out automatically on a schedule if you
+              haven&apos;t replied to us.
             </li>
             <li>
-              Everything else, including quotes and statements of account,
-              is kept until you ask us to delete it.
+              Inquiries that didn&apos;t lead to a booking are deleted
+              automatically (see &quot;How long we keep it&quot;).
+            </li>
+            <li>
+              If you came from a Facebook ad, your inquiry&apos;s progress is
+              shared with Meta to improve our ads (see below).
             </li>
           </ul>
-        </section>
+          <p>
+            No decision about you, such as whether we can serve you or at
+            what price, is made by a computer alone. A person on our team
+            always decides.
+          </p>
+        </Section>
 
-        <section className="flex flex-col gap-2">
-          <h2 className="font-heading text-lg font-semibold text-foreground">
-            How we protect it
-          </h2>
+        <Section title="Who we share it with">
+          <p>
+            We never sell your information. We share it only with:
+          </p>
+          <ul className={list}>
+            <li>
+              <Term>Travel partners</Term> who need it to deliver what you
+              booked, such as airlines, hotels, tour operators, and embassies,
+              consulates or visa centers for visa applications.
+            </li>
+            <li>
+              <Term>Service providers</Term> that run our systems for us and
+              may use your information only for that:
+              <ul className="mt-2 list-[circle] pl-5 [&>li]:mt-1">
+                {PROVIDERS.map((provider) => (
+                  <li key={provider.name}>
+                    <Term>{provider.name}:</Term> {provider.what}
+                  </li>
+                ))}
+              </ul>
+            </li>
+            <li>
+              <Term>Government authorities</Term>, only when the law requires
+              it.
+            </li>
+          </ul>
+          <p>
+            Some of these companies, and the embassies of the countries you
+            travel to, keep data outside the Philippines. We choose providers
+            that protect it to a standard comparable to the Data Privacy Act.
+          </p>
+        </Section>
+
+        <Section title="Cookies and tracking">
+          <p>
+            Our website uses cookies from Google Analytics (to count visits)
+            and the Meta Pixel (to measure and target our Facebook ads). You
+            can block or delete cookies in your browser settings, use the{" "}
+            <a href="https://tools.google.com/dlpage/gaoptout" className={link}>
+              Google Analytics opt-out add-on
+            </a>
+            , and control Facebook ads in your{" "}
+            <a href="https://www.facebook.com/adpreferences" className={link}>
+              Facebook ad preferences
+            </a>
+            . The site works without these cookies.
+          </p>
+        </Section>
+
+        <Section title="How long we keep it">
+          <ul className={list}>
+            <li>
+              <Term>Inquiries that don&apos;t lead to a booking:</Term> deleted
+              12 months after being closed with no further contact.
+            </li>
+            <li>
+              <Term>Passport copies and visa documents:</Term> kept only until
+              your trip or visa application is finished.
+            </li>
+            <li>
+              <Term>Booking records</Term> (quotes, statements, payments):
+              kept until you ask us to delete them.
+            </li>
+            <li>
+              <Term>Spam protection:</Term> our inquiry form keeps a scrambled
+              form of your IP address for up to a day, never the address
+              itself.
+            </li>
+          </ul>
+        </Section>
+
+        <Section title="How we protect it">
           <p>
             Only our staff can see customer records, and each staff member
-            sees only the sections their work needs. Every staff login needs
-            a password and a code from a phone app. Contracts and statements
-            are stored privately and open only through links that expire
-            after a few minutes. We record who opens, downloads, messages in
-            bulk or deletes customer records.
+            sees only what their work needs. Every staff login needs a
+            password and a code from a phone app. Documents are stored
+            privately and open only through links that expire within minutes.
+            We keep a record of who opens, downloads, bulk-messages or deletes
+            customer records.
           </p>
-        </section>
+          <p>
+            If a data breach puts you at real risk, we will tell you and the
+            National Privacy Commission within 72 hours of finding out, as the
+            law requires.
+          </p>
+        </Section>
 
-        <section className="flex flex-col gap-2">
-          <h2 className="font-heading text-lg font-semibold text-foreground">
-            Your rights
-          </h2>
-          <p>Under the Data Privacy Act you have the right to:</p>
-          <ul className="list-disc pl-5 [&>li]:mt-2">
-            <li>be told how your information is used (this policy);</li>
-            <li>see the information we hold about you and get a copy of it;</li>
-            <li>have wrong or out-of-date information corrected;</li>
-            <li>object to its use, or withdraw your consent, including opting out of follow-ups;</li>
+        <Section title="Your rights">
+          <p>Under the Data Privacy Act you can:</p>
+          <ul className={list}>
+            <li>know how your information is used (this policy);</li>
+            <li>see the information we hold about you and get a copy;</li>
+            <li>get a copy in a common electronic format to take elsewhere;</li>
+            <li>have wrong or outdated information corrected;</li>
             <li>
-              have it deleted — we remove your details, inquiries, messages,
-              quotes, statements and files from our systems;
+              object to how we use it or withdraw your consent, including
+              stopping follow-ups (every marketing email has an unsubscribe
+              link);
+            </li>
+            <li>
+              have it deleted. We remove your details, inquiries, messages,
+              documents, quotes and statements from our systems;
             </li>
             <li>be compensated for damage caused by its misuse; and</li>
             <li>
-              file a complaint with the National Privacy Commission
-              (privacy.gov.ph).
+              complain to the National Privacy Commission at{" "}
+              <a href="https://privacy.gov.ph" className={link}>
+                privacy.gov.ph
+              </a>
+              .
             </li>
           </ul>
           <p>
-            To use any of these rights, contact us using the details below.
-            Emails we send you also include an unsubscribe link. If you also
-            contacted us through Facebook, Messenger or WhatsApp, those
-            conversations are also held by Meta under its own privacy policy.
+            To use any of these rights, email our Data Protection Officer
+            (below). We may ask you to confirm your identity first. Chats you
+            had with us on Facebook, Messenger or WhatsApp are also stored by
+            Meta under{" "}
+            <a href="https://www.facebook.com/privacy/policy" className={link}>
+              its own privacy policy
+            </a>
+            .
           </p>
-        </section>
+        </Section>
 
-        <section className="flex flex-col gap-2">
-          <h2 className="font-heading text-lg font-semibold text-foreground">
-            Contact us
-          </h2>
+        <Section title="Changes to this policy">
           <p>
-            Our Data Protection Officer looks after your information and
-            answers privacy requests. If you have questions about this policy
-            or how we handle your information, or want to use your rights,
-            reach them at{" "}
-            <a
-              href={`mailto:${CONTACT_EMAIL}`}
-              className="text-primary underline underline-offset-2"
-            >
+            We may update this policy when our services or the law change.
+            The date at the top shows the latest version. If a change affects
+            how we use information you already gave us, we will tell you
+            before it applies.
+          </p>
+        </Section>
+
+        <Section title="Contact our Data Protection Officer">
+          <p>
+            For questions about this policy, or to use your rights, email{" "}
+            <a href={`mailto:${CONTACT_EMAIL}`} className={link}>
               {CONTACT_EMAIL}
             </a>{" "}
-            or at {CONTACT_ADDRESS}.
+            with &quot;Data Privacy&quot; in the subject, or write to us at{" "}
+            {CONTACT_ADDRESS}.
           </p>
-        </section>
+        </Section>
       </div>
     </div>
   );
