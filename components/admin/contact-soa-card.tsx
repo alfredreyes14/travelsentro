@@ -8,6 +8,8 @@ import { toast } from "sonner";
 import { linkSoaToContact, unlinkSoaFromContact } from "@/actions/soa";
 import { BalanceCell, NextDueCell } from "@/components/admin/soa/soa-table";
 import { formatPeso } from "@/lib/soa/totals";
+import { SOA_STATUS_LABELS, type SoaStatus } from "@/lib/soa/status";
+import { STATUS_BADGE } from "@/components/admin/soa/soa-status-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,6 +30,7 @@ export type ContactSoa = {
   id: string;
   soaNo: string;
   isPrevious: boolean;
+  status: SoaStatus;
   originalNo: string | null;
   issueDate: string;
   total: number;
@@ -145,6 +148,7 @@ export function ContactSoaCard({
                   >
                     {soa.soaNo}
                   </Link>
+                  <Badge variant={STATUS_BADGE[soa.status]}>{SOA_STATUS_LABELS[soa.status]}</Badge>
                   {soa.isPrevious ? (
                     <Badge variant="outline">
                       Previous{soa.originalNo ? ` · ${soa.originalNo}` : ""}

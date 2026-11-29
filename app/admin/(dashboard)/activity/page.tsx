@@ -56,7 +56,10 @@ function describe(action: ActivityAction, details: Details): string | null {
         count(num(details, "quotes"), "quote", "quotes"),
         count(num(details, "statements"), "statement", "statements"),
       ];
-      return `Removed ${parts.join(", ")}`;
+      const kept = num(details, "statements_kept");
+      return `Removed ${parts.join(", ")}${
+        kept > 0 ? `; kept ${count(kept, "confirmed SOA", "confirmed SOAs")} without the name` : ""
+      }`;
     }
     default:
       return null;

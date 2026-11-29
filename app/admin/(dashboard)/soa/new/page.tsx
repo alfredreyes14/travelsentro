@@ -34,7 +34,11 @@ export default async function NewSoaPage({
   const isPrevious = kind === "previous";
 
   const supabase = await createClient();
-  const { contacts, vouchers, quotes, existingTags } = await loadSoaFormOptions(supabase);
+  const { contacts, vouchers, quotes, packages, taxes, existingTags } =
+    await loadSoaFormOptions(supabase);
+  const defaultTaxes = taxes
+    .filter((tax) => tax.defaultOn)
+    .map((tax) => ({ taxId: tax.id, name: tax.name, rate: tax.rate }));
   const canCreateContact = can(profile, "leads", "create");
 
   // Only a contact that really exists is preset.
@@ -62,6 +66,7 @@ export default async function NewSoaPage({
         <PreviousSoaForm
           contacts={contacts}
           quotes={quotes}
+          packages={packages}
           existingTags={existingTags}
           canCreateContact={canCreateContact}
           defaultValues={{ ...emptyPreviousSoaValues(), ...presetFields }}
@@ -71,9 +76,11 @@ export default async function NewSoaPage({
           contacts={contacts}
           quotes={quotes}
           vouchers={vouchers}
+          packages={packages}
+          taxes={taxes}
           existingTags={existingTags}
           canCreateContact={canCreateContact}
-          defaultValues={{ ...emptySoaValues(), ...presetFields }}
+          defaultValues={{ ...emptySoaValues(defaultTaxes), ...presetFields }}
         />
       )}
     </div>

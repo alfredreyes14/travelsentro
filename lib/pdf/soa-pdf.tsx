@@ -9,7 +9,12 @@ import {
   renderToBuffer,
 } from "@react-pdf/renderer";
 
-import type { SoaFormValues } from "@/components/admin/soa/soa-form-schema";
+import {
+  PAYMENT_METHOD_LABELS,
+  type PaymentMethod,
+  type SoaFormValues,
+  type SoaPayment,
+} from "@/components/admin/soa/soa-form-schema";
 import { CONTACT_ADDRESS, CONTACT_EMAIL } from "@/lib/constants";
 import {
   applyPaymentsToInstallments,
@@ -17,13 +22,27 @@ import {
   computeSoaTotals,
   discountLabel,
   formatAmount,
+  taxLabel,
   type InstallmentStatus,
 } from "@/lib/soa/totals";
 import { formatWhatsAppNumberForDisplay } from "@/lib/whatsapp";
 import type { Database, Tables } from "@/types/database";
 import { logError } from "@/lib/log";
 
-export type SoaPdfData = { soaNo: string; quoteNo?: string | null; values: SoaFormValues };
+export type SoaPdfData = {
+  soaNo: string;
+  quoteNo?: string | null;
+  values: SoaFormValues;
+  /** A cancelled SOA prints with "CANCELLED" in its title. */
+  cancelled?: boolean;
+};
+
+/** "GCash · Ref 1234" -- how a payment's method and reference print. */
+export function paymentNote(payment: Partial<SoaPayment>): string {
+  const method = payment.method ? PAYMENT_METHOD_LABELS[payment.method as PaymentMethod] : "";
+  const reference = payment.reference?.trim() ? `Ref ${payment.reference.trim()}` : "";
+  return [method, reference].filter(Boolean).join(" · ");
+}
 
 /** A statement row plus the number of its linked quote, for printing. */
 export type StatementForPdf = Tables<"statements"> & { quoteNo: string | null };
@@ -209,7 +228,8 @@ const styles = StyleSheet.create({
 });
 
 export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: string }) {
-  const { soaNo, quoteNo, values } = data;
+  const { soaNo, quoteNo, values, cancelled } = data;
+  const taxes = values.taxes ?? [];
   const totals = computeSoaTotals(values);
   const installments = values.installments ?? [];
   const progress = applyPaymentsToInstallments(installments, totals.totalPaid);
@@ -225,7 +245,8 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
           totalPaid: totals.totalPaid,
         })
       : null;
-  const hasAdjustments = values.discounts.length > 0 || values.payments.length > 0;
+  const hasAdjustments =
+    values.discounts.length > 0 || values.payments.length > 0 || taxes.length > 0;
   const balanceLabel = totals.balance < 0 ? "CREDIT BALANCE" : "BALANCE DUE";
 
   return (
@@ -234,7 +255,9 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
         <View style={styles.headerRow}>
           <Image src={logoSrc} style={styles.logo} />
           <View>
-            <Text style={styles.docTitle}>STATEMENT OF ACCOUNT</Text>
+            <Text style={styles.docTitle}>
+              {cancelled ? "STATEMENT OF ACCOUNT – CANCELLED" : "STATEMENT OF ACCOUNT"}
+            </Text>
             <View style={styles.metaLine}>
               <Text style={styles.metaLabel}>SOA No.</Text>
               <Text style={styles.metaValue}>{soaNo}</Text>
@@ -253,6 +276,17 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
               <View style={styles.metaLine}>
                 <Text style={styles.metaLabel}>Next payment</Text>
                 <Text style={styles.metaValue}>{formatDate(nextDue)}</Text>
+              </View>
+            ) : null}
+            {values.travelStart ? (
+              <View style={styles.metaLine}>
+                <Text style={styles.metaLabel}>Travel</Text>
+                <Text style={styles.metaValue}>
+                  {formatDate(values.travelStart)}
+                  {values.travelEnd && values.travelEnd !== values.travelStart
+                    ? ` – ${formatDate(values.travelEnd)}`
+                    : ""}
+                </Text>
               </View>
             ) : null}
             {quoteNo ? (
@@ -308,6 +342,19 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
             </View>
           ))}
 
+          {taxes.length > 0 && values.discounts.length > 0 ? (
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Amount before tax</Text>
+              <Text style={styles.summaryValue}>{php(totals.taxableAmount)}</Text>
+            </View>
+          ) : null}
+          {taxes.map((tax, index) => (
+            <View key={tax.taxId} style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Add: {taxLabel(tax)}</Text>
+              <Text style={styles.summaryValue}>{php(totals.taxAmounts[index])}</Text>
+            </View>
+          ))}
+
           <View style={styles.totalRow}>
             <Text style={styles.summaryLabel}>Total Amount</Text>
             <Text style={styles.summaryValue}>{php(totals.total)}</Text>
@@ -320,6 +367,7 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
                 <View key={index} style={styles.summaryRow}>
                   <Text style={styles.summaryLabel}>
                     {formatDate(payment.date)}
+                    {paymentNote(payment) ? ` · ${paymentNote(payment)}` : ""}
                   </Text>
                   <Text style={styles.summaryValue}>{php(-payment.amount)}</Text>
                 </View>
@@ -382,6 +430,111 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
       </Page>
     </Document>
   );
+}
+
+export type ReceiptPdfData = {
+  receiptNo: string;
+  soaNo: string;
+  /** The original number for a previous SOA, printed instead when set. */
+  originalNo: string | null;
+  billToName: string;
+  billToDetails?: string | null;
+  payment: SoaPayment;
+  /** SOA total, everything paid so far (this payment included) and balance. */
+  total: number;
+  totalPaid: number;
+  balance: number;
+};
+
+/**
+ * Acknowledgement Receipt for one payment. Deliberately not titled
+ * "Official Receipt" or "Invoice": those must be BIR-registered.
+ */
+export function ReceiptPdfDocument({ data, logoSrc }: { data: ReceiptPdfData; logoSrc: string }) {
+  const note = paymentNote(data.payment);
+  const statementNo = data.originalNo ?? data.soaNo;
+  return (
+    <Document title={`${data.receiptNo} – ${data.billToName}`}>
+      <Page size="A4" style={styles.page}>
+        <View style={styles.headerRow}>
+          <Image src={logoSrc} style={styles.logo} />
+          <View>
+            <Text style={styles.docTitle}>ACKNOWLEDGEMENT RECEIPT</Text>
+            <View style={styles.metaLine}>
+              <Text style={styles.metaLabel}>Receipt No.</Text>
+              <Text style={styles.metaValue}>{data.receiptNo}</Text>
+            </View>
+            <View style={styles.metaLine}>
+              <Text style={styles.metaLabel}>Date paid</Text>
+              <Text style={styles.metaValue}>{formatDate(data.payment.date)}</Text>
+            </View>
+            <View style={styles.metaLine}>
+              <Text style={styles.metaLabel}>For SOA No.</Text>
+              <Text style={styles.metaValue}>{statementNo}</Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.partiesRow}>
+          <View style={styles.party}>
+            <Text style={styles.sectionLabel}>RECEIVED FROM</Text>
+            <Text style={styles.billToName}>{data.billToName}</Text>
+            {data.billToDetails ? (
+              <Lines text={data.billToDetails} style={styles.paragraph} />
+            ) : null}
+          </View>
+        </View>
+
+        <View style={styles.summary} wrap={false}>
+          <View style={styles.totalRow}>
+            <Text style={styles.summaryLabel}>Amount received</Text>
+            <Text style={styles.summaryValue}>{php(data.payment.amount)}</Text>
+          </View>
+          {note ? (
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Paid by</Text>
+              <Text style={styles.summaryValue}>{note}</Text>
+            </View>
+          ) : null}
+          <Text style={styles.subLabel}>STATEMENT {statementNo}</Text>
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Total amount</Text>
+            <Text style={styles.summaryValue}>{php(data.total)}</Text>
+          </View>
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Total paid to date</Text>
+            <Text style={styles.summaryValue}>{php(-data.totalPaid)}</Text>
+          </View>
+          <View style={styles.balanceRow}>
+            <Text>{data.balance < 0 ? "CREDIT BALANCE" : "BALANCE DUE"}</Text>
+            <Text>{php(Math.abs(data.balance))}</Text>
+          </View>
+        </View>
+
+        <View style={styles.remarks} wrap={false}>
+          <Lines
+            text={
+              "This acknowledges payment received. It is not an Official Receipt or Invoice."
+            }
+            style={styles.paragraph}
+          />
+        </View>
+
+        <View style={styles.footer} fixed>
+          <View style={styles.footerBar}>
+            <Text>{formatWhatsAppNumberForDisplay()}</Text>
+            <Text>{CONTACT_EMAIL}</Text>
+            <Text>{CONTACT_ADDRESS}</Text>
+          </View>
+          <View style={styles.footerStripe} />
+        </View>
+      </Page>
+    </Document>
+  );
+}
+
+export async function renderReceiptPdf(data: ReceiptPdfData, logoSrc: string): Promise<Buffer> {
+  return renderToBuffer(<ReceiptPdfDocument data={data} logoSrc={logoSrc} />);
 }
 
 export async function renderSoaPdf(data: SoaPdfData, logoSrc: string): Promise<Buffer> {

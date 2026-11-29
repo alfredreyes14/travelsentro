@@ -37,6 +37,7 @@ import {
   toFollowUpSequence,
 } from "@/lib/follow-ups/templates";
 import type { Database } from "@/types/database";
+import { toSoaStatus } from "@/lib/soa/status";
 import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
@@ -332,7 +333,7 @@ export default async function CrmContactPage({
       supabase
         .from("statements")
         .select(
-          "id, soa_no, kind, original_no, issue_date, total_amount, balance, next_due_date, statement_emails(id, sent_to, subject, status, sent_by_name, created_at)"
+          "id, soa_no, kind, status, original_no, issue_date, total_amount, balance, next_due_date, statement_emails(id, sent_to, subject, status, sent_by_name, created_at)"
         )
         .eq("contact_id", id)
         .order("issue_date", { ascending: false }),
@@ -370,6 +371,7 @@ export default async function CrmContactPage({
           id: soa.id,
           soaNo: soa.soa_no,
           isPrevious: soa.kind === "previous",
+          status: toSoaStatus(soa.status),
           originalNo: soa.original_no,
           issueDate: soa.issue_date,
           total: Number(soa.total_amount),
@@ -414,16 +416,26 @@ export default async function CrmContactPage({
   }
 
   // "Delete this customer" (admins only) says what goes and what stays.
-  let deleteCustomer: { quotes: number; statements: number } | undefined;
+  let deleteCustomer: { quotes: number; statements: number; keptSales: number } | undefined;
   if (isAdmin(profile)) {
-    const [quoteCount, statementCount] = await Promise.all([
+    const [quoteCount, statementCount, confirmedCount] = await Promise.all([
       supabase.from("quotes").select("id", { count: "exact", head: true }).eq("contact_id", id),
       supabase.from("statements").select("id", { count: "exact", head: true }).eq("contact_id", id),
+      supabase
+        .from("statements")
+        .select("id", { count: "exact", head: true })
+        .eq("contact_id", id)
+        .eq("status", "confirmed"),
     ]);
     if (quoteCount.error || statementCount.error) {
       logError("Failed to count linked quotes and statements", quoteCount.error ?? statementCount.error);
     }
-    deleteCustomer = { quotes: quoteCount.count ?? 0, statements: statementCount.count ?? 0 };
+    const kept = confirmedCount.count ?? 0;
+    deleteCustomer = {
+      quotes: quoteCount.count ?? 0,
+      statements: (statementCount.count ?? 0) - kept,
+      keptSales: kept,
+    };
   }
 
   return (

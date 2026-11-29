@@ -7,7 +7,8 @@ import { logError } from "@/lib/log";
 
 /**
  * Erasing a customer (supabase/migrations/20261129120000_customer_privacy.sql).
- * The database removes the rows (quotes and statements included) in one
+ * The database removes the rows (quotes and statements included; confirmed
+ * SOAs are kept as sales records without the customer's name) in one
  * transaction and hands back the
  * private files to remove; this deletes those from R2 afterwards. A file
  * that can't be deleted is logged by its storage key (never a name) so it
@@ -21,6 +22,8 @@ export type EraseCounts = {
   documents: number;
   quotes: number;
   statements: number;
+  /** Confirmed SOAs kept as sales records, without the customer's name. */
+  statements_kept: number;
 };
 
 export type EraseOutcome = { counts: EraseCounts; storageKeys: string[] };
@@ -39,6 +42,7 @@ export function toEraseOutcome(value: unknown): EraseOutcome | null {
       documents: n("documents"),
       quotes: n("quotes"),
       statements: n("statements"),
+      statements_kept: n("statements_kept"),
     },
     storageKeys: Array.isArray(raw.storage_keys)
       ? raw.storage_keys.filter((key): key is string => typeof key === "string")
