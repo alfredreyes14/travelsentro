@@ -455,8 +455,18 @@ export type ReceiptPdfData = {
 // size of a printed receipt booklet in the Philippines.
 const RECEIPT_PAGE_SIZE: [number, number] = [612, 396];
 
+// Wrap whole words only: no "Hun-dred" in the amount in words.
+const noHyphens = (word: string) => [word];
+
 const receiptStyles = StyleSheet.create({
-  page: { ...styles.page, paddingTop: 24, paddingBottom: 56, paddingHorizontal: 36 },
+  // A little letter spacing throughout so the text breathes.
+  page: {
+    ...styles.page,
+    paddingTop: 24,
+    paddingBottom: 56,
+    paddingHorizontal: 36,
+    letterSpacing: 0.4,
+  },
   headerRow: { ...styles.headerRow, marginBottom: 14 },
   logo: { width: 150 },
   body: { flexDirection: "row", gap: 24, marginTop: 16 },
@@ -515,11 +525,15 @@ export function ReceiptPdfDocument({ data, logoSrc }: { data: ReceiptPdfData; lo
               <Text>AMOUNT RECEIVED</Text>
               <Text>{php(data.payment.amount)}</Text>
             </View>
-            <Text style={styles.amountInWords}>{pesoAmountInWords(data.payment.amount)}</Text>
+            <Text style={styles.amountInWords} hyphenationCallback={noHyphens}>
+              {pesoAmountInWords(data.payment.amount)}
+            </Text>
             {purpose ? (
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>For</Text>
-                <Text style={styles.wrapValue}>{purpose}</Text>
+                <Text style={styles.wrapValue} hyphenationCallback={noHyphens}>
+                  {purpose}
+                </Text>
               </View>
             ) : null}
             {note ? (
