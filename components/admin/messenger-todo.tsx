@@ -7,6 +7,8 @@ import { formatDistanceToNow } from "date-fns";
 import { CheckIcon, CopyIcon, ExternalLinkIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 
+import { requestDocumentsFromChat } from "@/actions/document-requests";
+import { DocumentLinkDialog, type DocumentLink } from "./document-link-dialog";
 import {
   addLeadFromChat,
   confirmQuoteSuggestion,
@@ -45,6 +47,8 @@ export type UnmatchedChatItem = {
   snippet: string | null;
   lastInboundAt: string | null;
   chatUrl: string | null;
+  /** Leads with the same name and no chat yet: probably this person. */
+  likelyLeadIds: string[];
 };
 export type LeadOption = { id: string; name: string; detail: string | null };
 
@@ -75,7 +79,26 @@ export function MessengerTodo({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  // The link stays on screen after the chat leaves this list.
+  const [link, setLink] = useState<DocumentLink | null>(null);
   const total = suggestions.length + chats.length + followUps.length;
+
+  function requestDocuments(psid: string, contactId: string | null) {
+    startTransition(async () => {
+      try {
+        const result = await requestDocumentsFromChat(psid, contactId);
+        if (result.ok) {
+          setLink({ url: result.url, expiresAt: result.expiresAt });
+          router.refresh();
+        } else {
+          toast.error(result.error);
+        }
+      } catch {
+        toast.error("Something went wrong. Please try again.");
+      }
+    });
+  }
+  const linkDialog = <DocumentLinkDialog link={link} onClose={() => setLink(null)} />;
 
   function run(action: () => Promise<ActionResult>, success: string) {
     startTransition(async () => {
@@ -93,7 +116,7 @@ export function MessengerTodo({
     });
   }
 
-  if (total === 0) return null;
+  if (total === 0) return linkDialog;
 
   const defaultTab = followUps.length
     ? "follow-ups"
@@ -102,6 +125,8 @@ export function MessengerTodo({
       : "chats";
 
   return (
+    <>
+    {linkDialog}
     <Card data-testid="messenger-todo">
       <CardHeader>
         <CardTitle>Messenger to-do ({total})</CardTitle>
@@ -250,6 +275,7 @@ export function MessengerTodo({
                   canEdit={canEdit}
                   isPending={isPending}
                   run={run}
+                  requestDocuments={requestDocuments}
                 />
               ))
             )}
@@ -257,6 +283,7 @@ export function MessengerTodo({
         </Tabs>
       </CardContent>
     </Card>
+    </>
   );
 }
 
@@ -266,14 +293,19 @@ function UnmatchedChatRow({
   canEdit,
   isPending,
   run,
+  requestDocuments,
 }: {
   chat: UnmatchedChatItem;
   leads: LeadOption[];
   canEdit: boolean;
   isPending: boolean;
   run: (action: () => Promise<ActionResult>, success: string) => void;
+  /** Match (or add) the lead, then make a document upload link for them. */
+  requestDocuments: (psid: string, contactId: string | null) => void;
 }) {
-  const [lead, setLead] = useState<LeadOption | null>(null);
+  const likely = leads.filter((option) => chat.likelyLeadIds.includes(option.id));
+  // One clear match is picked for staff; several are listed to choose from.
+  const [lead, setLead] = useState<LeadOption | null>(likely.length === 1 ? likely[0] : null);
   const canCreate = useCan("leads", "create");
   const name = chat.name ?? "Unknown name";
 
@@ -283,7 +315,7 @@ function UnmatchedChatRow({
       className="flex flex-col gap-2 rounded-lg p-3 ring-1 ring-foreground/10"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold">{name}</span>
+        <span data-testid="chat-name" className="font-semibold">{name}</span>
         {chat.snippet ? (
           <span className="text-sm text-muted-foreground">&ldquo;{chat.snippet}&rdquo;</span>
         ) : null}
@@ -299,6 +331,21 @@ function UnmatchedChatRow({
           </a>
         ) : null}
       </div>
+      {canEdit && likely.length > 0 ? (
+        <p data-testid="likely-lead" className="text-sm text-amber-800">
+          Already a lead?{" "}
+          {likely.map((option, i) => (
+            <span key={option.id}>
+              {i > 0 ? ", " : null}
+              <Link href={`/admin/crm/${option.id}`} className="font-semibold underline underline-offset-2">
+                {option.name}
+              </Link>
+              {option.detail ? ` (${option.detail})` : null}
+            </span>
+          ))}{" "}
+          has the same name. Match the chat instead of adding them again.
+        </p>
+      ) : null}
       {canEdit ? (
         <div className="flex flex-wrap items-center gap-2">
           <div className="w-full max-w-xs">
@@ -352,6 +399,21 @@ function UnmatchedChatRow({
               </Button>
             </>
           ) : null}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={isPending || (!lead && (likely.length > 0 || !canCreate))}
+            title={
+              !lead && likely.length > 0
+                ? "Pick their lead first, so the documents go to it."
+                : lead
+                  ? `Match to ${lead.name} and send them an upload link`
+                  : "Add as a new lead and send them an upload link"
+            }
+            onClick={() => requestDocuments(chat.psid, lead?.id ?? null)}
+          >
+            Request documents
+          </Button>
           <Button
             size="sm"
             variant="ghost"

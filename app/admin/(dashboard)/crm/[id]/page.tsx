@@ -6,6 +6,8 @@ import { can, isAdmin } from "@/lib/auth/permissions";
 import { logActivity } from "@/lib/privacy/activity";
 import { createClient } from "@/lib/supabase/server";
 import { ContactDocumentsCard } from "@/components/admin/contact-documents-card";
+import { TravelDocumentsCard } from "@/components/admin/travel-documents-card";
+import { isRequestOpen } from "@/lib/documents/request-status";
 import { ContactQuotesCard } from "@/components/admin/contact-quotes-card";
 import { ContactSoaCard } from "@/components/admin/contact-soa-card";
 import { CrmDetail, type CrmDetailContact } from "@/components/admin/crm-detail";
@@ -350,6 +352,7 @@ export default async function CrmContactPage({
       .from("contact_documents")
       .select("id, file_name, size_bytes, uploaded_by_name, created_at")
       .eq("contact_id", id)
+      .eq("kind", "contract")
       .order("created_at", { ascending: false });
     if (documentsError) {
       logError("Failed to load documents", documentsError);
@@ -370,25 +373,70 @@ export default async function CrmContactPage({
     );
   }
 
+  // Passport copies and visa documents, for every lead.
+  const [travelDocsResult, requestsResult] = await Promise.all([
+    supabase
+      .from("contact_documents")
+      .select("id, file_name, size_bytes, uploaded_by_name, uploaded_by_customer, created_at")
+      .eq("contact_id", id)
+      .eq("kind", "travel")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("document_requests")
+      .select("id, created_at, created_by_name, expires_at, disabled_at, upload_count")
+      .eq("contact_id", id)
+      .order("created_at", { ascending: false })
+      .limit(20),
+  ]);
+  if (travelDocsResult.error) logError("Failed to load travel documents", travelDocsResult.error);
+  if (requestsResult.error) logError("Failed to load document requests", requestsResult.error);
+  const travelDocumentsSlot = (
+    <TravelDocumentsCard
+      contactId={id}
+      canEdit={canEdit}
+      tripEndDate={contact.trip_end_date}
+      documents={(travelDocsResult.data ?? []).map((document) => ({
+        id: document.id,
+        fileName: document.file_name,
+        sizeBytes: document.size_bytes,
+        uploadedByName: document.uploaded_by_name,
+        uploadedByCustomer: document.uploaded_by_customer,
+        createdAt: document.created_at,
+      }))}
+      requests={(requestsResult.data ?? []).map((request) => ({
+        id: request.id,
+        createdAt: request.created_at,
+        createdByName: request.created_by_name,
+        expiresAt: request.expires_at,
+        uploadCount: request.upload_count,
+        open: isRequestOpen(request),
+      }))}
+    />
+  );
+
   // "Delete this customer" (admins only) says what goes and what stays.
   let deleteCustomer: { quotes: number; statements: number; keptSales: number } | undefined;
   if (isAdmin(profile)) {
-    const [quoteCount, statementCount, confirmedCount] = await Promise.all([
+    // Kept as sales records: confirmed, confirmed once then cancelled, or
+    // with a receipt (20261202140000_keep_cancelled_sales_on_erase.sql).
+    const [quoteCount, statementRows] = await Promise.all([
       supabase.from("quotes").select("id", { count: "exact", head: true }).eq("contact_id", id),
-      supabase.from("statements").select("id", { count: "exact", head: true }).eq("contact_id", id),
-      supabase
-        .from("statements")
-        .select("id", { count: "exact", head: true })
-        .eq("contact_id", id)
-        .eq("status", "confirmed"),
+      supabase.from("statements").select("status, confirmed_at, statement_receipts(id)").eq("contact_id", id),
     ]);
-    if (quoteCount.error || statementCount.error) {
-      logError("Failed to count linked quotes and statements", quoteCount.error ?? statementCount.error);
+    if (quoteCount.error || statementRows.error) {
+      logError("Failed to count linked quotes and statements", quoteCount.error ?? statementRows.error);
     }
-    const kept = confirmedCount.count ?? 0;
+    const rows = (statementRows.data ?? []) as {
+      status: string;
+      confirmed_at: string | null;
+      statement_receipts: unknown[] | null;
+    }[];
+    const kept = rows.filter(
+      (s) => s.status === "confirmed" || s.confirmed_at || (s.statement_receipts ?? []).length > 0
+    ).length;
     deleteCustomer = {
       quotes: quoteCount.count ?? 0,
-      statements: (statementCount.count ?? 0) - kept,
+      statements: rows.length - kept,
       keptSales: kept,
     };
   }
@@ -410,6 +458,7 @@ export default async function CrmContactPage({
       quotesSlot={quotesSlot}
       documentsSlot={documentsSlot}
       soaSlot={soaSlot}
+      travelDocumentsSlot={travelDocumentsSlot}
     />
   );
 }

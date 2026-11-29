@@ -80,14 +80,19 @@ export default async function MessengerSettingsPage() {
             <h3 className="font-semibold">1. A new chat comes in</h3>
             <ul className="list-disc space-y-1 pl-5">
               <li>
-                If the chat mentions an existing lead&apos;s email or phone (Facebook lead
-                form messages do), it&apos;s linked to that lead by itself.
+                If the chat mentions an existing lead&apos;s email or phone, including their
+                other emails and phones (Facebook lead form messages do), it&apos;s linked to
+                that lead by itself.
               </li>
               <li>
                 Otherwise it shows on the Leads page under{" "}
                 <strong>Messenger to-do → Chats not matched yet</strong>. Pick{" "}
                 <strong>Match to a lead</strong>, <strong>Add as new lead</strong> (they
                 start at Inquiry), or <strong>Not a lead</strong>.
+              </li>
+              <li>
+                If a lead with the same name has no chat yet, it&apos;s suggested there, so
+                you match the chat instead of adding the person twice.
               </li>
               <li>A lead at New who writes to you moves to Inquiry.</li>
               <li>An email or phone number they type in the chat is added to their lead.</li>

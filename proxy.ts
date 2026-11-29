@@ -36,6 +36,8 @@ export async function proxy(request: NextRequest) {
       pathname.startsWith("/api") ||
       // Tracked follow-up links (app/go) must reach the chat even before launch.
       pathname.startsWith("/go/") ||
+      // Customers' private document upload links work before launch too.
+      pathname.startsWith("/upload/") ||
       SEO_FILE_PATHS.includes(pathname) ||
       ALWAYS_REACHABLE_PATHS.includes(pathname);
 

@@ -78,9 +78,12 @@ export type Database = {
           created_at: string;
           file_name: string;
           id: string;
+          kind: string;
+          request_id: string | null;
           size_bytes: number;
           storage_key: string;
           uploaded_by: string | null;
+          uploaded_by_customer: boolean;
           uploaded_by_name: string | null;
         };
         Insert: {
@@ -89,9 +92,12 @@ export type Database = {
           created_at?: string;
           file_name: string;
           id?: string;
+          kind?: string;
+          request_id?: string | null;
           size_bytes: number;
           storage_key: string;
           uploaded_by?: string | null;
+          uploaded_by_customer?: boolean;
           uploaded_by_name?: string | null;
         };
         Update: {
@@ -100,9 +106,12 @@ export type Database = {
           created_at?: string;
           file_name?: string;
           id?: string;
+          kind?: string;
+          request_id?: string | null;
           size_bytes?: number;
           storage_key?: string;
           uploaded_by?: string | null;
+          uploaded_by_customer?: boolean;
           uploaded_by_name?: string | null;
         };
         Relationships: [
@@ -194,6 +203,7 @@ export type Database = {
           stage: string;
           stage_changed_at: string;
           tags: string[];
+          trip_end_date: string | null;
           updated_at: string;
           updated_by: string | null;
           updated_by_name: string | null;
@@ -221,6 +231,7 @@ export type Database = {
           stage?: string;
           stage_changed_at?: string;
           tags?: string[];
+          trip_end_date?: string | null;
           updated_at?: string;
           updated_by?: string | null;
           updated_by_name?: string | null;
@@ -248,6 +259,7 @@ export type Database = {
           stage?: string;
           stage_changed_at?: string;
           tags?: string[];
+          trip_end_date?: string | null;
           updated_at?: string;
           updated_by?: string | null;
           updated_by_name?: string | null;
@@ -299,6 +311,42 @@ export type Database = {
           region?: string;
           slug?: string;
           sort_order?: number;
+        };
+        Relationships: [];
+      };
+      document_requests: {
+        Row: {
+          contact_id: string;
+          created_at: string;
+          created_by: string | null;
+          created_by_name: string | null;
+          disabled_at: string | null;
+          expires_at: string;
+          id: string;
+          token_hash: string;
+          upload_count: number;
+        };
+        Insert: {
+          contact_id: string;
+          created_at?: string;
+          created_by?: string | null;
+          created_by_name?: string | null;
+          disabled_at?: string | null;
+          expires_at: string;
+          id?: string;
+          token_hash: string;
+          upload_count?: number;
+        };
+        Update: {
+          contact_id?: string;
+          created_at?: string;
+          created_by?: string | null;
+          created_by_name?: string | null;
+          disabled_at?: string | null;
+          expires_at?: string;
+          id?: string;
+          token_hash?: string;
+          upload_count?: number;
         };
         Relationships: [];
       };
@@ -1802,10 +1850,18 @@ export type Database = {
         Args: { p_limit: number };
         Returns: Database["public"]["Tables"]["meta_outbox"]["Row"][];
       };
+      contacts_with_details: {
+        Args: { p_emails: string[]; p_phone_keys: string[] };
+        Returns: { contact_id: string; created_at: string; matched_on: string }[];
+      };
       erase_contact: { Args: { p_contact_id: string }; Returns: Json };
       erase_contact_as: {
         Args: { p_action: string; p_actor_id: string | null; p_actor_name: string | null; p_contact_id: string };
         Returns: Json;
+      };
+      find_duplicate_contact: {
+        Args: { p_emails: string[]; p_exclude?: string | null; p_phones: string[] };
+        Returns: { contact_id: string; matched_on: string }[];
       };
       get_notification_recipients: {
         Args: Record<PropertyKey, never>;
@@ -1830,6 +1886,10 @@ export type Database = {
         Returns: boolean;
       };
       is_admin: { Args: { uid: string }; Returns: boolean };
+      list_expired_travel_documents: {
+        Args: { p_days?: number; p_limit?: number };
+        Returns: { contact_id: string; id: string; storage_key: string }[];
+      };
       list_cleanup_candidates: { Args: { p_limit?: number; p_months: number }; Returns: string[] };
       link_messenger_by_token: {
         Args: { p_psid: string; p_token: string };
@@ -1870,6 +1930,8 @@ export type Database = {
         Args: { p_action: string; p_contact_ids: string[]; p_details?: Json };
         Returns: undefined;
       };
+      phone_key: { Args: { p_phone: string }; Returns: string | null };
+      use_document_request: { Args: { p_max: number; p_request_id: string }; Returns: boolean };
       record_follow_up_click: {
         Args: { p_target: string; p_token: string };
         Returns: {

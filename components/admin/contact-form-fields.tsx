@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+
+import type { DuplicateField } from "@/actions/crm";
 import {
   useFieldArray,
   useFormContext,
@@ -52,15 +54,28 @@ export function firstErrorMessage(errors: FieldErrors): string | null {
 }
 
 /** Name, email, phone and tags -- the fields every contact has. */
+/** Another contact the server found with the same email or phone. */
+export type DuplicateContact = { id: string; field: DuplicateField };
+
+function OpenExisting({ id }: { id: string }) {
+  return (
+    <Link
+      href={`/admin/crm/${id}`}
+      className="text-sm text-primary underline underline-offset-4"
+    >
+      Open the existing contact
+    </Link>
+  );
+}
+
 export function ContactCoreFields({
   nameLabel,
   existingTags,
-  duplicateContactId,
+  duplicate,
 }: {
   nameLabel: string;
   existingTags: string[];
-  /** Set when the server reported another contact already uses this email. */
-  duplicateContactId: string | null;
+  duplicate: DuplicateContact | null;
 }) {
   const form = useFormContext<ContactFormValues>();
 
@@ -91,14 +106,7 @@ export function ContactCoreFields({
                 <Input {...field} type="email" autoComplete="off" />
               </FormControl>
               <FormMessage />
-              {duplicateContactId ? (
-                <Link
-                  href={`/admin/crm/${duplicateContactId}`}
-                  className="text-sm text-primary underline underline-offset-4"
-                >
-                  Open the existing contact
-                </Link>
-              ) : null}
+              {duplicate?.field === "email" ? <OpenExisting id={duplicate.id} /> : null}
             </FormItem>
           )}
         />
@@ -113,6 +121,7 @@ export function ContactCoreFields({
                 <Input {...field} type="tel" autoComplete="off" />
               </FormControl>
               <FormMessage />
+              {duplicate?.field === "phone" ? <OpenExisting id={duplicate.id} /> : null}
             </FormItem>
           )}
         />
@@ -237,11 +246,13 @@ function LabeledListField({
   title,
   addLabel,
   inputType,
+  duplicate,
 }: {
   name: "otherEmails" | "otherPhones";
   title: string;
   addLabel: string;
   inputType: "email" | "tel";
+  duplicate: DuplicateContact | null;
 }) {
   const form = useFormContext<ContactFormValues>();
   const { fields, append, remove } = useFieldArray({
@@ -286,6 +297,9 @@ function LabeledListField({
                   />
                 </FormControl>
                 <FormMessage />
+                {duplicate?.field === `${name}.${index}.value` ? (
+                  <OpenExisting id={duplicate.id} />
+                ) : null}
               </FormItem>
             )}
           />
@@ -317,7 +331,11 @@ function LabeledListField({
 }
 
 /** B2B: extra emails and numbers, and the contract dates. */
-export function ContactB2bDetailFields() {
+export function ContactB2bDetailFields({
+  duplicate,
+}: {
+  duplicate: DuplicateContact | null;
+}) {
   const form = useFormContext<ContactFormValues>();
 
   return (
@@ -327,12 +345,14 @@ export function ContactB2bDetailFields() {
         title="Other emails"
         addLabel="Add email"
         inputType="email"
+        duplicate={duplicate}
       />
       <LabeledListField
         name="otherPhones"
         title="Other numbers"
         addLabel="Add number"
         inputType="tel"
+        duplicate={duplicate}
       />
 
       <div className="grid gap-4 sm:grid-cols-2">
