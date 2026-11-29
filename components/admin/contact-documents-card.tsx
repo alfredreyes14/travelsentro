@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { FileTextIcon, Trash2Icon, UploadIcon } from "lucide-react";
@@ -25,8 +25,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   DOCUMENT_ACCEPT,
+  TRAVEL_DOCUMENT_ACCEPT,
   checkDocument,
+  checkTravelDocument,
   formatBytes,
+  type DocumentKind,
 } from "@/lib/crm/documents";
 import { useCan } from "@/components/admin/permissions-provider";
 
@@ -40,11 +43,14 @@ export type ContactDocument = {
   fileName: string;
   sizeBytes: number;
   uploadedByName: string | null;
+  /** Uploaded by the customer through a "Request documents" link. */
+  uploadedByCustomer?: boolean;
   createdAt: string;
 };
 
 /**
- * A B2B client's documents. Anyone who can see the contact can open one;
+ * A contact's documents: B2B contracts, or travel documents (passports,
+ * visa papers) for any lead. Anyone who can see the contact can open one;
  * uploading needs Leads Edit and deleting Leads Delete. Files travel browser -> R2
  * directly through a presigned URL, then are confirmed with the server.
  */
@@ -52,11 +58,22 @@ export function ContactDocumentsCard({
   contactId,
   documents,
   canEdit,
+  kind = "contract",
+  title = "Documents",
+  headerActions,
+  children,
 }: {
   contactId: string;
   documents: ContactDocument[];
   canEdit: boolean;
+  kind?: DocumentKind;
+  title?: string;
+  /** Extra buttons next to Upload. */
+  headerActions?: ReactNode;
+  /** Shown above the file list. */
+  children?: ReactNode;
 }) {
+  const isTravel = kind === "travel";
   const canDelete = useCan("leads", "delete");
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -72,14 +89,14 @@ export function ContactDocumentsCard({
       return false;
     };
 
-    const checked = checkDocument(file);
+    const checked = isTravel ? checkTravelDocument(file) : checkDocument(file);
     if (!checked.ok) return fail(checked.error);
 
-    const started = await createDocumentUpload(contactId, {
-      name: file.name,
-      type: file.type,
-      size: file.size,
-    });
+    const started = await createDocumentUpload(
+      contactId,
+      { name: file.name, type: file.type, size: file.size },
+      kind
+    );
     if (!started.ok) return fail(started.error);
 
     const put = await fetch(started.url, {
@@ -92,7 +109,8 @@ export function ContactDocumentsCard({
     const confirmed = await confirmDocumentUpload(
       contactId,
       started.key,
-      file.name
+      file.name,
+      kind
     );
     if (!confirmed.ok) return fail(confirmed.error);
 
@@ -117,8 +135,10 @@ export function ContactDocumentsCard({
     }
 
     if (uploaded > 0) {
+      const done = uploaded === 1 ? "Document uploaded." : `${uploaded} documents uploaded.`;
       toast.success(
-        uploaded === 1 ? "Document uploaded." : `${uploaded} documents uploaded.`
+        isTravel ? `${done} Now delete it from the chat or email you received it in.` : done,
+        isTravel ? { duration: 10_000 } : undefined
       );
       router.refresh();
     }
@@ -146,14 +166,15 @@ export function ContactDocumentsCard({
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-        <CardTitle>Documents</CardTitle>
+        <CardTitle>{title}</CardTitle>
         {canEdit ? (
-          <>
+          <div className="flex flex-wrap items-center gap-2">
+            {headerActions}
             <input
               ref={inputRef}
               type="file"
               multiple
-              accept={DOCUMENT_ACCEPT}
+              accept={isTravel ? TRAVEL_DOCUMENT_ACCEPT : DOCUMENT_ACCEPT}
               className="hidden"
               onChange={handleFiles}
             />
@@ -166,10 +187,11 @@ export function ContactDocumentsCard({
               <UploadIcon />
               {uploadingName !== null ? "Uploading..." : "Upload"}
             </Button>
-          </>
+          </div>
         ) : null}
       </CardHeader>
-      <CardContent className="text-sm">
+      <CardContent className="flex flex-col gap-3 text-sm">
+        {children}
         {uploadingName !== null ? (
           <p className="pb-2 text-muted-foreground">
             Uploading {uploadingName}...
@@ -180,7 +202,9 @@ export function ContactDocumentsCard({
           <p className="text-muted-foreground">
             No documents yet.
             {canEdit
-              ? " Upload PDFs, images, Word or Excel files up to 20 MB each."
+              ? isTravel
+                ? " Upload photos or PDFs up to 20 MB each, or send the customer a link."
+                : " Upload PDFs, images, Word or Excel files up to 20 MB each."
               : ""}
           </p>
         ) : (
@@ -199,7 +223,10 @@ export function ContactDocumentsCard({
                   </a>
                   <p className="text-muted-foreground">
                     {formatBytes(document.sizeBytes)} · Uploaded by{" "}
-                    {document.uploadedByName ?? "a staff member"} on{" "}
+                    {document.uploadedByCustomer
+                      ? "the customer"
+                      : (document.uploadedByName ?? "a staff member")}{" "}
+                    on{" "}
                     {format(new Date(document.createdAt), "MMM d, yyyy")}
                   </p>
                 </div>

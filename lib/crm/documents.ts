@@ -1,6 +1,7 @@
 /**
- * Rules for B2B contact documents, shared by the upload card, the server
- * actions and the download route. SVG and HTML are deliberately absent:
+ * Rules for contact documents (B2B contracts, and travel documents such as
+ * passport copies), shared by the upload cards, the server actions, the
+ * customer upload page and the download route. SVG and HTML are deliberately absent:
  * documents open inline in the browser.
  */
 export const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
@@ -93,6 +94,27 @@ export function sanitizeFileName(name: string): string {
     .trim();
   return clean || "document";
 }
+
+// Travel documents (passports, visa papers): photos and PDFs only, which
+// every browser opens inline.
+const TRAVEL_TYPES = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
+
+export const TRAVEL_DOCUMENT_ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp";
+
+/** checkDocument(), limited to photos and PDFs. */
+export function checkTravelDocument(file: { name: string; type: string; size: number }): DocumentCheck {
+  const checked = checkDocument(file);
+  if (checked.ok && !TRAVEL_TYPES.has(checked.contentType)) {
+    return { ok: false, error: "Please upload a photo (JPG, PNG, WebP) or a PDF." };
+  }
+  return checked;
+}
+
+export function isAllowedTravelDocumentType(contentType: string): boolean {
+  return TRAVEL_TYPES.has(contentType);
+}
+
+export type DocumentKind = "contract" | "travel";
 
 export function documentKeyPrefix(contactId: string): string {
   return `contacts/${contactId}/`;

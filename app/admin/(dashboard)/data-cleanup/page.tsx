@@ -111,6 +111,34 @@ export default async function DataCleanupPage() {
           </div>
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Travel documents</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3 text-sm">
+          <ul className="list-disc pl-5 text-muted-foreground [&>li]:mt-1">
+            <li>
+              Passport copies and visa documents on a lead are deleted automatically{" "}
+              <span className="font-semibold">30 days after the lead&apos;s trip end date</span>,
+              each night at 2:23 AM. Set the date in the lead&apos;s Travel documents section.
+            </li>
+            <li>
+              Use <span className="font-semibold">Request documents</span> on a lead (or on a
+              Messenger chat) to send the customer a private upload link, so files never sit in
+              Messenger or email.
+            </li>
+          </ul>
+          <div className="flex flex-col gap-1 rounded-lg bg-muted p-4">
+            <p className="font-semibold">Monthly: clear chats and mailboxes by hand</p>
+            <p className="text-muted-foreground">
+              Files customers still send in Messenger, WhatsApp or email stay there, and Facebook
+              doesn&apos;t let this system delete them. Once a month, upload any you still need to
+              the lead, then delete them from the chat, the mailbox and staff phones.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

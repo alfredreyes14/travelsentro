@@ -17,6 +17,8 @@ const DEFAULT_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/sitev
 const VERIFY_TIMEOUT_MS = 5_000;
 /** Must match the `action` the widget is rendered with (components/inquiry/turnstile-widget.tsx). */
 export const TURNSTILE_ACTION = "inquiry";
+/** The customer document upload page (app/(public)/upload/[token]). */
+export const TURNSTILE_DOCUMENTS_ACTION = "documents";
 
 export type TurnstileOutcome =
   | { ok: true; skipped?: true }
@@ -35,7 +37,8 @@ export function isTurnstileConfigured(): boolean {
 export async function verifyTurnstileToken(
   token: string | undefined,
   remoteIp: string | null,
-  idempotencyKey: string
+  idempotencyKey: string,
+  expectedAction: string = TURNSTILE_ACTION
 ): Promise<TurnstileOutcome> {
   const secret = process.env.TURNSTILE_SECRET_KEY;
   if (!secret) return { ok: true, skipped: true };
@@ -64,7 +67,7 @@ export async function verifyTurnstileToken(
   // A token made for another form on a site using the same key doesn't
   // count. (Cloudflare's test keys return an empty action, so only a
   // different, non-empty one is rejected.)
-  if (body.action && body.action !== TURNSTILE_ACTION) {
+  if (body.action && body.action !== expectedAction) {
     return { ok: false, reason: "rejected", codes: ["action-mismatch"] };
   }
   return { ok: true };

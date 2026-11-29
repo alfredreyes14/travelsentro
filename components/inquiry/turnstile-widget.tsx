@@ -38,9 +38,12 @@ const SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render
 export function TurnstileWidget({
   onToken,
   resetSignal,
+  action = "inquiry",
 }: {
   onToken: (token: string | null) => void;
   resetSignal: number;
+  /** Which form the token is for; the server checks it (lib/spam/turnstile.ts). */
+  action?: string;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
@@ -56,7 +59,7 @@ export function TurnstileWidget({
     if (!scriptReady || !TURNSTILE_SITE_KEY || !containerRef.current || !turnstile) return;
     const id = turnstile.render(containerRef.current, {
       sitekey: TURNSTILE_SITE_KEY,
-      action: "inquiry",
+      action,
       callback: (token) => onTokenRef.current(token),
       "expired-callback": () => onTokenRef.current(null),
       "error-callback": () => onTokenRef.current(null),
@@ -66,7 +69,7 @@ export function TurnstileWidget({
       turnstile.remove(id);
       widgetIdRef.current = null;
     };
-  }, [scriptReady]);
+  }, [scriptReady, action]);
 
   useEffect(() => {
     if (resetSignal === 0 || !widgetIdRef.current) return;

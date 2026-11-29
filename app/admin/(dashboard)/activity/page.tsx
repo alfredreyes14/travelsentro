@@ -58,6 +58,8 @@ function describe(action: ActivityAction, details: Details): string | null {
       ];
       return `Removed ${parts.join(", ")}`;
     }
+    case "travel_documents_cleanup":
+      return `${count(num(details, "documents"), "file", "files")}, 30 days after the trip`;
     default:
       return null;
   }

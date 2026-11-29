@@ -3,6 +3,9 @@
 -- activity log's permissions, and the clean-up candidate rules. Everything
 -- runs in one transaction and is rolled back. Any failed check raises.
 --
+-- Checks look only at this script's own rows, so data left by other tests
+-- is fine.
+--
 --   supabase start
 --   psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
 --     -v ON_ERROR_STOP=1 -f scripts/verify-customer-privacy.sql
@@ -116,7 +119,8 @@ select pg_temp.check(
      and actor_name = 'Privacy Admin') = 1,
   'deletion logged with the admin as actor');
 select pg_temp.check(
-  (select details::text not like '%Erase%' and details::text not like '%@%' from activity_log where action = 'delete_lead'),
+  (select details::text not like '%Erase%' and details::text not like '%@%' from activity_log
+   where action = 'delete_lead' and contact_ids = array['00000000-0000-0000-0000-00000000e001'::uuid]),
   'log entry holds no name or email');
 
 -- ---------------------------------------------------------------------------
@@ -131,7 +135,7 @@ select pg_temp.check(
   (select is_new from record_meta_lead('leadgen-new-1', 'erase-me@privacy.test', 'Erase Me', null, 'again')),
   'a NEW Meta lead from the same person is still recorded');
 select pg_temp.check(
-  (select count(*) from erased_meta_leads where leadgen_id_hash <> 'leadgen-erase-1') = 1
+  (select count(*) from erased_meta_leads where leadgen_id_hash = meta_lead_hash('leadgen-erase-1')) = 1
   and (select count(*) from erased_meta_leads where leadgen_id_hash = 'leadgen-erase-1') = 0,
   'only a hash of the lead id is stored');
 
@@ -170,12 +174,13 @@ end $$;
 
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
 select pg_temp.check(
-  (select count(*) from activity_log where action = 'view_lead' and actor_name = 'Privacy Staff') = 1,
+  (select count(*) from activity_log where action = 'view_lead' and actor_name = 'Privacy Staff'
+     and contact_ids = array['00000000-0000-0000-0000-00000000e001'::uuid]) = 1,
   'admin reads the log; repeat view within 10 minutes recorded once');
 
-update activity_log set actor_name = 'x';
-delete from activity_log;
-select pg_temp.check((select count(*) from activity_log where actor_name <> 'x') = 2, 'nobody can edit or delete log entries');
+update activity_log set actor_name = 'x' where contact_ids && array['00000000-0000-0000-0000-00000000e001'::uuid, '00000000-0000-0000-0000-00000000f001'::uuid];
+delete from activity_log where contact_ids && array['00000000-0000-0000-0000-00000000e001'::uuid, '00000000-0000-0000-0000-00000000f001'::uuid];
+select pg_temp.check((select count(*) from activity_log where actor_name <> 'x' and contact_ids && array['00000000-0000-0000-0000-00000000e001'::uuid, '00000000-0000-0000-0000-00000000f001'::uuid]) = 2, 'nobody can edit or delete log entries');
 
 -- ---------------------------------------------------------------------------
 -- Privacy settings
@@ -213,7 +218,8 @@ insert into messenger_threads (psid, contact_id, last_inbound_at)
   values ('psid-chatting', '00000000-0000-0000-0000-00000000f005', now() - interval '1 day');
 
 select pg_temp.check(
-  (select array_agg(x) from list_cleanup_candidates(12) as x) = array['00000000-0000-0000-0000-00000000f001'::uuid],
+  (select array_agg(x) from list_cleanup_candidates(12, 10000) as x
+   where x::text like '00000000-0000-0000-0000-00000000f00_') = array['00000000-0000-0000-0000-00000000f001'::uuid],
   'only a lead Lost for 12+ months with no recent inquiry, message or chat is a candidate');
 select pg_temp.check((select count(*) from list_cleanup_candidates(null)) = 0, 'no period = no candidates');
 
