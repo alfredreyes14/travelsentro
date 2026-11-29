@@ -459,11 +459,12 @@ const receiptStyles = StyleSheet.create({
   page: { ...styles.page, paddingTop: 24, paddingBottom: 56, paddingHorizontal: 36 },
   headerRow: { ...styles.headerRow, marginBottom: 14 },
   logo: { width: 150 },
-  body: { flexDirection: "row", gap: 24 },
+  body: { flexDirection: "row", gap: 24, marginTop: 16 },
   party: { flex: 1 },
   amount: { width: 290 },
   balanceRow: { ...styles.balanceRow, marginTop: 0 },
-  note: { marginTop: 16, fontSize: 9, color: MUTED },
+  // Sits just above the footer bar.
+  note: { position: "absolute", bottom: 40, left: 36, right: 36, fontSize: 9, color: MUTED },
   footerBar: { ...styles.footerBar, paddingVertical: 8, paddingHorizontal: 36, fontSize: 7 },
   footerStripe: { height: 4, backgroundColor: ORANGE },
 });
@@ -530,7 +531,7 @@ export function ReceiptPdfDocument({ data, logoSrc }: { data: ReceiptPdfData; lo
           </View>
         </View>
 
-        <Text style={receiptStyles.note}>
+        <Text style={receiptStyles.note} fixed>
           This acknowledges payment received. It is not an Official Receipt or Invoice.
         </Text>
 
