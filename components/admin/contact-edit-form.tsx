@@ -94,7 +94,7 @@ export function ContactEditForm({
         ) : (
           <>
             <ContactRepFields />
-            <ContactB2bDetailFields />
+            <ContactB2bDetailFields duplicate={duplicate} />
           </>
         )}
 

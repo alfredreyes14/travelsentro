@@ -287,7 +287,7 @@ function UnmatchedChatRow({
       className="flex flex-col gap-2 rounded-lg p-3 ring-1 ring-foreground/10"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold">{name}</span>
+        <span data-testid="chat-name" className="font-semibold">{name}</span>
         {chat.snippet ? (
           <span className="text-sm text-muted-foreground">&ldquo;{chat.snippet}&rdquo;</span>
         ) : null}

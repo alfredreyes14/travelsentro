@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+
+import type { DuplicateField } from "@/actions/crm";
 import {
   useFieldArray,
   useFormContext,
@@ -53,7 +55,7 @@ export function firstErrorMessage(errors: FieldErrors): string | null {
 
 /** Name, email, phone and tags -- the fields every contact has. */
 /** Another contact the server found with the same email or phone. */
-export type DuplicateContact = { id: string; field: "email" | "phone" };
+export type DuplicateContact = { id: string; field: DuplicateField };
 
 function OpenExisting({ id }: { id: string }) {
   return (
@@ -244,11 +246,13 @@ function LabeledListField({
   title,
   addLabel,
   inputType,
+  duplicate,
 }: {
   name: "otherEmails" | "otherPhones";
   title: string;
   addLabel: string;
   inputType: "email" | "tel";
+  duplicate: DuplicateContact | null;
 }) {
   const form = useFormContext<ContactFormValues>();
   const { fields, append, remove } = useFieldArray({
@@ -293,6 +297,9 @@ function LabeledListField({
                   />
                 </FormControl>
                 <FormMessage />
+                {duplicate?.field === `${name}.${index}.value` ? (
+                  <OpenExisting id={duplicate.id} />
+                ) : null}
               </FormItem>
             )}
           />
@@ -324,7 +331,11 @@ function LabeledListField({
 }
 
 /** B2B: extra emails and numbers, and the contract dates. */
-export function ContactB2bDetailFields() {
+export function ContactB2bDetailFields({
+  duplicate,
+}: {
+  duplicate: DuplicateContact | null;
+}) {
   const form = useFormContext<ContactFormValues>();
 
   return (
@@ -334,12 +345,14 @@ export function ContactB2bDetailFields() {
         title="Other emails"
         addLabel="Add email"
         inputType="email"
+        duplicate={duplicate}
       />
       <LabeledListField
         name="otherPhones"
         title="Other numbers"
         addLabel="Add number"
         inputType="tel"
+        duplicate={duplicate}
       />
 
       <div className="grid gap-4 sm:grid-cols-2">

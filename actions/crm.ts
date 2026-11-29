@@ -36,7 +36,12 @@ const GONE_MESSAGE = "That contact no longer exists.";
 const UNIQUE_VIOLATION = "23505";
 const CHECK_VIOLATION = "23514";
 
-export type DuplicateField = "email" | "phone";
+/** The form field that holds a value another contact already has. */
+export type DuplicateField =
+  | "email"
+  | "phone"
+  | `otherEmails.${number}.value`
+  | `otherPhones.${number}.value`;
 
 export type ContactActionResult =
   | { ok: true; id: string }
@@ -79,32 +84,44 @@ async function duplicateEmailResult(
  * other), so the same person isn't added twice -- for example by hand after
  * they already came in from a Facebook lead form or Messenger. Phones match
  * on their last 10 digits (find_duplicate_contact in
- * 20261129130000_match_leads_on_all_contact_details.sql).
+ * 20261129130000_match_leads_on_all_contact_details.sql). Each value is
+ * checked on its own, so the error lands on the field that matched.
  */
 async function findDuplicate(
   supabase: Supabase,
   values: ContactFormValues,
   ownId?: string
 ): Promise<ContactActionResult | null> {
-  const { data, error } = await supabase.rpc("find_duplicate_contact", {
-    p_emails: [values.email, ...values.otherEmails.map((e) => e.value)].filter(Boolean),
-    p_phones: [values.phone, ...values.otherPhones.map((p) => p.value)].filter(Boolean),
-    p_exclude: ownId ?? null,
-  });
-  if (error) {
-    // The unique email constraint still catches the worst case.
-    logError("find_duplicate_contact failed", error);
-    return null;
+  type Check = { field: DuplicateField; email?: string; phone?: string };
+  const checks: Check[] = [
+    { field: "email", email: values.email },
+    { field: "phone", phone: values.phone },
+    ...values.otherEmails.map((e, i): Check => ({ field: `otherEmails.${i}.value`, email: e.value })),
+    ...values.otherPhones.map((p, i): Check => ({ field: `otherPhones.${i}.value`, phone: p.value })),
+  ];
+
+  for (const check of checks.filter((c) => c.email || c.phone)) {
+    const { data, error } = await supabase.rpc("find_duplicate_contact", {
+      p_emails: check.email ? [check.email] : [],
+      p_phones: check.phone ? [check.phone] : [],
+      p_exclude: ownId ?? null,
+    });
+    if (error) {
+      // The unique email constraint still catches the worst case.
+      logError("find_duplicate_contact failed", error);
+      return null;
+    }
+    const match = (data as { contact_id: string }[] | null)?.[0];
+    if (match) {
+      return {
+        ok: false,
+        error: check.email ? DUPLICATE_EMAIL_MESSAGE : DUPLICATE_PHONE_MESSAGE,
+        existingContactId: match.contact_id,
+        duplicateField: check.field,
+      };
+    }
   }
-  const match = (data as { contact_id: string; matched_on: string }[] | null)?.[0];
-  if (!match) return null;
-  const field: DuplicateField = match.matched_on === "email" ? "email" : "phone";
-  return {
-    ok: false,
-    error: field === "email" ? DUPLICATE_EMAIL_MESSAGE : DUPLICATE_PHONE_MESSAGE,
-    existingContactId: match.contact_id,
-    duplicateField: field,
-  };
+  return null;
 }
 
 /**
