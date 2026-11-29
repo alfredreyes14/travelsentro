@@ -21,7 +21,7 @@ type SaleOptions = {
   name: string;
   status?: "issued" | "confirmed";
   total?: number;
-  payments?: { id: string; date: string; amount: number; method?: string; reference?: string }[];
+  payments?: { id: string; date: string; amount: number; method?: string; reference?: string; purpose?: string }[];
   file?: string;
   quoteId?: string;
 };
@@ -98,7 +98,7 @@ test("a kept sale keeps amounts, payments and receipts, but loses names, numbers
     contactId: lead.id,
     name: lead.name,
     total: 1000,
-    payments: [{ id: "p1", date: MONTH.day, amount: 400, method: "Bank transfer", reference: "BDO-REF-998877" }],
+    payments: [{ id: "p1", date: MONTH.day, amount: 400, method: "Bank transfer", reference: "BDO-REF-998877", purpose: `Downpayment for ${lead.name}` }],
   });
   const { data: receipt } = await db().from("statement_receipts").insert({ statement_id: id, payment_id: "p1" }).select("receipt_no").single();
 

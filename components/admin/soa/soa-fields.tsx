@@ -603,6 +603,26 @@ export function SoaPaymentsFields({
               )}
             />
           </div>
+          <FormField
+            control={form.control}
+            name={`payments.${index}.purpose`}
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>For (optional)</FormLabel>
+                <FormControl>
+                  <Input
+                    {...field}
+                    value={field.value ?? ""}
+                    type="text"
+                    maxLength={200}
+                    placeholder="e.g. Downpayment – Boracay 3D2N"
+                  />
+                </FormControl>
+                <FormDescription>Printed on the Acknowledgement Receipt.</FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
           {renderPaymentActions && field.id ? renderPaymentActions(field.id) : null}
         </div>
       ))}
@@ -618,6 +638,7 @@ export function SoaPaymentsFields({
             amount: BLANK_NUMBER,
             method: "",
             reference: "",
+            purpose: "",
           })
         }
       >

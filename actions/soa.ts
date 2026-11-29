@@ -17,7 +17,6 @@ import {
 } from "@/components/admin/soa/soa-form-schema";
 import { costLinesToRow, costTotal, costsFormSchema, type CostsFormValues } from "@/lib/soa/costs";
 import { SOA_STATUSES, type SoaStatus } from "@/lib/soa/status";
-import { computeSoaTotals, sumCents } from "@/lib/soa/totals";
 import { SoaEmail } from "@/components/email/soa-email";
 import {
   MAX_DOCUMENT_BYTES,
@@ -662,8 +661,8 @@ export async function saveSoaCosts(
 
 /**
  * Emails an Acknowledgement Receipt for one saved payment. The receipt
- * number is made on the first send and reused after. "Paid to date" counts
- * payments dated on or before this one.
+ * number is made on the first send and reused after. It shows only this
+ * payment -- not the SOA total or balance.
  */
 export async function sendPaymentReceipt(
   soaId: string,
@@ -717,15 +716,6 @@ export async function sendPaymentReceipt(
     return { ok: false, error: GENERIC_ERROR_MESSAGE };
   }
 
-  const total = Number(soa.total_amount);
-  const paidToDateCents = sumCents(
-    printed.payments
-      .filter((p, index) => p.date < payment.date || (p.date === payment.date && index <= paymentIndex))
-      .map((p) => p.amount)
-  );
-  // Same total the SOA prints (a previous SOA's is typed, a generated one's computed).
-  const printedTotal = soa.kind === "previous" ? total : computeSoaTotals(printed).total;
-
   let content: Buffer;
   try {
     const logoSrc = new URL("/logo.png", await getSiteOrigin()).toString();
@@ -737,9 +727,6 @@ export async function sendPaymentReceipt(
         billToName: soa.bill_to_name,
         billToDetails: soa.bill_to_details,
         payment,
-        total: printedTotal,
-        totalPaid: paidToDateCents / 100,
-        balance: (Math.round(printedTotal * 100) - paidToDateCents) / 100,
       },
       logoSrc
     );

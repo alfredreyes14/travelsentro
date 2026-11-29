@@ -156,7 +156,7 @@ function headerToValues(row: SoaContentRow | PreviousSoaContentRow) {
 
 /**
  * Payments as stored: ids kept (a receipt points at one), one made for any
- * row without, blank method/reference left out.
+ * row without, blank method/reference/purpose left out.
  */
 export function paymentsToRow(payments: SoaPayment[]) {
   return payments.map((payment) => ({
@@ -165,6 +165,7 @@ export function paymentsToRow(payments: SoaPayment[]) {
     amount: payment.amount,
     ...(payment.method ? { method: payment.method } : {}),
     ...(payment.reference?.trim() ? { reference: payment.reference.trim() } : {}),
+    ...(payment.purpose?.trim() ? { purpose: payment.purpose.trim() } : {}),
   }));
 }
 
@@ -175,6 +176,7 @@ function paymentsToValues(stored: SoaPayment[]): SoaPayment[] {
     amount: payment.amount,
     method: payment.method ?? "",
     reference: payment.reference ?? "",
+    purpose: payment.purpose ?? "",
   }));
 }
 
