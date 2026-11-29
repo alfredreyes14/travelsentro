@@ -19,17 +19,22 @@ import {
   SoaLineItemsFields,
   SoaPaymentsFields,
   SoaSummary,
+  SoaTaxesFields,
 } from "./soa-fields";
+import { SoaReceiptButton, type SoaReceiptInfo } from "./soa-receipt-button";
 import {
   SoaActionBar,
   SoaBillToFields,
+  SoaBookingFields,
   SoaRemarksField,
   SoaSection,
   type SoaEmailDefaults,
 } from "./soa-shared";
 import type {
   SoaContactOption,
+  SoaPackageOption,
   SoaQuoteOption,
+  SoaTaxOption,
   SoaVoucherOption,
 } from "@/lib/soa/soa-options";
 import { useRemoveConfirmation } from "@/components/admin/itinerary-fields/remove-confirmation";
@@ -50,18 +55,24 @@ export function SoaForm({
   contacts,
   quotes,
   vouchers,
+  packages,
+  taxes,
   existingTags,
   canCreateContact,
   emailDefaults,
+  receipts,
 }: {
   soaId?: string;
   defaultValues?: SoaFormValues;
   contacts: SoaContactOption[];
   quotes: SoaQuoteOption[];
   vouchers: SoaVoucherOption[];
+  packages: SoaPackageOption[];
+  taxes: SoaTaxOption[];
   existingTags: string[];
   canCreateContact: boolean;
   emailDefaults?: SoaEmailDefaults;
+  receipts?: SoaReceiptInfo;
 }) {
   const canSave = useCan("soa", soaId ? "update" : "create");
   const router = useRouter();
@@ -122,6 +133,13 @@ export function SoaForm({
             />
           </SoaSection>
 
+          <SoaSection
+            title="Booking details"
+            description="For the sales dashboard. Travel dates also print on the SOA."
+          >
+            <SoaBookingFields packages={packages} />
+          </SoaSection>
+
           <SoaSection title="Line items" description="Add anything you're billing for.">
             <SoaLineItemsFields onRequestRemove={requestRemove} />
           </SoaSection>
@@ -134,10 +152,32 @@ export function SoaForm({
           </SoaSection>
 
           <SoaSection
-            title="Payments received"
-            description="Deducted from the total to get the balance due."
+            title="Taxes"
+            description="Prices are tax-exclusive: a ticked tax is added on top of the amount after discounts."
           >
-            <SoaPaymentsFields onRequestRemove={requestRemove} defaultDate={todayInManila} />
+            <SoaTaxesFields taxes={taxes} />
+          </SoaSection>
+
+          <SoaSection
+            title="Payments received"
+            description="Enter the date the customer actually paid. Payments are deducted from the total to get the balance due."
+          >
+            <SoaPaymentsFields
+              onRequestRemove={requestRemove}
+              defaultDate={todayInManila}
+              renderPaymentActions={
+                soaId && receipts
+                  ? (paymentId) => (
+                      <SoaReceiptButton
+                        soaId={soaId}
+                        paymentId={paymentId}
+                        info={receipts}
+                        isDirty={form.formState.isDirty}
+                      />
+                    )
+                  : undefined
+              }
+            />
           </SoaSection>
 
           <SoaSection

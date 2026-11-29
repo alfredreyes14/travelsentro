@@ -67,7 +67,16 @@ export const MODULES = [
     label: "Statements (SOA)",
     href: "/admin/soa",
     actions: ["read", "create", "update", "delete"],
-    help: { update: "Also covers emailing a statement" },
+    help: { update: "Also confirming, cancelling, and emailing statements and receipts" },
+  },
+  {
+    key: "costs",
+    label: "Costs & Profit",
+    actions: ["read", "update"],
+    help: {
+      read: "See supplier costs and profit on SOAs",
+      update: "Enter and change supplier costs on SOAs",
+    },
   },
   {
     key: "vouchers",
@@ -181,7 +190,7 @@ export function can(
 
 /** First admin page the subject can open, for the post-login landing. */
 export function firstReadableHref(subject: PermissionSubject): string | null {
-  if (isAdmin(subject)) return "/admin/packages";
+  if (isAdmin(subject)) return "/admin/dashboard";
   for (const m of MODULES) {
     if ("href" in m && m.href && can(subject, m.key, "read")) return m.href;
   }

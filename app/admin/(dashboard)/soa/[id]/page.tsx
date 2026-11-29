@@ -16,6 +16,12 @@ import { PageHeader } from "@/components/admin/page-header";
 import { PreviousSoaForm } from "@/components/admin/soa/previous-soa-form";
 import { SoaForm } from "@/components/admin/soa/soa-form";
 import type { SoaEmailDefaults } from "@/components/admin/soa/soa-shared";
+import type { SoaReceiptInfo } from "@/components/admin/soa/soa-receipt-button";
+import { SoaStatusCard } from "@/components/admin/soa/soa-status-card";
+import { SoaCostsCard } from "@/components/admin/soa/soa-costs-card";
+import { costLineSchema } from "@/lib/soa/costs";
+import { toSoaStatus } from "@/lib/soa/status";
+import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { logError } from "@/lib/log";
@@ -38,19 +44,27 @@ export default async function EditSoaPage({
   const { id } = await params;
   const supabase = await createClient();
 
-  const [soaResult, options, emailsResult] = await Promise.all([
+  const canSeeCosts = can(profile, "costs", "read");
+
+  const [soaResult, options, emailsResult, receiptsResult, costsResult] = await Promise.all([
     supabase.from("statements").select("*").eq("id", id).maybeSingle(),
     loadSoaFormOptions(supabase),
     supabase
       .from("statement_emails")
-      .select("id, sent_to, status, sent_by_name, created_at")
+      .select("id, sent_to, status, sent_by_name, created_at, kind, receipt_id")
       .eq("statement_id", id)
       .order("created_at", { ascending: false }),
+    supabase.from("statement_receipts").select("id, payment_id, receipt_no").eq("statement_id", id),
+    canSeeCosts
+      ? supabase.from("statement_costs").select("lines").eq("statement_id", id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
 
   if (soaResult.error) logError("Failed to load statement", soaResult.error);
   if (!soaResult.data) notFound();
   if (emailsResult.error) logError("Failed to load SOA emails", emailsResult.error);
+  if (receiptsResult.error) logError("Failed to load SOA receipts", receiptsResult.error);
+  if (costsResult.error) logError("Failed to load SOA costs", costsResult.error);
 
   const soa = soaResult.data;
   const kind = toSoaKind(soa.kind);
@@ -65,14 +79,48 @@ export default async function EditSoaPage({
     contactEmail: linkedContact?.email ?? null,
   };
   const emails = emailsResult.data ?? [];
+  const receiptRows = receiptsResult.data ?? [];
+  const receiptNoById = new Map(receiptRows.map((r) => [r.id, r.receipt_no]));
+
+  // Throws on malformed stored jsonb -> the admin error boundary, never a half-filled form.
+  const previousValues = kind === "previous" ? previousSoaRowToFormValues(soa) : null;
+  const generatedValues = kind === "generated" ? soaRowToFormValues(soa) : null;
+  const savedPayments = (previousValues ?? generatedValues)?.payments ?? [];
+
+  const receipts: SoaReceiptInfo = {
+    savedPaymentIds: savedPayments.map((p) => p.id ?? "").filter(Boolean),
+    sent: Object.fromEntries(
+      receiptRows.map((receipt) => {
+        const lastSent = emails.find((e) => e.receipt_id === receipt.id && e.status === "sent");
+        return [
+          receipt.payment_id,
+          {
+            receiptNo: receipt.receipt_no,
+            lastSentAt: lastSent ? format(new Date(lastSent.created_at), "MMM d, yyyy") : null,
+          },
+        ];
+      })
+    ),
+    billToName: soa.bill_to_name,
+    contactEmail: linkedContact?.email ?? null,
+  };
+
+  const storedCostLines = z.array(costLineSchema).safeParse(costsResult.data?.lines ?? []);
+  const costLines = storedCostLines.success ? storedCostLines.data : [];
+  if (!storedCostLines.success) logError("Malformed SOA cost lines", storedCostLines.error);
+
+  const status = toSoaStatus(soa.status);
+  const day = (value: string | null) => (value ? format(new Date(value), "MMM d, yyyy") : null);
 
   const shared = {
     soaId: soa.id,
     contacts: options.contacts,
     quotes: options.quotes,
+    packages: options.packages,
     existingTags: options.existingTags,
     canCreateContact,
     emailDefaults,
+    receipts,
   };
 
   return (
@@ -105,11 +153,18 @@ export default async function EditSoaPage({
         </div>
       </PageHeader>
 
-      {/* Throws on malformed stored jsonb -> the admin error boundary, never a half-filled form. */}
-      {kind === "previous" ? (
+      <SoaStatusCard
+        soaId={soa.id}
+        status={status}
+        confirmedLabel={day(soa.confirmed_at)}
+        cancelledLabel={day(soa.cancelled_at)}
+        cancelReason={soa.cancel_reason}
+      />
+
+      {previousValues ? (
         <PreviousSoaForm
           {...shared}
-          defaultValues={previousSoaRowToFormValues(soa)}
+          defaultValues={previousValues}
           savedFile={
             soa.file_name && soa.file_size_bytes
               ? { name: soa.file_name, sizeBytes: soa.file_size_bytes }
@@ -120,9 +175,19 @@ export default async function EditSoaPage({
         <SoaForm
           {...shared}
           vouchers={options.vouchers}
-          defaultValues={soaRowToFormValues(soa)}
+          taxes={options.taxes}
+          defaultValues={generatedValues!}
         />
       )}
+
+      {canSeeCosts ? (
+        <SoaCostsCard
+          statementId={soa.id}
+          defaultValues={{ lines: costLines }}
+          saleTotal={Number(soa.total_amount)}
+          saleTax={Number(soa.tax_amount)}
+        />
+      ) : null}
 
       <Card>
         <CardHeader>
@@ -138,7 +203,12 @@ export default async function EditSoaPage({
                   <Badge variant={email.status === "sent" ? "secondary" : "destructive"}>
                     {email.status === "sent" ? "Sent" : "Failed"}
                   </Badge>
-                  <span className="min-w-0 flex-1 truncate">{email.sent_to}</span>
+                  <span className="min-w-0 flex-1 truncate">
+                    {email.kind === "receipt"
+                      ? `Receipt ${email.receipt_id ? (receiptNoById.get(email.receipt_id) ?? "") : ""} · `
+                      : "Statement · "}
+                    {email.sent_to}
+                  </span>
                   <span className="text-muted-foreground">
                     {format(new Date(email.created_at), "MMM d, yyyy h:mm a")}
                     {email.sent_by_name ? ` · ${email.sent_by_name}` : ""}
