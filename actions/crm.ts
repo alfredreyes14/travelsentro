@@ -84,7 +84,7 @@ async function duplicateEmailResult(
  * other), so the same person isn't added twice -- for example by hand after
  * they already came in from a Facebook lead form or Messenger. Phones match
  * on their last 10 digits (find_duplicate_contact in
- * 20261201130000_match_leads_on_all_contact_details.sql). Each value is
+ * 20261202120000_match_leads_on_all_contact_details.sql). Each value is
  * checked on its own, so the error lands on the field that matched.
  */
 async function findDuplicate(

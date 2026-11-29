@@ -418,7 +418,7 @@ export default async function CrmContactPage({
   let deleteCustomer: { quotes: number; statements: number; keptSales: number } | undefined;
   if (isAdmin(profile)) {
     // Kept as sales records: confirmed, confirmed once then cancelled, or
-    // with a receipt (20261201150000_keep_cancelled_sales_on_erase.sql).
+    // with a receipt (20261202140000_keep_cancelled_sales_on_erase.sql).
     const [quoteCount, statementRows] = await Promise.all([
       supabase.from("quotes").select("id", { count: "exact", head: true }).eq("contact_id", id),
       supabase.from("statements").select("status, confirmed_at, statement_receipts(id)").eq("contact_id", id),
