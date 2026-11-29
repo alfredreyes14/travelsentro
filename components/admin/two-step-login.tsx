@@ -73,7 +73,7 @@ function formatSecret(secret: string) {
 
 type Enrollment = { factorId: string; qrCode: string; secret: string };
 
-export function TwoStepSetup() {
+export function TwoStepSetup({ issuer }: { issuer: string }) {
   const router = useRouter();
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
   const [code, setCode] = useState("");
@@ -94,7 +94,7 @@ export function TwoStepSetup() {
       const { data, error } = await supabase.auth.mfa.enroll({
         factorType: "totp",
         friendlyName: "Authenticator app",
-        issuer: "TravelSentro Admin",
+        issuer,
       });
       if (error || !data) {
         toast.error(GENERIC_ERROR);
