@@ -16,7 +16,7 @@ import { logError } from "@/lib/log";
  * "Request documents": a private link staff send a customer so passport
  * copies and visa documents go straight into the lead's private storage
  * instead of Messenger or email. See
- * supabase/migrations/20261130140000_travel_document_uploads.sql.
+ * supabase/migrations/20261201140000_travel_document_uploads.sql.
  */
 
 const ERROR = "Something went wrong creating the link. Please try again.";

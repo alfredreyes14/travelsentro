@@ -6,7 +6,7 @@ import { MOCK_URL } from "./env";
 import { chat, daysAgo, db, resetMock, rewindMessengerSync, runCron, seedLead, setConversations, unique } from "./helpers";
 
 /**
- * Travel documents (20261130140000_travel_document_uploads.sql): staff send
+ * Travel documents (20261201140000_travel_document_uploads.sql): staff send
  * a private upload link, the customer uploads passport copies, staff open
  * them, and the nightly job deletes them 30 days after the trip. Storage is
  * the fake S3 in e2e/mock-server.ts.

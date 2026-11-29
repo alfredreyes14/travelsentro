@@ -1,4 +1,4 @@
--- Checks supabase/migrations/20261130140000_travel_document_uploads.sql
+-- Checks supabase/migrations/20261201140000_travel_document_uploads.sql
 -- against a LOCAL Supabase database: who can make and see upload links, the
 -- link's limits, and which travel documents the nightly job deletes. Runs
 -- in one transaction and is rolled back. Any failed check raises. Checks

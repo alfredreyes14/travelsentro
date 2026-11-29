@@ -229,4 +229,45 @@ select pg_temp.check(
      and contact_ids = array['00000000-0000-0000-0000-00000000f001'::uuid]) = 1,
   'clean-up erases and logs');
 
+-- ---------------------------------------------------------------------------
+-- Confirmed SOAs are kept without the name (20261201120000)
+-- ---------------------------------------------------------------------------
+insert into contacts (id, name, email) values
+  ('00000000-0000-0000-0000-00000000a501', 'Sale Customer', 'sale@privacy.test');
+insert into statements (id, contact_id, bill_to_name, bill_to_details, remarks, issue_date, kind, original_no,
+                        file_storage_key, file_name, file_content_type, file_size_bytes, status) values
+  ('00000000-0000-0000-0000-00000000a511', '00000000-0000-0000-0000-00000000a501', 'Sale Customer', '123 Street',
+   'Paid via GCash 0917', current_date, 'previous', 'OLD-S1', 'statements/a511.pdf', 'soa.pdf', 'application/pdf', 10, 'confirmed');
+insert into statements (id, contact_id, bill_to_name, issue_date, status) values
+  ('00000000-0000-0000-0000-00000000a512', '00000000-0000-0000-0000-00000000a501', 'Sale Customer', current_date, 'issued'),
+  ('00000000-0000-0000-0000-00000000a514', '00000000-0000-0000-0000-00000000a501', 'Sale Customer', current_date, 'confirmed');
+update statements set status = 'cancelled' where id = '00000000-0000-0000-0000-00000000a514';
+insert into statement_emails (statement_id, sent_to, subject, status)
+  values ('00000000-0000-0000-0000-00000000a511', 'sale@privacy.test', 'Your SOA', 'sent');
+
+create temp table sale_erase as
+  select erase_contact_as('00000000-0000-0000-0000-00000000a501', null, 'test', 'delete_lead') as r;
+
+select pg_temp.check(
+  (select array_agg(id::text) from statements where id::text like '00000000-0000-0000-0000-00000000a51_')
+    = array['00000000-0000-0000-0000-00000000a511'],
+  'the confirmed SOA is kept; issued and cancelled ones are deleted');
+select pg_temp.check(
+  (select contact_id is null and bill_to_name = 'Erased customer' and bill_to_details is null and remarks is null
+     and original_no is null and file_storage_key is null and status = 'confirmed'
+   from statements where id = '00000000-0000-0000-0000-00000000a511'),
+  'the kept sale has no name, details, notes, original no. or file, and is still confirmed');
+select pg_temp.check(
+  (select count(*) from statement_emails where statement_id = '00000000-0000-0000-0000-00000000a511') = 0,
+  'its email history (with their address) is deleted');
+select pg_temp.check(
+  (select r -> 'storage_keys' from sale_erase) = '["statements/a511.pdf"]'::jsonb,
+  'the kept sale''s attached file is returned for deletion');
+select pg_temp.check(
+  (select (r -> 'counts' ->> 'statements_kept')::int = 1 and (r -> 'counts' ->> 'statements')::int = 2 from sale_erase),
+  'counts: 1 kept, 2 deleted');
+select pg_temp.check(
+  (select count(*) from statements where bill_to_name = 'Sale Customer' or remarks like '%0917%') = 0,
+  'nothing with the customer''s name or number is left');
+
 rollback;
