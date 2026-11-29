@@ -30,5 +30,12 @@ export const E2E_ENV = {
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
   TURNSTILE_SECRET_KEY: "e2e-turnstile-secret",
   TURNSTILE_VERIFY_URL: `${MOCK}/turnstile/siteverify`,
+  // Private documents go to the fake S3 in e2e/mock-server.ts.
+  R2_ENDPOINT: `${MOCK}/s3`,
+  R2_ACCOUNT_ID: "e2e",
+  R2_ACCESS_KEY_ID: "e2e-fake",
+  R2_SECRET_ACCESS_KEY: "e2e-fake",
+  R2_BUCKET_NAME: "e2e-media",
+  R2_PRIVATE_BUCKET_NAME: "e2e-private",
 };
 

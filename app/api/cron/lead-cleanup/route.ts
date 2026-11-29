@@ -1,12 +1,15 @@
 import { isCronAuthorized } from "@/lib/cron/authorize";
-import { runLeadCleanup } from "@/lib/privacy/erase";
+import { runLeadCleanup, runTravelDocumentCleanup } from "@/lib/privacy/erase";
 import { createServiceClient } from "@/lib/supabase/service";
 import { logError } from "@/lib/log";
 
 /**
- * Daily clean-up of old Lost leads, run by Vercel Cron (vercel.json: 18:23
- * UTC = 2:23 AM Asia/Manila). Does nothing until an admin picks a period on
- * Settings -> Data Clean-up (privacy_settings.lost_lead_retention_months).
+ * Nightly clean-up, run by Vercel Cron (vercel.json: 18:23 UTC = 2:23 AM
+ * Asia/Manila):
+ *   - old Lost leads, once an admin picks a period on Settings -> Data
+ *     Clean-up (privacy_settings.lost_lead_retention_months);
+ *   - travel documents 30 days after the lead's trip end date, and
+ *     unfinished uploads left in storage.
  */
 export const maxDuration = 120;
 
@@ -20,8 +23,11 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await runLeadCleanup(createServiceClient());
-    return Response.json(result, { status: result.failed > 0 ? 500 : 200 });
+    const service = createServiceClient();
+    const result = await runLeadCleanup(service);
+    const travelDocuments = await runTravelDocumentCleanup(service);
+    const failed = result.failed > 0 || travelDocuments.failed > 0;
+    return Response.json({ ...result, travelDocuments }, { status: failed ? 500 : 200 });
   } catch (err) {
     logError("Lead clean-up failed", err);
     return Response.json({ error: "Run failed" }, { status: 500 });

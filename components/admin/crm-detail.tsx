@@ -114,6 +114,7 @@ export function CrmDetail({
   quotesSlot,
   documentsSlot,
   soaSlot,
+  travelDocumentsSlot,
   deleteCustomer,
 }: {
   contact: CrmDetailContact;
@@ -139,6 +140,8 @@ export function CrmDetail({
   documentsSlot?: ReactNode;
   /** Statements of Account -- shown for both client types. */
   soaSlot?: ReactNode;
+  /** Passport copies and visa documents -- shown for both client types. */
+  travelDocumentsSlot?: ReactNode;
   /** Admins only: linked quote/statement counts for "Delete customer". */
   deleteCustomer?: { quotes: number; statements: number; keptSales: number };
 }) {
@@ -460,6 +463,8 @@ export function CrmDetail({
       )}
 
       {soaSlot}
+
+      {travelDocumentsSlot}
 
       <ContactActivity
         contactId={contact.id}

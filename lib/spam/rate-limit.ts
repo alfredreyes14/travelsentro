@@ -30,9 +30,9 @@ export function clientIp(headers: Headers): string | null {
   return forwarded || null;
 }
 
-export function visitorHash(ip: string | null): string {
+export function visitorHash(ip: string | null, purpose = "inquiry"): string {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-  return createHmac("sha256", key).update(`inquiry:${ip ?? "unknown"}`).digest("hex");
+  return createHmac("sha256", key).update(`${purpose}:${ip ?? "unknown"}`).digest("hex");
 }
 
 export type RateLimitOutcome = { allowed: true; failedOpen?: true } | { allowed: false };
@@ -52,6 +52,28 @@ export async function checkInquiryRateLimit(
     p_visitor_hash: visitorHash(ip),
     p_request_id: requestId,
     p_limit: INQUIRY_LIMIT,
+    p_window_seconds: INQUIRY_WINDOW_SECONDS,
+  });
+  if (error || typeof data !== "boolean") return { allowed: true, failedOpen: true };
+  return data ? { allowed: true } : { allowed: false };
+}
+
+/**
+ * The customer document upload page: 10 upload batches per hour per
+ * visitor, on the same counter table (a different hash, so the two limits
+ * never mix).
+ */
+export const UPLOAD_BATCH_LIMIT = 10;
+
+export async function checkUploadRateLimit(
+  supabase: SupabaseClient,
+  ip: string | null,
+  requestId: string
+): Promise<RateLimitOutcome> {
+  const { data, error } = await supabase.rpc("check_inquiry_rate_limit", {
+    p_visitor_hash: visitorHash(ip, "upload"),
+    p_request_id: requestId,
+    p_limit: UPLOAD_BATCH_LIMIT,
     p_window_seconds: INQUIRY_WINDOW_SECONDS,
   });
   if (error || typeof data !== "boolean") return { allowed: true, failedOpen: true };

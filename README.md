@@ -143,6 +143,20 @@ change and by the crons; parts that aren't configured are skipped.
 
 Verify offline: `npm run verify:meta-sync`.
 
+## Travel documents (passport copies, visa papers)
+
+- **Request documents** (lead page, or an unmatched chat in the Messenger
+  to-do): makes a private upload link to paste into the customer's chat or
+  email. It works 7 days, for up to 20 photos/PDFs, and can be turned off.
+  Files go straight to the private R2 bucket (`/upload/<token>`,
+  `app/api/document-upload/*`), behind the Turnstile check and a 10-per-hour
+  per-visitor limit. Only a hash of the link is stored.
+- Each lead's **Travel documents** section lists them (staff can upload too)
+  and holds the **Trip end date**. The nightly clean-up deletes travel
+  documents 30 days after it, plus unfinished uploads left in storage.
+- Checks: `scripts/verify-travel-documents.sql`, `e2e/travel-documents.spec.ts`
+  (the e2e tests use a fake S3 in `e2e/mock-server.ts`, via `R2_ENDPOINT`).
+
 ## Customer privacy (admins only)
 
 - **Delete customer** (lead page): erases the lead, inquiries, messages,
