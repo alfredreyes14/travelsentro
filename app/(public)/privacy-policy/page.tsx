@@ -77,7 +77,8 @@ export default function PrivacyPolicyPage() {
 
       <div className="flex flex-col gap-6 text-base leading-[1.6] text-muted-foreground">
         <p>
-          TravelSentro (&quot;we&quot;, &quot;us&quot;), of {CONTACT_ADDRESS},
+          TravelSentro Travel and Tours (          TravelSentro (&quot;we&quot;, &quot;us&quot;), of {CONTACT_ADDRESS},quot;TravelSentro          TravelSentro (&quot;we&quot;, &quot;us&quot;), of {CONTACT_ADDRESS},quot;,           TravelSentro (&quot;we&quot;, &quot;us&quot;), of {CONTACT_ADDRESS},quot;we          TravelSentro (&quot;we&quot;, &quot;us&quot;), of {CONTACT_ADDRESS},quot;,
+                    TravelSentro (&quot;we&quot;, &quot;us&quot;), of {CONTACT_ADDRESS},quot;us          TravelSentro (&quot;we&quot;, &quot;us&quot;), of {CONTACT_ADDRESS},quot;), of {CONTACT_ADDRESS},
           is responsible for the personal information you share with us. This
           policy explains what we collect, why, who sees it, how long we keep
           it and what you can ask us to do with it, as required by the
