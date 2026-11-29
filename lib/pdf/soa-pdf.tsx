@@ -451,6 +451,23 @@ export type ReceiptPdfData = {
   payment: SoaPayment;
 };
 
+// Half a short bond (letter) sheet, landscape: 8.5 x 5.5 in, the usual
+// size of a printed receipt booklet in the Philippines.
+const RECEIPT_PAGE_SIZE: [number, number] = [612, 396];
+
+const receiptStyles = StyleSheet.create({
+  page: { ...styles.page, paddingTop: 24, paddingBottom: 56, paddingHorizontal: 36 },
+  headerRow: { ...styles.headerRow, marginBottom: 14 },
+  logo: { width: 150 },
+  body: { flexDirection: "row", gap: 24 },
+  party: { flex: 1 },
+  amount: { width: 290 },
+  balanceRow: { ...styles.balanceRow, marginTop: 0 },
+  note: { marginTop: 16, fontSize: 9, color: MUTED },
+  footerBar: { ...styles.footerBar, paddingVertical: 8, paddingHorizontal: 36, fontSize: 7 },
+  footerStripe: { height: 4, backgroundColor: ORANGE },
+});
+
 /**
  * Acknowledgement Receipt for one payment. Deliberately not titled
  * "Official Receipt" or "Invoice": those must be BIR-registered.
@@ -463,9 +480,9 @@ export function ReceiptPdfDocument({ data, logoSrc }: { data: ReceiptPdfData; lo
   const statementNo = data.originalNo ?? data.soaNo;
   return (
     <Document title={`${data.receiptNo} – ${data.billToName}`}>
-      <Page size="A4" style={styles.page}>
-        <View style={styles.headerRow}>
-          <Image src={logoSrc} style={styles.logo} />
+      <Page size={RECEIPT_PAGE_SIZE} style={receiptStyles.page}>
+        <View style={receiptStyles.headerRow}>
+          <Image src={logoSrc} style={receiptStyles.logo} />
           <View>
             <Text style={styles.docTitle}>ACKNOWLEDGEMENT RECEIPT</Text>
             <View style={styles.metaLine}>
@@ -483,52 +500,47 @@ export function ReceiptPdfDocument({ data, logoSrc }: { data: ReceiptPdfData; lo
           </View>
         </View>
 
-        <View style={styles.partiesRow}>
-          <View style={styles.party}>
+        <View style={receiptStyles.body} wrap={false}>
+          <View style={receiptStyles.party}>
             <Text style={styles.sectionLabel}>RECEIVED FROM</Text>
             <Text style={styles.billToName}>{data.billToName}</Text>
             {data.billToDetails ? (
               <Lines text={data.billToDetails} style={styles.paragraph} />
             ) : null}
           </View>
-        </View>
 
-        <View style={styles.summary} wrap={false}>
-          <View style={styles.balanceRow}>
-            <Text>AMOUNT RECEIVED</Text>
-            <Text>{php(data.payment.amount)}</Text>
+          <View style={receiptStyles.amount}>
+            <View style={receiptStyles.balanceRow}>
+              <Text>AMOUNT RECEIVED</Text>
+              <Text>{php(data.payment.amount)}</Text>
+            </View>
+            <Text style={styles.amountInWords}>{pesoAmountInWords(data.payment.amount)}</Text>
+            {purpose ? (
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>For</Text>
+                <Text style={styles.wrapValue}>{purpose}</Text>
+              </View>
+            ) : null}
+            {note ? (
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>Paid by</Text>
+                <Text style={styles.summaryValue}>{note}</Text>
+              </View>
+            ) : null}
           </View>
-          <Text style={styles.amountInWords}>{pesoAmountInWords(data.payment.amount)}</Text>
-          {purpose ? (
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>For</Text>
-              <Text style={styles.wrapValue}>{purpose}</Text>
-            </View>
-          ) : null}
-          {note ? (
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Paid by</Text>
-              <Text style={styles.summaryValue}>{note}</Text>
-            </View>
-          ) : null}
         </View>
 
-        <View style={styles.remarks} wrap={false}>
-          <Lines
-            text={
-              "This acknowledges payment received. It is not an Official Receipt or Invoice."
-            }
-            style={styles.paragraph}
-          />
-        </View>
+        <Text style={receiptStyles.note}>
+          This acknowledges payment received. It is not an Official Receipt or Invoice.
+        </Text>
 
         <View style={styles.footer} fixed>
-          <View style={styles.footerBar}>
+          <View style={receiptStyles.footerBar}>
             <Text>{formatWhatsAppNumberForDisplay()}</Text>
             <Text>{CONTACT_EMAIL}</Text>
             <Text>{CONTACT_ADDRESS}</Text>
           </View>
-          <View style={styles.footerStripe} />
+          <View style={receiptStyles.footerStripe} />
         </View>
       </Page>
     </Document>
