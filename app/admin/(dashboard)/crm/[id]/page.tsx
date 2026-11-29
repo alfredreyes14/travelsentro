@@ -35,6 +35,7 @@ import {
   toFollowUpSequence,
 } from "@/lib/follow-ups/templates";
 import type { Database } from "@/types/database";
+import { toSoaStatus } from "@/lib/soa/status";
 import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
@@ -302,7 +303,7 @@ export default async function CrmContactPage({
     const [linkedResult, unlinkedResult] = await Promise.all([
       supabase
         .from("statements")
-        .select("id, soa_no, kind, original_no, issue_date, total_amount, balance, next_due_date")
+        .select("id, soa_no, kind, status, original_no, issue_date, total_amount, balance, next_due_date")
         .eq("contact_id", id)
         .order("issue_date", { ascending: false }),
       supabase
@@ -325,6 +326,7 @@ export default async function CrmContactPage({
           id: soa.id,
           soaNo: soa.soa_no,
           isPrevious: soa.kind === "previous",
+          status: toSoaStatus(soa.status),
           originalNo: soa.original_no,
           issueDate: soa.issue_date,
           total: Number(soa.total_amount),

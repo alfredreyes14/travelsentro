@@ -13,7 +13,11 @@ import {
   soaFormSchema,
   type PreviousSoaFormValues,
   type SoaFormValues,
+  type SoaTax,
 } from "@/components/admin/soa/soa-form-schema";
+import { costLinesToRow, costTotal, costsFormSchema, type CostsFormValues } from "@/lib/soa/costs";
+import { SOA_STATUSES, type SoaStatus } from "@/lib/soa/status";
+import { computeSoaTotals, sumCents } from "@/lib/soa/totals";
 import { SoaEmail } from "@/components/email/soa-email";
 import {
   MAX_DOCUMENT_BYTES,
@@ -22,11 +26,20 @@ import {
   sanitizeFileName,
 } from "@/lib/crm/documents";
 import { FROM_EMAIL, resend } from "@/lib/resend";
-import { fetchSoaForPdf } from "@/lib/pdf/soa-pdf";
+import { fetchSoaForPdf, renderReceiptPdf } from "@/lib/pdf/soa-pdf";
 import { buildSoaAttachment } from "@/lib/soa/attachment";
 import { SOA_FILE_PREFIX, isSoaFileKey, type SoaFileChange } from "@/lib/soa/files";
-import { previousSoaValuesToRow, soaValuesToRow } from "@/lib/soa/soa-row";
-import { soaEmailSchema, type SoaEmailValues } from "@/lib/soa/email-schema";
+import {
+  previousSoaValuesToRow,
+  soaValuesToRow,
+  statementToPrintValues,
+} from "@/lib/soa/soa-row";
+import {
+  receiptEmailSchema,
+  soaEmailSchema,
+  type ReceiptEmailValues,
+  type SoaEmailValues,
+} from "@/lib/soa/email-schema";
 import {
   deletePrivateObject,
   headObject,
@@ -159,19 +172,88 @@ async function verifyUploadedFile(
 // Create / update / delete
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Taxes
+// ---------------------------------------------------------------------------
+
+const TAX_CHANGED_MESSAGE =
+  "A tax on this statement changed on the Taxes settings page. Refresh the page and check the total.";
+
+/**
+ * The taxes an SOA is saved with come from the database, not the browser:
+ * a tax already on this SOA keeps its saved rate; a newly ticked tax takes
+ * the current rate from the tax settings. An unknown or inactive tax fails.
+ */
+async function resolveTaxes(
+  supabase: Supabase,
+  requested: SoaTax[],
+  saved: SoaTax[]
+): Promise<{ ok: true; taxes: SoaTax[] } | { ok: false; error: string }> {
+  const ids = [...new Set(requested.map((t) => t.taxId))];
+  const newIds = ids.filter((id) => !saved.some((t) => t.taxId === id));
+
+  let current: Array<{ id: string; name: string; rate: number }> = [];
+  if (newIds.length > 0) {
+    const { data, error } = await supabase
+      .from("taxes")
+      .select("id, name, rate")
+      .in("id", newIds.filter((id) => idSchema.safeParse(id).success))
+      .eq("is_active", true);
+    if (error) {
+      logError("resolveTaxes failed", error);
+      return { ok: false, error: GENERIC_ERROR_MESSAGE };
+    }
+    current = data ?? [];
+  }
+
+  const taxes: SoaTax[] = [];
+  for (const id of ids) {
+    const kept = saved.find((t) => t.taxId === id);
+    const fresh = current.find((t) => t.id === id);
+    if (kept) taxes.push(kept);
+    else if (fresh) taxes.push({ taxId: fresh.id, name: fresh.name, rate: Number(fresh.rate) });
+    else return { ok: false, error: TAX_CHANGED_MESSAGE };
+  }
+  return { ok: true, taxes };
+}
+
+/**
+ * Validates the form, swaps in the trusted taxes, and validates again --
+ * installments must still add up to the total with the real tax rates.
+ */
+async function prepareSoaValues(
+  supabase: Supabase,
+  values: SoaFormValues,
+  savedTaxes: SoaTax[]
+): Promise<{ ok: true; values: SoaFormValues } | { ok: false; error: string }> {
+  const parsed = soaFormSchema.safeParse(values);
+  if (!parsed.success) return { ok: false, error: INVALID_MESSAGE };
+
+  const resolved = await resolveTaxes(supabase, parsed.data.taxes, savedTaxes);
+  if (!resolved.ok) return resolved;
+
+  const reparsed = soaFormSchema.safeParse({ ...parsed.data, taxes: resolved.taxes });
+  if (!reparsed.success) return { ok: false, error: TAX_CHANGED_MESSAGE };
+  return { ok: true, values: reparsed.data };
+}
+
+const savedTaxesSchema = z.array(
+  z.object({ taxId: z.string(), name: z.string(), rate: z.number() })
+);
+
 /** soa_no and created_by are set by the database, never sent from here. */
 export async function createSoa(
   values: SoaFormValues
 ): Promise<ActionResult & { id?: string }> {
   await requireModule("soa", "create");
 
-  const parsed = soaFormSchema.safeParse(values);
-  if (!parsed.success) return { ok: false, error: INVALID_MESSAGE };
-
   const supabase = await createClient();
+  const prepared = await prepareSoaValues(supabase, values, []);
+  if (!prepared.ok) return prepared;
+
   const { data, error } = await supabase
     .from("statements")
-    .insert({ ...soaValuesToRow(parsed.data), kind: "generated" })
+    .insert({ ...soaValuesToRow(prepared.values), kind: "generated" })
     .select("id")
     .single();
 
@@ -190,13 +272,26 @@ export async function updateSoa(
 ): Promise<ActionResult> {
   await requireModule("soa", "update");
 
-  const parsed = soaFormSchema.safeParse(values);
-  if (!parsed.success) return { ok: false, error: INVALID_MESSAGE };
-
   const supabase = await createClient();
+  const { data: current, error: currentError } = await supabase
+    .from("statements")
+    .select("taxes")
+    .eq("id", id)
+    .eq("kind", "generated")
+    .maybeSingle();
+  if (currentError) {
+    logError("updateSoa read failed", currentError);
+    return { ok: false, error: GENERIC_ERROR_MESSAGE };
+  }
+  if (!current) return { ok: false, error: GONE_MESSAGE };
+  const saved = savedTaxesSchema.safeParse(current.taxes);
+
+  const prepared = await prepareSoaValues(supabase, values, saved.success ? saved.data : []);
+  if (!prepared.ok) return prepared;
+
   const { data, error } = await supabase
     .from("statements")
-    .update({ ...soaValuesToRow(parsed.data), updated_at: new Date().toISOString() })
+    .update({ ...soaValuesToRow(prepared.values), updated_at: new Date().toISOString() })
     .eq("id", id)
     .eq("kind", "generated")
     .select("id");
@@ -475,3 +570,221 @@ export async function sendSoaEmail(
   revalidatePath(`/admin/soa/${soa.id}`);
   return sendError ? { ok: false, error: SEND_ERROR_MESSAGE } : { ok: true };
 }
+
+// ---------------------------------------------------------------------------
+// Status (only confirmed SOAs count as sales)
+// ---------------------------------------------------------------------------
+
+const cancelReasonSchema = z.string().trim().max(500).optional();
+
+/**
+ * Confirm, cancel, or put an SOA back to Issued. When and by whom are
+ * recorded by the database (statements_track_status trigger).
+ */
+export async function setSoaStatus(
+  id: string,
+  status: SoaStatus,
+  reason?: string
+): Promise<ActionResult> {
+  await requireModule("soa", "update");
+
+  const parsedReason = cancelReasonSchema.safeParse(reason);
+  if (
+    !idSchema.safeParse(id).success ||
+    !(SOA_STATUSES as readonly string[]).includes(status) ||
+    !parsedReason.success
+  ) {
+    return { ok: false, error: INVALID_MESSAGE };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("statements")
+    .update({
+      status,
+      cancel_reason: status === "cancelled" ? parsedReason.data || null : null,
+    })
+    .eq("id", id)
+    .select("id");
+
+  if (error) {
+    logError("setSoaStatus failed", error);
+    return { ok: false, error: GENERIC_ERROR_MESSAGE };
+  }
+  if (!data || data.length === 0) return { ok: false, error: GONE_MESSAGE };
+
+  revalidateSoa(id);
+  revalidatePath("/admin/dashboard");
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Costs (Costs & Profit permission; RLS hides them from everyone else)
+// ---------------------------------------------------------------------------
+
+/** Saves the SOA's supplier costs. No lines = no costs entered. */
+export async function saveSoaCosts(
+  statementId: string,
+  values: CostsFormValues
+): Promise<ActionResult> {
+  const profile = await requireModule("costs", "update");
+
+  const parsed = costsFormSchema.safeParse(values);
+  if (!idSchema.safeParse(statementId).success || !parsed.success) {
+    return { ok: false, error: INVALID_MESSAGE };
+  }
+
+  const supabase = await createClient();
+  const { error } =
+    parsed.data.lines.length === 0
+      ? await supabase.from("statement_costs").delete().eq("statement_id", statementId)
+      : await supabase.from("statement_costs").upsert({
+          statement_id: statementId,
+          lines: costLinesToRow(parsed.data.lines),
+          total_cost: costTotal(parsed.data.lines),
+          updated_at: new Date().toISOString(),
+          updated_by: profile.id,
+        });
+
+  if (error) {
+    logError("saveSoaCosts failed", error);
+    return { ok: false, error: GENERIC_ERROR_MESSAGE };
+  }
+
+  revalidatePath(`/admin/soa/${statementId}`);
+  revalidatePath("/admin/dashboard");
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Acknowledgement receipts (one per payment)
+// ---------------------------------------------------------------------------
+
+/**
+ * Emails an Acknowledgement Receipt for one saved payment. The receipt
+ * number is made on the first send and reused after. "Paid to date" counts
+ * payments dated on or before this one.
+ */
+export async function sendPaymentReceipt(
+  soaId: string,
+  paymentId: string,
+  values: ReceiptEmailValues
+): Promise<ActionResult & { receiptNo?: string }> {
+  const profile = await requireModule("soa", "update");
+
+  const parsed = receiptEmailSchema.safeParse(values);
+  if (
+    !idSchema.safeParse(soaId).success ||
+    typeof paymentId !== "string" ||
+    paymentId.length === 0 ||
+    !parsed.success
+  ) {
+    return { ok: false, error: INVALID_MESSAGE };
+  }
+
+  const supabase = await createClient();
+  const soa = await fetchSoaForPdf(supabase, soaId);
+  if (!soa) return { ok: false, error: GONE_MESSAGE };
+
+  let printed: SoaFormValues;
+  try {
+    printed = statementToPrintValues(soa);
+  } catch (err) {
+    logError("sendPaymentReceipt read failed", err, { soaNo: soa.soa_no });
+    return { ok: false, error: GENERIC_ERROR_MESSAGE };
+  }
+  const paymentIndex = printed.payments.findIndex((p) => p.id === paymentId);
+  if (paymentIndex < 0) {
+    return { ok: false, error: "That payment isn't saved on this statement. Save first." };
+  }
+  const payment = printed.payments[paymentIndex];
+
+  // Get or make this payment's receipt number.
+  await supabase
+    .from("statement_receipts")
+    .upsert(
+      { statement_id: soa.id, payment_id: paymentId },
+      { onConflict: "statement_id,payment_id", ignoreDuplicates: true }
+    );
+  const { data: receipt, error: receiptError } = await supabase
+    .from("statement_receipts")
+    .select("id, receipt_no")
+    .eq("statement_id", soa.id)
+    .eq("payment_id", paymentId)
+    .maybeSingle();
+  if (receiptError || !receipt) {
+    logError("sendPaymentReceipt receipt failed", receiptError, { soaNo: soa.soa_no });
+    return { ok: false, error: GENERIC_ERROR_MESSAGE };
+  }
+
+  const total = Number(soa.total_amount);
+  const paidToDateCents = sumCents(
+    printed.payments
+      .filter((p, index) => p.date < payment.date || (p.date === payment.date && index <= paymentIndex))
+      .map((p) => p.amount)
+  );
+  // Same total the SOA prints (a previous SOA's is typed, a generated one's computed).
+  const printedTotal = soa.kind === "previous" ? total : computeSoaTotals(printed).total;
+
+  let content: Buffer;
+  try {
+    const logoSrc = new URL("/logo.png", await getSiteOrigin()).toString();
+    content = await renderReceiptPdf(
+      {
+        receiptNo: receipt.receipt_no,
+        soaNo: soa.soa_no,
+        originalNo: soa.original_no,
+        billToName: soa.bill_to_name,
+        billToDetails: soa.bill_to_details,
+        payment,
+        total: printedTotal,
+        totalPaid: paidToDateCents / 100,
+        balance: (Math.round(printedTotal * 100) - paidToDateCents) / 100,
+      },
+      logoSrc
+    );
+  } catch (err) {
+    logError("sendPaymentReceipt PDF failed", err, { soaNo: soa.soa_no });
+    return { ok: false, error: "Couldn't prepare the receipt. Please try again." };
+  }
+
+  const subject = `Acknowledgement Receipt ${receipt.receipt_no} – TravelSentro`;
+  const { to, message } = parsed.data;
+  let providerMessageId: string | null = null;
+  let sendError: string | null = null;
+  try {
+    const result = await resend.emails.send({
+      from: FROM_EMAIL,
+      to,
+      subject,
+      react: createElement(SoaEmail, { name: soa.bill_to_name, message }),
+      attachments: [
+        { filename: `${receipt.receipt_no}.pdf`, content, contentType: "application/pdf" },
+      ],
+    });
+    providerMessageId = result.data?.id ?? null;
+    sendError = result.error?.message ?? null;
+  } catch (err) {
+    sendError = err instanceof Error ? err.message : String(err);
+  }
+
+  if (sendError) logError("sendPaymentReceipt failed", sendError, { soaNo: soa.soa_no });
+
+  const { error: logErr } = await supabase.from("statement_emails").insert({
+    statement_id: soa.id,
+    sent_to: to,
+    subject,
+    status: sendError ? "failed" : "sent",
+    provider_message_id: providerMessageId,
+    sent_by_name: profile.name,
+    kind: "receipt",
+    receipt_id: receipt.id,
+  });
+  if (logErr) logError("statement_emails insert failed", logErr);
+
+  revalidatePath(`/admin/soa/${soa.id}`);
+  return sendError
+    ? { ok: false, error: SEND_ERROR_MESSAGE }
+    : { ok: true, receiptNo: receipt.receipt_no };
+}
+

@@ -9,7 +9,14 @@ import {
 import { format, parseISO } from "date-fns";
 import { Trash2Icon } from "lucide-react";
 
-import type { SoaFormValues } from "./soa-form-schema";
+import {
+  PAYMENT_METHODS,
+  PAYMENT_METHOD_LABELS,
+  newPaymentId,
+  type SoaFormValues,
+  type SoaPayment,
+  type SoaTax,
+} from "./soa-form-schema";
 import type { RequestRemove } from "@/components/admin/itinerary-fields/remove-confirmation";
 import {
   applyPaymentsToInstallments,
@@ -18,9 +25,11 @@ import {
   discountLabel,
   formatPeso,
   sumCents,
+  taxLabel,
   type InstallmentStatus,
 } from "@/lib/soa/totals";
-import type { SoaVoucherOption } from "@/lib/soa/soa-options";
+import type { SoaTaxOption, SoaVoucherOption } from "@/lib/soa/soa-options";
+import { Checkbox } from "@/components/ui/checkbox";
 import { isBlankSoaLineItem, type SoaPosterLineItem } from "@/lib/soa/poster-mapping";
 import { SoaPosterImportButton } from "./soa-poster-import-button";
 import { Badge } from "@/components/ui/badge";
@@ -80,14 +89,15 @@ function numberInputProps(
 
 function useLiveTotals() {
   const { control } = useFormContext<SoaFormValues>();
-  const [lineItems, discounts, payments] = useWatch({
+  const [lineItems, discounts, payments, taxes] = useWatch({
     control,
-    name: ["lineItems", "discounts", "payments"],
+    name: ["lineItems", "discounts", "payments", "taxes"],
   });
   return computeSoaTotals({
     lineItems: lineItems ?? [],
     discounts: discounts ?? [],
     payments: payments ?? [],
+    taxes: taxes ?? [],
   });
 }
 
@@ -476,21 +486,32 @@ export function SoaDiscountsFields({
 // Payments received
 // ---------------------------------------------------------------------------
 
+/** Both SOA forms have a payments list; this is all these fields need. */
+type PaymentsFormValues = { payments: SoaPayment[] };
+
+const METHOD_ITEMS = [
+  { value: "none", label: "Not recorded" },
+  ...PAYMENT_METHODS.map((method) => ({ value: method, label: PAYMENT_METHOD_LABELS[method] })),
+];
+
 export function SoaPaymentsFields({
   onRequestRemove,
   defaultDate,
+  renderPaymentActions,
 }: {
   onRequestRemove: RequestRemove;
   defaultDate: () => string;
+  /** Extra buttons under a payment (e.g. Send receipt), by its id. */
+  renderPaymentActions?: (paymentId: string) => React.ReactNode;
 }) {
-  const form = useFormContext<SoaFormValues>();
-  const payments = useFieldArray({ control: form.control, name: "payments" });
+  const form = useFormContext<PaymentsFormValues>();
+  const payments = useFieldArray({ control: form.control, name: "payments", keyName: "key" });
 
   return (
     <div className="flex flex-col gap-3">
       {payments.fields.map((field, index) => (
         <div
-          key={field.id}
+          key={field.key}
           className="flex flex-col gap-3 rounded-lg border border-input bg-muted/30 p-3"
         >
           <RowHeader
@@ -510,7 +531,7 @@ export function SoaPaymentsFields({
               name={`payments.${index}.date`}
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Date</FormLabel>
+                  <FormLabel>Date paid</FormLabel>
                   <FormControl>
                     <Input {...field} type="date" />
                   </FormControl>
@@ -532,6 +553,57 @@ export function SoaPaymentsFields({
               )}
             />
           </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-[160px_1fr]">
+            <FormField
+              control={form.control}
+              name={`payments.${index}.method`}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Method</FormLabel>
+                  <Select
+                    items={METHOD_ITEMS}
+                    value={field.value || "none"}
+                    onValueChange={(value) =>
+                      field.onChange(!value || value === "none" ? "" : value)
+                    }
+                  >
+                    <FormControl>
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {METHOD_ITEMS.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name={`payments.${index}.reference`}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Reference (optional)</FormLabel>
+                  <FormControl>
+                    <Input
+                      {...field}
+                      value={field.value ?? ""}
+                      type="text"
+                      placeholder="GCash ref. no., bank ref., OR no."
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
+          {renderPaymentActions && field.id ? renderPaymentActions(field.id) : null}
         </div>
       ))}
       <Button
@@ -540,11 +612,99 @@ export function SoaPaymentsFields({
         size="sm"
         className="self-start"
         onClick={() =>
-          payments.append({ date: defaultDate(), amount: BLANK_NUMBER })
+          payments.append({
+            id: newPaymentId(),
+            date: defaultDate(),
+            amount: BLANK_NUMBER,
+            method: "",
+            reference: "",
+          })
         }
       >
         Add payment
       </Button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Taxes
+// ---------------------------------------------------------------------------
+
+/**
+ * Taxes from the tax settings page, ticked per SOA. A tax already on this
+ * SOA keeps the rate it was added with, even if the setting changed since
+ * (untick and tick it again for the new rate).
+ */
+export function SoaTaxesFields({ taxes: available }: { taxes: SoaTaxOption[] }) {
+  const form = useFormContext<SoaFormValues>();
+  const selected = useWatch({ control: form.control, name: "taxes" }) ?? [];
+  const totals = useLiveTotals();
+
+  const options: SoaTax[] = [
+    ...selected.filter((tax) => !available.some((a) => a.id === tax.taxId)),
+    ...available.map(
+      (tax) =>
+        selected.find((s) => s.taxId === tax.id) ?? {
+          taxId: tax.id,
+          name: tax.name,
+          rate: tax.rate,
+        }
+    ),
+  ];
+
+  function toggle(tax: SoaTax, checked: boolean) {
+    const current = form.getValues("taxes") ?? [];
+    const next = checked
+      ? [...current.filter((t) => t.taxId !== tax.taxId), tax]
+      : current.filter((t) => t.taxId !== tax.taxId);
+    form.setValue("taxes", next, { shouldDirty: true, shouldValidate: true });
+  }
+
+  if (options.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        No taxes are set up. An Admin can add them on the Taxes settings page.
+      </p>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      {options.map((tax) => {
+        const index = selected.findIndex((s) => s.taxId === tax.taxId);
+        const isOn = index >= 0;
+        const current = available.find((a) => a.id === tax.taxId);
+        const rateChanged = isOn && current && current.rate !== tax.rate;
+        return (
+          <label
+            key={tax.taxId}
+            className="flex items-center gap-3 rounded-lg border border-input bg-muted/30 p-3 text-sm"
+          >
+            <Checkbox
+              checked={isOn}
+              onCheckedChange={(checked) => toggle(tax, checked === true)}
+              aria-label={`Add ${taxLabel(tax)}`}
+            />
+            <span className="min-w-0 flex-1">
+              <span className="font-medium">{taxLabel(tax)}</span>
+              {rateChanged ? (
+                <span className="block text-muted-foreground">
+                  Saved at {tax.rate}%. The current rate is {current.rate}% — untick and tick
+                  again to use it.
+                </span>
+              ) : !current ? (
+                <span className="block text-muted-foreground">
+                  No longer on the Taxes settings page. Kept on this SOA as saved.
+                </span>
+              ) : null}
+            </span>
+            <span className="shrink-0 tabular-nums">
+              {isOn ? formatPeso(totals.taxAmounts[index] ?? 0) : "—"}
+            </span>
+          </label>
+        );
+      })}
     </div>
   );
 }
@@ -722,6 +882,7 @@ function SummaryRow({
 export function SoaSummary() {
   const { control } = useFormContext<SoaFormValues>();
   const discounts = useWatch({ control, name: "discounts" }) ?? [];
+  const taxes = useWatch({ control, name: "taxes" }) ?? [];
   const [installments, dueDate] = useWatch({ control, name: ["installments", "dueDate"] });
   const totals = useLiveTotals();
   const isCredit = totals.balance < 0;
@@ -743,6 +904,24 @@ export function SoaSummary() {
           className="text-destructive"
         />
       ))}
+      {taxes.length > 0 ? (
+        <>
+          {discounts.length > 0 ? (
+            <SummaryRow
+              label="Amount before tax"
+              value={formatPeso(totals.taxableAmount)}
+              className="border-t pt-1.5"
+            />
+          ) : null}
+          {taxes.map((tax, index) => (
+            <SummaryRow
+              key={tax.taxId}
+              label={`Add: ${taxLabel(tax)}`}
+              value={formatPeso(totals.taxAmounts[index] ?? 0)}
+            />
+          ))}
+        </>
+      ) : null}
       <SummaryRow
         label="Total amount"
         value={formatPeso(totals.total)}
