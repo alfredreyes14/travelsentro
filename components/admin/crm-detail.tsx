@@ -14,6 +14,8 @@ import {
   type CrmDetailContactLog,
   type CrmDetailInquiry,
   type CrmDetailMessage,
+  type CrmDetailQuoteLink,
+  type CrmDetailSoaEmail,
 } from "./contact-activity";
 import { DeleteCustomerDialog } from "./delete-customer-dialog";
 import { FollowUpBadge } from "./follow-up-badge";
@@ -105,6 +107,8 @@ export function CrmDetail({
   followUpProgress,
   messengerSlot,
   contactLogs,
+  quoteLinks = [],
+  soaEmails = [],
   lastContact,
   canEdit,
   quotesSlot,
@@ -125,7 +129,11 @@ export function CrmDetail({
   /** Linking the contact to their Messenger chat. */
   messengerSlot?: ReactNode;
   contactLogs: CrmDetailContactLog[];
-  /** Latest sent email/SMS or logged contact; null if never contacted. */
+  /** Quotes linked to this contact (Quotes View only). */
+  quoteLinks?: CrmDetailQuoteLink[];
+  /** Emails of this contact's SOAs (SOA View only). */
+  soaEmails?: CrmDetailSoaEmail[];
+  /** Latest sent email/SMS/SOA email or logged contact; null if never contacted. */
   lastContact: { at: string; via: string } | null;
   canEdit: boolean;
   quotesSlot?: ReactNode;
@@ -463,6 +471,8 @@ export function CrmDetail({
         inquiries={inquiries}
         messages={messages}
         contactLogs={contactLogs}
+        quoteLinks={quoteLinks}
+        soaEmails={soaEmails}
       />
 
       <MessageComposeDialog

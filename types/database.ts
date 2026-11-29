@@ -1180,6 +1180,8 @@ export type Database = {
         Row: {
           bring_items: NonNullable<Json>;
           contact_id: string | null;
+          contact_linked_at: string | null;
+          contact_linked_by_name: string | null;
           created_at: string;
           created_by: string | null;
           customer_name: string | null;
@@ -1201,6 +1203,8 @@ export type Database = {
         Insert: {
           bring_items?: NonNullable<Json>;
           contact_id?: string | null;
+          contact_linked_at?: string | null;
+          contact_linked_by_name?: string | null;
           created_at?: string;
           created_by?: string | null;
           customer_name?: string | null;
@@ -1222,6 +1226,8 @@ export type Database = {
         Update: {
           bring_items?: NonNullable<Json>;
           contact_id?: string | null;
+          contact_linked_at?: string | null;
+          contact_linked_by_name?: string | null;
           created_at?: string;
           created_by?: string | null;
           customer_name?: string | null;
@@ -1850,6 +1856,7 @@ export type Database = {
         Args: { p_limit: number };
         Returns: Database["public"]["Tables"]["meta_outbox"]["Row"][];
       };
+      contact_last_soa_email_at: { Args: { p_contact_id: string }; Returns: string | null };
       contacts_with_details: {
         Args: { p_emails: string[]; p_phone_keys: string[] };
         Returns: { contact_id: string; created_at: string; matched_on: string }[];
