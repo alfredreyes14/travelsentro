@@ -1570,10 +1570,18 @@ export type Database = {
         Args: { p_limit: number };
         Returns: Database["public"]["Tables"]["meta_outbox"]["Row"][];
       };
+      contacts_with_details: {
+        Args: { p_emails: string[]; p_phone_keys: string[] };
+        Returns: { contact_id: string; created_at: string; matched_on: string }[];
+      };
       erase_contact: { Args: { p_contact_id: string }; Returns: Json };
       erase_contact_as: {
         Args: { p_action: string; p_actor_id: string | null; p_actor_name: string | null; p_contact_id: string };
         Returns: Json;
+      };
+      find_duplicate_contact: {
+        Args: { p_emails: string[]; p_exclude?: string | null; p_phones: string[] };
+        Returns: { contact_id: string; matched_on: string }[];
       };
       get_notification_recipients: {
         Args: Record<PropertyKey, never>;
@@ -1626,6 +1634,7 @@ export type Database = {
         Args: { p_action: string; p_contact_ids: string[]; p_details?: Json };
         Returns: undefined;
       };
+      phone_key: { Args: { p_phone: string }; Returns: string | null };
       record_follow_up_click: {
         Args: { p_target: string; p_token: string };
         Returns: {

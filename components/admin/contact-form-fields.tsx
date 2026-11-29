@@ -52,15 +52,28 @@ export function firstErrorMessage(errors: FieldErrors): string | null {
 }
 
 /** Name, email, phone and tags -- the fields every contact has. */
+/** Another contact the server found with the same email or phone. */
+export type DuplicateContact = { id: string; field: "email" | "phone" };
+
+function OpenExisting({ id }: { id: string }) {
+  return (
+    <Link
+      href={`/admin/crm/${id}`}
+      className="text-sm text-primary underline underline-offset-4"
+    >
+      Open the existing contact
+    </Link>
+  );
+}
+
 export function ContactCoreFields({
   nameLabel,
   existingTags,
-  duplicateContactId,
+  duplicate,
 }: {
   nameLabel: string;
   existingTags: string[];
-  /** Set when the server reported another contact already uses this email. */
-  duplicateContactId: string | null;
+  duplicate: DuplicateContact | null;
 }) {
   const form = useFormContext<ContactFormValues>();
 
@@ -91,14 +104,7 @@ export function ContactCoreFields({
                 <Input {...field} type="email" autoComplete="off" />
               </FormControl>
               <FormMessage />
-              {duplicateContactId ? (
-                <Link
-                  href={`/admin/crm/${duplicateContactId}`}
-                  className="text-sm text-primary underline underline-offset-4"
-                >
-                  Open the existing contact
-                </Link>
-              ) : null}
+              {duplicate?.field === "email" ? <OpenExisting id={duplicate.id} /> : null}
             </FormItem>
           )}
         />
@@ -113,6 +119,7 @@ export function ContactCoreFields({
                 <Input {...field} type="tel" autoComplete="off" />
               </FormControl>
               <FormMessage />
+              {duplicate?.field === "phone" ? <OpenExisting id={duplicate.id} /> : null}
             </FormItem>
           )}
         />

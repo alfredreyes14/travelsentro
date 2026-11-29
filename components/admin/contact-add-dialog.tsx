@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { createContact } from "@/actions/crm";
 import {
   ContactCoreFields,
+  type DuplicateContact,
   ContactRepFields,
   firstErrorMessage,
 } from "./contact-form-fields";
@@ -60,9 +61,7 @@ function AddContactForm({
   const router = useRouter();
   const [clientType, setClientType] = useState<ClientType>(defaultType);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [duplicateContactId, setDuplicateContactId] = useState<string | null>(
-    null
-  );
+  const [duplicate, setDuplicate] = useState<DuplicateContact | null>(null);
 
   const form = useForm<ContactFormValues>({
     resolver: zodResolver(contactFormSchema),
@@ -71,7 +70,7 @@ function AddContactForm({
 
   async function onSubmit(values: ContactFormValues) {
     setIsSubmitting(true);
-    setDuplicateContactId(null);
+    setDuplicate(null);
     try {
       const result = await createContact(clientType, values);
       if (result.ok) {
@@ -89,8 +88,9 @@ function AddContactForm({
         // The rest of the fields are filled in on the contact's own page.
         router.push(`/admin/crm/${result.id}`);
       } else if (result.existingContactId) {
-        form.setError("email", { message: result.error });
-        setDuplicateContactId(result.existingContactId);
+        const field = result.duplicateField ?? "email";
+        form.setError(field, { message: result.error });
+        setDuplicate({ id: result.existingContactId, field });
       } else {
         toast.error(result.error);
       }
@@ -145,7 +145,7 @@ function AddContactForm({
         <ContactCoreFields
           nameLabel={clientType === "b2b" ? "Company name" : "Name"}
           existingTags={existingTags}
-          duplicateContactId={duplicateContactId}
+          duplicate={duplicate}
         />
 
         {clientType === "b2b" ? <ContactRepFields /> : null}

@@ -29,15 +29,24 @@ const CONTACT_ERROR_MESSAGE =
 const INVALID_MESSAGE =
   "Some fields are invalid. Please review the form and try again.";
 const DUPLICATE_EMAIL_MESSAGE = "A contact with this email already exists.";
+const DUPLICATE_PHONE_MESSAGE = "A contact with this phone number already exists.";
 const GONE_MESSAGE = "That contact no longer exists.";
 
 // Postgres error codes.
 const UNIQUE_VIOLATION = "23505";
 const CHECK_VIOLATION = "23514";
 
+export type DuplicateField = "email" | "phone";
+
 export type ContactActionResult =
   | { ok: true; id: string }
-  | { ok: false; error: string; existingContactId?: string };
+  | {
+      ok: false;
+      error: string;
+      existingContactId?: string;
+      /** Which form field the existing contact shares. */
+      duplicateField?: DuplicateField;
+    };
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -62,7 +71,40 @@ async function duplicateEmailResult(
       .maybeSingle();
     if (data && data.id !== ownId) existingContactId = data.id;
   }
-  return { ok: false, error: DUPLICATE_EMAIL_MESSAGE, existingContactId };
+  return { ok: false, error: DUPLICATE_EMAIL_MESSAGE, existingContactId, duplicateField: "email" };
+}
+
+/**
+ * Another contact with one of these emails or phone numbers (main or
+ * other), so the same person isn't added twice -- for example by hand after
+ * they already came in from a Facebook lead form or Messenger. Phones match
+ * on their last 10 digits (find_duplicate_contact in
+ * 20261129130000_match_leads_on_all_contact_details.sql).
+ */
+async function findDuplicate(
+  supabase: Supabase,
+  values: ContactFormValues,
+  ownId?: string
+): Promise<ContactActionResult | null> {
+  const { data, error } = await supabase.rpc("find_duplicate_contact", {
+    p_emails: [values.email, ...values.otherEmails.map((e) => e.value)].filter(Boolean),
+    p_phones: [values.phone, ...values.otherPhones.map((p) => p.value)].filter(Boolean),
+    p_exclude: ownId ?? null,
+  });
+  if (error) {
+    // The unique email constraint still catches the worst case.
+    logError("find_duplicate_contact failed", error);
+    return null;
+  }
+  const match = (data as { contact_id: string; matched_on: string }[] | null)?.[0];
+  if (!match) return null;
+  const field: DuplicateField = match.matched_on === "email" ? "email" : "phone";
+  return {
+    ok: false,
+    error: field === "email" ? DUPLICATE_EMAIL_MESSAGE : DUPLICATE_PHONE_MESSAGE,
+    existingContactId: match.contact_id,
+    duplicateField: field,
+  };
 }
 
 /**
@@ -82,6 +124,8 @@ export async function createContact(
   }
 
   const supabase = await createClient();
+  const duplicate = await findDuplicate(supabase, parsed.data);
+  if (duplicate) return duplicate;
   const row = contactValuesToRow(parsed.data, await loadExistingTags(supabase));
 
   const { data, error } = await supabase
@@ -121,6 +165,8 @@ export async function updateContact(
   if (!parsed.success) return { ok: false, error: INVALID_MESSAGE };
 
   const supabase = await createClient();
+  const duplicate = await findDuplicate(supabase, parsed.data, id);
+  if (duplicate) return duplicate;
   const row = contactValuesToRow(parsed.data, await loadExistingTags(supabase));
 
   const { data, error } = await supabase

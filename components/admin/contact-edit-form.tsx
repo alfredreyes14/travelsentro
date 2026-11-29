@@ -9,6 +9,7 @@ import { updateContact } from "@/actions/crm";
 import {
   ContactB2bDetailFields,
   ContactCoreFields,
+  type DuplicateContact,
   ContactRepFields,
   ContactServicesFields,
   firstErrorMessage,
@@ -42,9 +43,7 @@ export function ContactEditForm({
   onSuccess: () => void;
 }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [duplicateContactId, setDuplicateContactId] = useState<string | null>(
-    null
-  );
+  const [duplicate, setDuplicate] = useState<DuplicateContact | null>(null);
 
   const form = useForm<ContactFormValues>({
     resolver: zodResolver(contactFormSchema),
@@ -53,15 +52,16 @@ export function ContactEditForm({
 
   async function onSubmit(values: ContactFormValues) {
     setIsSubmitting(true);
-    setDuplicateContactId(null);
+    setDuplicate(null);
     try {
       const result = await updateContact(contactId, values);
       if (result.ok) {
         toast.success("Contact updated.");
         onSuccess();
       } else if (result.existingContactId) {
-        form.setError("email", { message: result.error });
-        setDuplicateContactId(result.existingContactId);
+        const field = result.duplicateField ?? "email";
+        form.setError(field, { message: result.error });
+        setDuplicate({ id: result.existingContactId, field });
       } else {
         toast.error(result.error);
       }
@@ -86,7 +86,7 @@ export function ContactEditForm({
         <ContactCoreFields
           nameLabel={clientType === "b2b" ? "Company name" : "Name"}
           existingTags={existingTags}
-          duplicateContactId={duplicateContactId}
+          duplicate={duplicate}
         />
 
         {clientType === "b2c" ? (

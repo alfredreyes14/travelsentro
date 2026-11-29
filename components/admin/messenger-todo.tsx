@@ -45,6 +45,8 @@ export type UnmatchedChatItem = {
   snippet: string | null;
   lastInboundAt: string | null;
   chatUrl: string | null;
+  /** Leads with the same name and no chat yet: probably this person. */
+  likelyLeadIds: string[];
 };
 export type LeadOption = { id: string; name: string; detail: string | null };
 
@@ -273,7 +275,9 @@ function UnmatchedChatRow({
   isPending: boolean;
   run: (action: () => Promise<ActionResult>, success: string) => void;
 }) {
-  const [lead, setLead] = useState<LeadOption | null>(null);
+  const likely = leads.filter((option) => chat.likelyLeadIds.includes(option.id));
+  // One clear match is picked for staff; several are listed to choose from.
+  const [lead, setLead] = useState<LeadOption | null>(likely.length === 1 ? likely[0] : null);
   const canCreate = useCan("leads", "create");
   const name = chat.name ?? "Unknown name";
 
@@ -299,6 +303,21 @@ function UnmatchedChatRow({
           </a>
         ) : null}
       </div>
+      {canEdit && likely.length > 0 ? (
+        <p data-testid="likely-lead" className="text-sm text-amber-800">
+          Already a lead?{" "}
+          {likely.map((option, i) => (
+            <span key={option.id}>
+              {i > 0 ? ", " : null}
+              <Link href={`/admin/crm/${option.id}`} className="font-semibold underline underline-offset-2">
+                {option.name}
+              </Link>
+              {option.detail ? ` (${option.detail})` : null}
+            </span>
+          ))}{" "}
+          has the same name. Match the chat instead of adding them again.
+        </p>
+      ) : null}
       {canEdit ? (
         <div className="flex flex-wrap items-center gap-2">
           <div className="w-full max-w-xs">
