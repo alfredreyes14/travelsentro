@@ -191,7 +191,7 @@ test("the nightly clean-up deletes old Lost leads only once a period is chosen",
   await db().from("contacts").delete().in("id", [recent.id, active.id]);
 });
 
-test("deleting a customer keeps their confirmed SOA as a sales record, without their name", async ({ page }) => {
+test("deleting a customer keeps their confirmed and cancelled SOAs as sales records, without their name", async ({ page }) => {
   const lead = await seedLead({ name: unique("E2E Paying Customer") });
   const { data: sale, error } = await db()
     .from("statements")
@@ -200,12 +200,18 @@ test("deleting a customer keeps their confirmed SOA as a sales record, without t
     .single();
   if (error) throw error;
   await db().from("statements").insert({ contact_id: lead.id, bill_to_name: lead.name, issue_date: "2026-11-02" });
+  // Confirmed, then cancelled: kept too.
+  const { data: cancelled } = await db()
+    .from("statements")
+    .insert({ contact_id: lead.id, bill_to_name: lead.name, issue_date: "2026-11-03", status: "confirmed" })
+    .select("id")
+    .single();
+  await db().from("statements").update({ status: "cancelled", cancel_reason: "Changed plans" }).eq("id", cancelled!.id);
 
   await page.goto(`/admin/crm/${lead.id}`);
   await page.getByRole("button", { name: "Delete customer" }).click();
   const dialog = page.getByRole("alertdialog");
-  await expect(dialog).toContainText("Kept without their name");
-  await expect(dialog).toContainText("1 confirmed SOA");
+  await expect(dialog.getByTestId("sales-kept")).toContainText("2 sales SOAs");
   await dialog.getByLabel("Customer name").fill(lead.name);
   await dialog.getByRole("button", { name: "Delete customer" }).click();
   await page.waitForURL(/\/admin\/crm$/);
@@ -216,9 +222,15 @@ test("deleting a customer keeps their confirmed SOA as a sales record, without t
     .eq("id", sale!.id)
     .single();
   expect(kept).toEqual({ contact_id: null, bill_to_name: "Erased customer", bill_to_details: null, status: "confirmed" });
+  const { data: keptCancelled } = await db()
+    .from("statements")
+    .select("bill_to_name, status")
+    .eq("id", cancelled!.id)
+    .single();
+  expect(keptCancelled).toEqual({ bill_to_name: "Erased customer", status: "cancelled" });
   const { count } = await db().from("statements").select("id", { count: "exact", head: true }).eq("bill_to_name", lead.name);
   expect(count).toBe(0);
 
   await page.goto("/admin/activity?action=delete_lead");
-  await expect(page.getByTestId("activity-row").first()).toContainText("kept 1 confirmed SOA without the name");
+  await expect(page.getByTestId("activity-row").first()).toContainText("kept 2 sales SOAs without the name");
 });

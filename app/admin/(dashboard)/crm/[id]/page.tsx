@@ -417,22 +417,26 @@ export default async function CrmContactPage({
   // "Delete this customer" (admins only) says what goes and what stays.
   let deleteCustomer: { quotes: number; statements: number; keptSales: number } | undefined;
   if (isAdmin(profile)) {
-    const [quoteCount, statementCount, confirmedCount] = await Promise.all([
+    // Kept as sales records: confirmed, confirmed once then cancelled, or
+    // with a receipt (20261201150000_keep_cancelled_sales_on_erase.sql).
+    const [quoteCount, statementRows] = await Promise.all([
       supabase.from("quotes").select("id", { count: "exact", head: true }).eq("contact_id", id),
-      supabase.from("statements").select("id", { count: "exact", head: true }).eq("contact_id", id),
-      supabase
-        .from("statements")
-        .select("id", { count: "exact", head: true })
-        .eq("contact_id", id)
-        .eq("status", "confirmed"),
+      supabase.from("statements").select("status, confirmed_at, statement_receipts(id)").eq("contact_id", id),
     ]);
-    if (quoteCount.error || statementCount.error) {
-      logError("Failed to count linked quotes and statements", quoteCount.error ?? statementCount.error);
+    if (quoteCount.error || statementRows.error) {
+      logError("Failed to count linked quotes and statements", quoteCount.error ?? statementRows.error);
     }
-    const kept = confirmedCount.count ?? 0;
+    const rows = (statementRows.data ?? []) as {
+      status: string;
+      confirmed_at: string | null;
+      statement_receipts: unknown[] | null;
+    }[];
+    const kept = rows.filter(
+      (s) => s.status === "confirmed" || s.confirmed_at || (s.statement_receipts ?? []).length > 0
+    ).length;
     deleteCustomer = {
       quotes: quoteCount.count ?? 0,
-      statements: (statementCount.count ?? 0) - kept,
+      statements: rows.length - kept,
       keptSales: kept,
     };
   }

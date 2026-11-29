@@ -232,9 +232,9 @@ export default function PrivacyPolicyPage() {
             </li>
             <li>
               <Term>Booking records</Term> (quotes, statements, payments):
-              kept until you ask us to delete them. Confirmed bookings are
-              kept for accounting and tax records, without your name or
-              contact details.
+              kept until you ask us to delete them. Confirmed bookings,
+              including ones later cancelled, are kept for accounting and tax
+              records, without your name or contact details.
             </li>
             <li>
               <Term>Spam protection:</Term> our inquiry form keeps a scrambled
@@ -275,7 +275,8 @@ export default function PrivacyPolicyPage() {
             <li>
               have it deleted. We remove your details, inquiries, messages,
               documents, quotes and statements from our systems. For bookings
-              you confirmed, we keep the amounts, dates and payments for
+              you confirmed (even if later cancelled), we keep the amounts,
+              dates and payments for
               accounting and tax records, with your name and contact details
               removed;
             </li>

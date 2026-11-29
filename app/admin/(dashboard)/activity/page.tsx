@@ -58,7 +58,7 @@ function describe(action: ActivityAction, details: Details): string | null {
       ];
       const kept = num(details, "statements_kept");
       return `Removed ${parts.join(", ")}${
-        kept > 0 ? `; kept ${count(kept, "confirmed SOA", "confirmed SOAs")} without the name` : ""
+        kept > 0 ? `; kept ${count(kept, "sales SOA", "sales SOAs")} without the name` : ""
       }`;
     }
     case "travel_documents_cleanup":

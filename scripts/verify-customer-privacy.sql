@@ -230,7 +230,7 @@ select pg_temp.check(
   'clean-up erases and logs');
 
 -- ---------------------------------------------------------------------------
--- Confirmed SOAs are kept without the name (20261201120000)
+-- Sales SOAs are kept without the name (20261201120000, 20261201150000)
 -- ---------------------------------------------------------------------------
 insert into contacts (id, name, email) values
   ('00000000-0000-0000-0000-00000000a501', 'Sale Customer', 'sale@privacy.test');
@@ -240,8 +240,14 @@ insert into statements (id, contact_id, bill_to_name, bill_to_details, remarks, 
    'Paid via GCash 0917', current_date, 'previous', 'OLD-S1', 'statements/a511.pdf', 'soa.pdf', 'application/pdf', 10, 'confirmed');
 insert into statements (id, contact_id, bill_to_name, issue_date, status) values
   ('00000000-0000-0000-0000-00000000a512', '00000000-0000-0000-0000-00000000a501', 'Sale Customer', current_date, 'issued'),
-  ('00000000-0000-0000-0000-00000000a514', '00000000-0000-0000-0000-00000000a501', 'Sale Customer', current_date, 'confirmed');
+  ('00000000-0000-0000-0000-00000000a513', '00000000-0000-0000-0000-00000000a501', 'Sale Customer', current_date, 'issued'),
+  ('00000000-0000-0000-0000-00000000a514', '00000000-0000-0000-0000-00000000a501', 'Sale Customer', current_date, 'confirmed'),
+  ('00000000-0000-0000-0000-00000000a515', '00000000-0000-0000-0000-00000000a501', 'Sale Customer', current_date, 'cancelled');
+-- a514: confirmed, then cancelled (confirmed_at stays). a515: cancelled
+-- without ever being confirmed. a513: never confirmed, but has a receipt.
 update statements set status = 'cancelled' where id = '00000000-0000-0000-0000-00000000a514';
+insert into statement_receipts (statement_id, payment_id) values ('00000000-0000-0000-0000-00000000a513', 'p1');
+insert into statement_receipts (statement_id, payment_id) values ('00000000-0000-0000-0000-00000000a514', 'p1');
 insert into statement_emails (statement_id, sent_to, subject, status)
   values ('00000000-0000-0000-0000-00000000a511', 'sale@privacy.test', 'Your SOA', 'sent');
 
@@ -249,9 +255,20 @@ create temp table sale_erase as
   select erase_contact_as('00000000-0000-0000-0000-00000000a501', null, 'test', 'delete_lead') as r;
 
 select pg_temp.check(
-  (select array_agg(id::text) from statements where id::text like '00000000-0000-0000-0000-00000000a51_')
-    = array['00000000-0000-0000-0000-00000000a511'],
-  'the confirmed SOA is kept; issued and cancelled ones are deleted');
+  (select array_agg(id::text order by id) from statements where id::text like '00000000-0000-0000-0000-00000000a51_')
+    = array['00000000-0000-0000-0000-00000000a511', '00000000-0000-0000-0000-00000000a513', '00000000-0000-0000-0000-00000000a514'],
+  'kept: confirmed, confirmed-then-cancelled and receipted; deleted: never-confirmed issued and cancelled');
+select pg_temp.check(
+  (select bool_and(bill_to_name = 'Erased customer' and contact_id is null)
+   from statements where id::text like '00000000-0000-0000-0000-00000000a51_'),
+  'every kept SOA has no name');
+select pg_temp.check(
+  (select status = 'cancelled' and confirmed_at is not null from statements where id = '00000000-0000-0000-0000-00000000a514'),
+  'the cancelled sale keeps its history');
+select pg_temp.check(
+  (select count(*) from statement_receipts where statement_id in
+     ('00000000-0000-0000-0000-00000000a513', '00000000-0000-0000-0000-00000000a514')) = 2,
+  'receipt numbers kept, so the AR numbering has no gaps');
 select pg_temp.check(
   (select contact_id is null and bill_to_name = 'Erased customer' and bill_to_details is null and remarks is null
      and original_no is null and file_storage_key is null and status = 'confirmed'
@@ -264,8 +281,8 @@ select pg_temp.check(
   (select r -> 'storage_keys' from sale_erase) = '["statements/a511.pdf"]'::jsonb,
   'the kept sale''s attached file is returned for deletion');
 select pg_temp.check(
-  (select (r -> 'counts' ->> 'statements_kept')::int = 1 and (r -> 'counts' ->> 'statements')::int = 2 from sale_erase),
-  'counts: 1 kept, 2 deleted');
+  (select (r -> 'counts' ->> 'statements_kept')::int = 3 and (r -> 'counts' ->> 'statements')::int = 2 from sale_erase),
+  'counts: 3 kept, 2 deleted');
 select pg_temp.check(
   (select count(*) from statements where bill_to_name = 'Sale Customer' or remarks like '%0917%') = 0,
   'nothing with the customer''s name or number is left');

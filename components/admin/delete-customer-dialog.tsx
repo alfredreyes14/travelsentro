@@ -107,10 +107,11 @@ export function DeleteCustomerDialog({
             </div>
 
             {keptSales > 0 ? (
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1" data-testid="sales-kept">
                 <p className="font-semibold">Kept without their name</p>
                 <p className="text-muted-foreground">
-                  {plural(keptSales, "confirmed SOA", "confirmed SOAs")} stay as sales records
+                  {plural(keptSales, "sales SOA", "sales SOAs")} (confirmed, including later
+                  cancelled, or with a receipt) stay as sales records
                   for accounting and tax: amounts, dates and payments only. Their name, contact
                   details, remarks, payment reference numbers, attached file and email history are
                   removed.
