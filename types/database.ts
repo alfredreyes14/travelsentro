@@ -1090,6 +1090,8 @@ export type Database = {
         Row: {
           bring_items: NonNullable<Json>;
           contact_id: string | null;
+          contact_linked_at: string | null;
+          contact_linked_by_name: string | null;
           created_at: string;
           created_by: string | null;
           customer_name: string | null;
@@ -1111,6 +1113,8 @@ export type Database = {
         Insert: {
           bring_items?: NonNullable<Json>;
           contact_id?: string | null;
+          contact_linked_at?: string | null;
+          contact_linked_by_name?: string | null;
           created_at?: string;
           created_by?: string | null;
           customer_name?: string | null;
@@ -1132,6 +1136,8 @@ export type Database = {
         Update: {
           bring_items?: NonNullable<Json>;
           contact_id?: string | null;
+          contact_linked_at?: string | null;
+          contact_linked_by_name?: string | null;
           created_at?: string;
           created_by?: string | null;
           customer_name?: string | null;
@@ -1570,6 +1576,7 @@ export type Database = {
         Args: { p_limit: number };
         Returns: Database["public"]["Tables"]["meta_outbox"]["Row"][];
       };
+      contact_last_soa_email_at: { Args: { p_contact_id: string }; Returns: string | null };
       erase_contact: { Args: { p_contact_id: string }; Returns: Json };
       erase_contact_as: {
         Args: { p_action: string; p_actor_id: string | null; p_actor_name: string | null; p_contact_id: string };

@@ -63,6 +63,7 @@ export function ContactSoaCard({
   const [search, setSearch] = useState("");
   const [isPending, startTransition] = useTransition();
 
+  const previousSoaHref = `/admin/soa/new?kind=previous&contactId=${contactId}`;
   const query = search.trim().toLowerCase();
   const matches = unlinkedStatements.filter((soa) =>
     [soa.soaNo, soa.originalNo, soa.billToName].some((value) =>
@@ -97,27 +98,27 @@ export function ContactSoaCard({
         <div className="flex flex-wrap gap-2">
           {canUpdate ? (
             <Button variant="secondary" size="sm" onClick={() => setIsLinkOpen(true)}>
-              Link existing
+              Add older SOA
+            </Button>
+          ) : canCreate ? (
+            // Can't link (no SOA Edit), so the only way in is recording one.
+            <Button
+              variant="secondary"
+              size="sm"
+              nativeButton={false}
+              render={<Link href={previousSoaHref} />}
+            >
+              Add older SOA
             </Button>
           ) : null}
           {canCreate ? (
-            <>
-              <Button
-                variant="secondary"
-                size="sm"
-                nativeButton={false}
-                render={<Link href={`/admin/soa/new?kind=previous&contactId=${contactId}`} />}
-              >
-                Add previous SOA
-              </Button>
-              <Button
-                size="sm"
-                nativeButton={false}
-                render={<Link href={`/admin/soa/new?contactId=${contactId}`} />}
-              >
-                New SOA
-              </Button>
-            </>
+            <Button
+              size="sm"
+              nativeButton={false}
+              render={<Link href={`/admin/soa/new?contactId=${contactId}`} />}
+            >
+              New SOA
+            </Button>
           ) : null}
         </div>
       </CardHeader>
@@ -191,10 +192,10 @@ export function ContactSoaCard({
       <Dialog open={isLinkOpen} onOpenChange={setIsLinkOpen}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Link an existing SOA</DialogTitle>
+            <DialogTitle>Add an older SOA</DialogTitle>
             <DialogDescription>
-              Statements that aren&apos;t linked to any contact yet — for example, ones
-              made before this customer was in the CRM.
+              First check whether it&apos;s already in the system: these SOAs
+              aren&apos;t linked to any customer yet.
             </DialogDescription>
           </DialogHeader>
           <Input
@@ -205,8 +206,8 @@ export function ContactSoaCard({
           {matches.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               {unlinkedStatements.length === 0
-                ? "Every statement is already linked to a contact."
-                : "No statements match your search."}
+                ? "Every SOA in the system is already linked to a customer."
+                : "No SOAs match your search."}
             </p>
           ) : (
             <ul className="flex flex-col divide-y divide-border text-sm">
@@ -234,6 +235,19 @@ export function ContactSoaCard({
               ))}
             </ul>
           )}
+          {canCreate ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4 text-sm">
+              <span className="text-muted-foreground">Not in the list?</span>
+              <Button
+                variant="secondary"
+                size="sm"
+                nativeButton={false}
+                render={<Link href={previousSoaHref} />}
+              >
+                Record a previous SOA
+              </Button>
+            </div>
+          ) : null}
         </DialogContent>
       </Dialog>
     </Card>
