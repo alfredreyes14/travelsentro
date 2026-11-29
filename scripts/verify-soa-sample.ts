@@ -28,5 +28,6 @@ export const SAMPLE: SoaFormValues = {
     { date: "2026-11-01", amount: 10000 },
   ],
   installments: [],
+  taxes: [],
   remarks: "BDO Savings 0012-3456-7890 (TravelSentro Travel and Tours)\nGCash 0917 000 0000\nPlease send proof of payment on Messenger.",
 };

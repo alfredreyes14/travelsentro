@@ -9,7 +9,19 @@ import { FormActionBar } from "@/components/admin/form-action-bar";
 import { SoaSendDialog } from "./soa-send-dialog";
 import { contactLabel } from "@/lib/crm/contact-label";
 import { CLIENT_TYPE_LABELS } from "@/lib/crm/stage";
-import type { SoaContactOption, SoaQuoteOption } from "@/lib/soa/soa-options";
+import type {
+  SoaContactOption,
+  SoaPackageOption,
+  SoaQuoteOption,
+} from "@/lib/soa/soa-options";
+import { SERVICE_KEYS, SERVICE_LABELS, type ServiceKey } from "@/lib/crm/services";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -46,6 +58,11 @@ type SoaHeaderValues = {
   issueDate: string;
   dueDate?: string;
   remarks?: string;
+  serviceType?: ServiceKey | "";
+  packageId?: string;
+  travelStart?: string;
+  travelEnd?: string;
+  pax?: number;
 };
 
 /**
@@ -53,7 +70,7 @@ type SoaHeaderValues = {
  * portaled out of it in the DOM, but React still bubbles their submit
  * event up to the SOA form's onSubmit -- this stops it on the way.
  */
-function StopSubmit({ children }: { children: React.ReactNode }) {
+export function StopSubmit({ children }: { children: React.ReactNode }) {
   return <div className="contents" onSubmit={(event) => event.stopPropagation()}>{children}</div>;
 }
 
@@ -292,6 +309,146 @@ export function SoaBillToFields({
               <FormLabel>Due date (optional)</FormLabel>
               <FormControl>
                 <Input {...field} value={field.value ?? ""} type="date" />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      </div>
+    </>
+  );
+}
+
+const SERVICE_ITEMS = [
+  // Base UI treats "" as "nothing picked", so "Not set" is a sentinel.
+  { value: "none", label: "Not set" },
+  ...SERVICE_KEYS.map((key) => ({ value: key, label: SERVICE_LABELS[key] })),
+];
+
+/**
+ * What was sold, for the sales dashboard. Only the travel dates print on
+ * the SOA.
+ */
+export function SoaBookingFields({ packages }: { packages: SoaPackageOption[] }) {
+  const form = useFormContext<SoaHeaderValues>();
+  const packageId = useWatch({ control: form.control, name: "packageId" });
+  const selectedPackage = packages.find((p) => p.id === packageId) ?? null;
+
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField
+          control={form.control}
+          name="serviceType"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Service</FormLabel>
+              <Select
+                items={SERVICE_ITEMS}
+                value={field.value || "none"}
+                onValueChange={(value) =>
+                  field.onChange(!value || value === "none" ? "" : value)
+                }
+              >
+                <FormControl>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  {SERVICE_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        {packages.length > 0 ? (
+          <FormItem>
+            <FormLabel>Package (optional)</FormLabel>
+            <Combobox
+              items={packages}
+              value={selectedPackage}
+              onValueChange={(pkg: SoaPackageOption | null) =>
+                form.setValue("packageId", pkg?.id ?? "", { shouldDirty: true })
+              }
+              itemToStringLabel={(pkg: SoaPackageOption) => pkg.name}
+            >
+              <ComboboxInputGroup>
+                <ComboboxInput placeholder="No package..." />
+                {selectedPackage ? <ComboboxClear /> : <ComboboxTrigger />}
+              </ComboboxInputGroup>
+              <ComboboxPortal>
+                <ComboboxPositioner>
+                  <ComboboxPopup>
+                    <ComboboxEmpty>No packages found.</ComboboxEmpty>
+                    <ComboboxList>
+                      {(pkg: SoaPackageOption) => (
+                        <ComboboxItem key={pkg.id} value={pkg}>
+                          {pkg.name}
+                        </ComboboxItem>
+                      )}
+                    </ComboboxList>
+                  </ComboboxPopup>
+                </ComboboxPositioner>
+              </ComboboxPortal>
+            </Combobox>
+          </FormItem>
+        ) : null}
+      </div>
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-[1fr_1fr_120px]">
+        <FormField
+          control={form.control}
+          name="travelStart"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Departure (optional)</FormLabel>
+              <FormControl>
+                <Input {...field} value={field.value ?? ""} type="date" />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name="travelEnd"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Return (optional)</FormLabel>
+              <FormControl>
+                <Input {...field} value={field.value ?? ""} type="date" />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name="pax"
+          render={({ field }) => (
+            <FormItem className="col-span-2 sm:col-span-1">
+              <FormLabel>Pax (optional)</FormLabel>
+              <FormControl>
+                <Input
+                  name={field.name}
+                  ref={field.ref}
+                  onBlur={field.onBlur}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  step={1}
+                  value={typeof field.value === "number" && Number.isFinite(field.value) ? field.value : ""}
+                  onChange={(event) =>
+                    field.onChange(
+                      event.target.value === "" ? undefined : event.target.valueAsNumber
+                    )
+                  }
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
