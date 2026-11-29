@@ -1,4 +1,4 @@
--- Checks supabase/migrations/20261129130000_match_leads_on_all_contact_details.sql
+-- Checks supabase/migrations/20261130130000_match_leads_on_all_contact_details.sql
 -- against a LOCAL Supabase database: leads added by hand and leads from
 -- Facebook (lead forms, Messenger) end up as one lead. Runs in one
 -- transaction and is rolled back. Any failed check raises.

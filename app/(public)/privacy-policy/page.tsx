@@ -101,7 +101,8 @@ export default function PrivacyPolicyPage() {
               photos, bank certificates or certificates of employment). Some
               of these are <em>sensitive personal information</em> under the
               law, so we ask for them only when needed and use them only for
-              your booking or application.
+              your booking or application. We send you a private upload link
+              for them, so they don&apos;t have to go through chat or email.
             </li>
             <li>
               <Term>Booking records.</Term> Quotes and statements of account
@@ -226,8 +227,8 @@ export default function PrivacyPolicyPage() {
               12 months after being closed with no further contact.
             </li>
             <li>
-              <Term>Passport copies and visa documents:</Term> kept only until
-              your trip or visa application is finished.
+              <Term>Passport copies and visa documents:</Term> deleted
+              automatically 30 days after your trip ends.
             </li>
             <li>
               <Term>Booking records</Term> (quotes, statements, payments):

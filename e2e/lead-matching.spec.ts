@@ -7,7 +7,7 @@ import { chat, db, metaLead, resetMock, rewindMessengerSync, runCron, setConvers
 /**
  * A person who is already in the CRM from Facebook (lead form or
  * Messenger) and is then added by hand, or the other way round, ends up as
- * ONE lead (20261129130000_match_leads_on_all_contact_details.sql).
+ * ONE lead (20261130130000_match_leads_on_all_contact_details.sql).
  */
 
 test.beforeEach(async () => {
