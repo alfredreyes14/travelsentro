@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
 
 import { packagePath } from "@/lib/packages/package-url";
@@ -14,6 +15,18 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui
 const SESSION_STORAGE_KEY = "ts-upsell-seen";
 const OPEN_DELAY_MS = 5000;
 const PAGE_SIZE = 3;
+
+// Routes the popup must never appear on. /upload/[token] is a private,
+// task-focused page (a customer sending passport/visa files) -- a sales
+// popup there is a distraction and looks untrustworthy.
+const SUPPRESSED_PATH_PREFIXES = ["/upload"];
+
+function isSuppressedPath(pathname: string | null): boolean {
+  if (!pathname) return false;
+  return SUPPRESSED_PATH_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
 
 // Literal class strings (not interpolated) so Tailwind picks them up.
 const GRID_COLUMNS: Record<number, string> = {
@@ -61,8 +74,10 @@ export function UpsellPopup({ items }: { items: UpsellItemDisplay[] }) {
   const [shuffled, setShuffled] = useState<UpsellItemDisplay[]>([]);
   const [page, setPage] = useState(0);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const suppressed = isSuppressedPath(usePathname());
 
   useEffect(() => {
+    if (suppressed) return;
     if (items.length === 0) return;
 
     let alreadySeen = false;
@@ -91,13 +106,16 @@ export function UpsellPopup({ items }: { items: UpsellItemDisplay[] }) {
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     // `items` is this layout-scoped singleton's server-fetched initial
     // prop; it never changes after mount, and re-running this on identity
-    // isn't how "once per session" is meant to behave.
-  }, []);
+    // isn't how "once per session" is meant to behave. `suppressed` IS a
+    // dep: navigating onto a suppressed route cancels a pending timer
+    // (cleanup), and leaving one schedules it (still once per session --
+    // the sessionStorage flag guards that).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suppressed]);
 
-  if (shuffled.length === 0) return null;
+  if (suppressed || shuffled.length === 0) return null;
 
   const pageCount = Math.ceil(shuffled.length / PAGE_SIZE);
   const pageItems = shuffled.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
