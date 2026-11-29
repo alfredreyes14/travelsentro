@@ -81,7 +81,8 @@ export default async function DataCleanupPage() {
             </li>
             <li>
               Deleting works like <span className="font-semibold">Delete customer</span> on a lead:
-              everything about them goes, quotes and statements included.
+              everything about them goes, quotes and statements included. Confirmed SOAs are kept as
+              sales records, without the customer&apos;s name.
             </li>
             <li>Up to 200 leads a night. Each one is recorded in the Activity Log.</li>
           </ul>

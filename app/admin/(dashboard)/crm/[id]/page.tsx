@@ -415,16 +415,26 @@ export default async function CrmContactPage({
   );
 
   // "Delete this customer" (admins only) says what goes and what stays.
-  let deleteCustomer: { quotes: number; statements: number } | undefined;
+  let deleteCustomer: { quotes: number; statements: number; keptSales: number } | undefined;
   if (isAdmin(profile)) {
-    const [quoteCount, statementCount] = await Promise.all([
+    const [quoteCount, statementCount, confirmedCount] = await Promise.all([
       supabase.from("quotes").select("id", { count: "exact", head: true }).eq("contact_id", id),
       supabase.from("statements").select("id", { count: "exact", head: true }).eq("contact_id", id),
+      supabase
+        .from("statements")
+        .select("id", { count: "exact", head: true })
+        .eq("contact_id", id)
+        .eq("status", "confirmed"),
     ]);
     if (quoteCount.error || statementCount.error) {
       logError("Failed to count linked quotes and statements", quoteCount.error ?? statementCount.error);
     }
-    deleteCustomer = { quotes: quoteCount.count ?? 0, statements: statementCount.count ?? 0 };
+    const kept = confirmedCount.count ?? 0;
+    deleteCustomer = {
+      quotes: quoteCount.count ?? 0,
+      statements: (statementCount.count ?? 0) - kept,
+      keptSales: kept,
+    };
   }
 
   return (

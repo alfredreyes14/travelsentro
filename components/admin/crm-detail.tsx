@@ -135,7 +135,7 @@ export function CrmDetail({
   /** Passport copies and visa documents -- shown for both client types. */
   travelDocumentsSlot?: ReactNode;
   /** Admins only: linked quote/statement counts for "Delete customer". */
-  deleteCustomer?: { quotes: number; statements: number };
+  deleteCustomer?: { quotes: number; statements: number; keptSales: number };
 }) {
   const router = useRouter();
   // Shows the picked stage at once; when the action settles it falls back
@@ -271,6 +271,7 @@ export function CrmDetail({
               contactName={contact.name}
               quotes={deleteCustomer.quotes}
               statements={deleteCustomer.statements}
+              keptSales={deleteCustomer.keptSales}
             />
           ) : null}
         </div>
