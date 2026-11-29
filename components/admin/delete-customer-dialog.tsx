@@ -113,8 +113,8 @@ export function DeleteCustomerDialog({
                   {plural(keptSales, "sales SOA", "sales SOAs")} (confirmed, including later
                   cancelled, or with a receipt) stay as sales records
                   for accounting and tax: amounts, dates and payments only. Their name, contact
-                  details, remarks, payment reference numbers, attached file and email history are
-                  removed.
+                  details, remarks, payment reference numbers and notes, attached file and email
+                  history are removed.
                 </p>
               </div>
             ) : null}

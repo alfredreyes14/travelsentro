@@ -75,6 +75,9 @@ export const soaPaymentSchema = z.object({
   amount: money.positive("Must be more than 0"),
   method: z.union([z.enum(PAYMENT_METHODS), z.literal("")]).optional(),
   reference: z.string().optional(),
+  // What the payment is for, printed on its Acknowledgement Receipt
+  // (e.g. "Downpayment – Boracay 3D2N").
+  purpose: z.string().max(200, "Keep it under 200 characters").optional(),
 });
 
 /**

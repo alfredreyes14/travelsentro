@@ -25,6 +25,7 @@ import {
   taxLabel,
   type InstallmentStatus,
 } from "@/lib/soa/totals";
+import { pesoAmountInWords } from "@/lib/soa/amount-in-words";
 import { formatWhatsAppNumberForDisplay } from "@/lib/whatsapp";
 import type { Database, Tables } from "@/types/database";
 import { logError } from "@/lib/log";
@@ -192,6 +193,14 @@ const styles = StyleSheet.create({
     fontFamily: "Helvetica-Bold",
     fontSize: 12,
   },
+  amountInWords: {
+    fontFamily: "Helvetica-Oblique",
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    marginBottom: 4,
+  },
+  // Long "For" text wraps instead of running off the page.
+  wrapValue: { maxWidth: "75%", textAlign: "right" },
   subLabel: {
     fontSize: 8,
     fontFamily: "Helvetica-Bold",
@@ -440,18 +449,17 @@ export type ReceiptPdfData = {
   billToName: string;
   billToDetails?: string | null;
   payment: SoaPayment;
-  /** SOA total, everything paid so far (this payment included) and balance. */
-  total: number;
-  totalPaid: number;
-  balance: number;
 };
 
 /**
  * Acknowledgement Receipt for one payment. Deliberately not titled
  * "Official Receipt" or "Invoice": those must be BIR-registered.
+ * Shows only the amount received -- the SOA total and balance are left
+ * off on purpose (they belong on the SOA).
  */
 export function ReceiptPdfDocument({ data, logoSrc }: { data: ReceiptPdfData; logoSrc: string }) {
   const note = paymentNote(data.payment);
+  const purpose = data.payment.purpose?.trim();
   const statementNo = data.originalNo ?? data.soaNo;
   return (
     <Document title={`${data.receiptNo} – ${data.billToName}`}>
@@ -486,29 +494,23 @@ export function ReceiptPdfDocument({ data, logoSrc }: { data: ReceiptPdfData; lo
         </View>
 
         <View style={styles.summary} wrap={false}>
-          <View style={styles.totalRow}>
-            <Text style={styles.summaryLabel}>Amount received</Text>
-            <Text style={styles.summaryValue}>{php(data.payment.amount)}</Text>
+          <View style={styles.balanceRow}>
+            <Text>AMOUNT RECEIVED</Text>
+            <Text>{php(data.payment.amount)}</Text>
           </View>
+          <Text style={styles.amountInWords}>{pesoAmountInWords(data.payment.amount)}</Text>
+          {purpose ? (
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>For</Text>
+              <Text style={styles.wrapValue}>{purpose}</Text>
+            </View>
+          ) : null}
           {note ? (
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>Paid by</Text>
               <Text style={styles.summaryValue}>{note}</Text>
             </View>
           ) : null}
-          <Text style={styles.subLabel}>STATEMENT {statementNo}</Text>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Total amount</Text>
-            <Text style={styles.summaryValue}>{php(data.total)}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Total paid to date</Text>
-            <Text style={styles.summaryValue}>{php(-data.totalPaid)}</Text>
-          </View>
-          <View style={styles.balanceRow}>
-            <Text>{data.balance < 0 ? "CREDIT BALANCE" : "BALANCE DUE"}</Text>
-            <Text>{php(Math.abs(data.balance))}</Text>
-          </View>
         </View>
 
         <View style={styles.remarks} wrap={false}>

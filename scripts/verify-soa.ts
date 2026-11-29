@@ -27,6 +27,7 @@ import {
 import { isSoaFileKey } from "../lib/soa/files";
 import { soaEmailSchema } from "../lib/soa/email-schema";
 import { renderReceiptPdf, renderSoaPdf } from "../lib/pdf/soa-pdf";
+import { pesoAmountInWords } from "../lib/soa/amount-in-words";
 import { computeProfit, costTotal } from "../lib/soa/costs";
 import { SAMPLE } from "./verify-soa-sample";
 import { isBlankSoaLineItem, mapPosterToSoaLineItems } from "../lib/soa/poster-mapping";
@@ -277,6 +278,45 @@ function checkPaymentIds(): void {
   );
 }
 
+function checkPaymentPurpose(): void {
+  const row = soaValuesToRow({
+    ...SAMPLE,
+    payments: [
+      { id: "a", date: "2026-11-01", amount: 10, purpose: "  Downpayment  " },
+      { id: "b", date: "2026-11-02", amount: 5, purpose: "   " },
+    ],
+  });
+  const stored = row.payments as Array<{ purpose?: string }>;
+  const tooLong = soaFormSchema.safeParse({
+    ...SAMPLE,
+    payments: [{ id: "c", date: "2026-11-01", amount: 10, purpose: "x".repeat(201) }],
+  });
+  record(
+    "payment 'For' is trimmed, left out when blank, and capped at 200 characters",
+    stored[0].purpose === "Downpayment" && !("purpose" in stored[1]) && !tooLong.success,
+    JSON.stringify(stored)
+  );
+}
+
+function checkAmountInWords(): void {
+  const cases: Array<[number, string]> = [
+    [10000, "Ten Thousand Pesos Only"],
+    [1, "One Peso Only"],
+    [0.5, "Zero Pesos and 50/100 Only"],
+    [10500.5, "Ten Thousand Five Hundred Pesos and 50/100 Only"],
+    [100000, "One Hundred Thousand Pesos Only"],
+    [1234567.89, "One Million Two Hundred Thirty-Four Thousand Five Hundred Sixty-Seven Pesos and 89/100 Only"],
+    [2000015.05, "Two Million Fifteen Pesos and 05/100 Only"],
+    [0.1 + 0.2, "Zero Pesos and 30/100 Only"],
+  ];
+  const wrong = cases.filter(([n, words]) => pesoAmountInWords(n) !== words);
+  record(
+    "peso amounts are written in words for the receipt",
+    wrong.length === 0,
+    wrong.length ? wrong.map(([n]) => `${n} -> ${pesoAmountInWords(n)}`).join("; ") : "checked"
+  );
+}
+
 function checkCosts(): void {
   const p = computeProfit({ total: 2016, tax: 216, cost: 1200.4 });
   record(
@@ -296,10 +336,14 @@ async function checkReceiptPdf(): Promise<void> {
       originalNo: null,
       billToName: "Maria Santos",
       billToDetails: "maria@example.com",
-      payment: { id: "p", date: "2026-11-01", amount: 5000, method: "gcash", reference: "123" },
-      total: 20000,
-      totalPaid: 5000,
-      balance: 15000,
+      payment: {
+        id: "p",
+        date: "2026-11-01",
+        amount: 5000,
+        method: "gcash",
+        reference: "123",
+        purpose: "Downpayment – Boracay 3D2N",
+      },
     },
     logo
   );
@@ -492,6 +536,8 @@ async function main(): Promise<void> {
   checkPosterMapping();
   checkTaxes();
   checkPaymentIds();
+  checkPaymentPurpose();
+  checkAmountInWords();
   checkCosts();
   await checkReceiptPdf();
   const outIndex = process.argv.indexOf("--out");
