@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { requireModuleOrRedirect } from "@/lib/auth/dal";
-import { can } from "@/lib/auth/permissions";
+import { can, isAdmin } from "@/lib/auth/permissions";
+import { logActivity } from "@/lib/privacy/activity";
 import { createClient } from "@/lib/supabase/server";
 import { ContactDocumentsCard } from "@/components/admin/contact-documents-card";
 import { ContactQuotesCard } from "@/components/admin/contact-quotes-card";
@@ -113,6 +114,7 @@ export default async function CrmContactPage({
   ]);
 
   if (contactResult.error || !contactResult.data) notFound();
+  await logActivity(supabase, "view_lead", [id]);
   if (tagsResult.error) {
     logError("Failed to load tags", tagsResult.error);
   }
@@ -366,8 +368,22 @@ export default async function CrmContactPage({
     );
   }
 
+  // "Delete this customer" (admins only) says what goes and what stays.
+  let deleteCustomer: { quotes: number; statements: number } | undefined;
+  if (isAdmin(profile)) {
+    const [quoteCount, statementCount] = await Promise.all([
+      supabase.from("quotes").select("id", { count: "exact", head: true }).eq("contact_id", id),
+      supabase.from("statements").select("id", { count: "exact", head: true }).eq("contact_id", id),
+    ]);
+    if (quoteCount.error || statementCount.error) {
+      logError("Failed to count linked quotes and statements", quoteCount.error ?? statementCount.error);
+    }
+    deleteCustomer = { quotes: quoteCount.count ?? 0, statements: statementCount.count ?? 0 };
+  }
+
   return (
     <CrmDetail
+      deleteCustomer={deleteCustomer}
       contact={detailContact}
       formValues={contactRowToFormValues(contact)}
       existingTags={tagsResult.data ?? []}

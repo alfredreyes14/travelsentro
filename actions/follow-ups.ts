@@ -27,6 +27,7 @@ import {
 } from "@/lib/follow-ups/templates";
 import { scheduleMetaSync } from "@/lib/meta-sync/schedule";
 import { createClient } from "@/lib/supabase/server";
+import { logActivity } from "@/lib/privacy/activity";
 
 /**
  * Staff-sent follow-ups: the same compose flow as actions/messages.ts, but
@@ -169,6 +170,11 @@ export async function sendBulkFollowUpEmail(
     sender: { id: profile.id, name: profile.name },
     origin: await getSiteOrigin(),
   });
+  await logActivity(supabase, "bulk_email", ids, {
+    follow_up: true,
+    sent: summary.sent,
+    failed: summary.failed,
+  });
 
   scheduleMetaSync();
   revalidatePath("/admin/crm");
@@ -267,6 +273,12 @@ export async function sendBulkFollowUpText(
     sender: { id: profile.id, name: profile.name },
     origin: await getSiteOrigin(),
   });
+  await logActivity(
+    supabase,
+    "bulk_sms",
+    contacts.map((c) => c.id),
+    { follow_up: true, sent: summary.sent, failed: summary.failed }
+  );
 
   scheduleMetaSync();
   revalidatePath("/admin/crm");

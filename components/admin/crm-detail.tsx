@@ -15,6 +15,7 @@ import {
   type CrmDetailInquiry,
   type CrmDetailMessage,
 } from "./contact-activity";
+import { DeleteCustomerDialog } from "./delete-customer-dialog";
 import { FollowUpBadge } from "./follow-up-badge";
 import { ContactB2bCard } from "./contact-b2b-card";
 import { ContactConvertDialog } from "./contact-convert-dialog";
@@ -109,6 +110,7 @@ export function CrmDetail({
   quotesSlot,
   documentsSlot,
   soaSlot,
+  deleteCustomer,
 }: {
   contact: CrmDetailContact;
   formValues: ContactFormValues;
@@ -129,6 +131,8 @@ export function CrmDetail({
   documentsSlot?: ReactNode;
   /** Statements of Account -- shown for both client types. */
   soaSlot?: ReactNode;
+  /** Admins only: linked quote/statement counts for "Delete customer". */
+  deleteCustomer?: { quotes: number; statements: number };
 }) {
   const router = useRouter();
   // Shows the picked stage at once; when the action settles it falls back
@@ -257,6 +261,14 @@ export function CrmDetail({
             <Button variant="outline" onClick={() => setIsConvertOpen(true)}>
               Convert to {CLIENT_TYPE_LABELS[otherType]}
             </Button>
+          ) : null}
+          {deleteCustomer ? (
+            <DeleteCustomerDialog
+              contactId={contact.id}
+              contactName={contact.name}
+              quotes={deleteCustomer.quotes}
+              statements={deleteCustomer.statements}
+            />
           ) : null}
         </div>
 

@@ -5,6 +5,7 @@ import { contentDisposition } from "@/lib/crm/documents";
 import { presignDownload } from "@/lib/storage/r2-private";
 import { createClient } from "@/lib/supabase/server";
 import { logError } from "@/lib/log";
+import { logActivity } from "@/lib/privacy/activity";
 
 /**
  * Opens one contact document. The file lives in a private bucket, so this
@@ -32,6 +33,8 @@ export async function GET(
   if (error || !document) {
     return Response.json({ error: "Not found" }, { status: 404 });
   }
+
+  await logActivity(supabase, "download_document", [id], { document_id: documentId });
 
   let url: string;
   try {

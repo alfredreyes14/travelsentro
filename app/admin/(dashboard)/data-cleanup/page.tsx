@@ -1,0 +1,116 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { format } from "date-fns";
+
+import { requireAdminOrRedirect } from "@/lib/auth/dal";
+import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
+import { PageHeader } from "@/components/admin/page-header";
+import { LeadRetentionForm } from "@/components/admin/lead-retention-form";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { RETENTION_CHOICES } from "@/lib/privacy/erase";
+import { logError } from "@/lib/log";
+
+export const metadata: Metadata = {
+  title: "Data Clean-up | TravelSentro Admin",
+};
+
+// Counts above this read as "1000+": the nightly run removes 200 at most.
+const PREVIEW_LIMIT = 1000;
+
+/**
+ * How long Lost leads are kept before the nightly clean-up
+ * (app/api/cron/lead-cleanup) deletes them. Off until an admin picks a
+ * period. Admins only.
+ */
+export default async function DataCleanupPage() {
+  await requireAdminOrRedirect();
+
+  const supabase = await createClient();
+  const [settingsResult, lastRunResult] = await Promise.all([
+    supabase
+      .from("privacy_settings")
+      .select("lost_lead_retention_months, updated_at, updated_by_name")
+      .maybeSingle(),
+    supabase
+      .from("activity_log")
+      .select("created_at")
+      .eq("action", "auto_cleanup")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  if (settingsResult.error) logError("Failed to load privacy settings", settingsResult.error);
+  if (lastRunResult.error) logError("Failed to load the last clean-up", lastRunResult.error);
+
+  // The preview uses the same query as the nightly job. list_cleanup_candidates
+  // is service-role only; this page is admin-only (checked above).
+  const service = createServiceClient();
+  const candidates: Record<number, number> = {};
+  await Promise.all(
+    RETENTION_CHOICES.map(async (months) => {
+      const { data, error } = await service.rpc("list_cleanup_candidates", {
+        p_months: months,
+        p_limit: PREVIEW_LIMIT,
+      });
+      if (error) logError("Failed to preview the clean-up", error, { months });
+      candidates[months] = Array.isArray(data) ? data.length : 0;
+    })
+  );
+
+  const settings = settingsResult.data;
+  const current = settings?.lost_lead_retention_months ?? null;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Data Clean-up"
+        description="Keep less customer data: old Lost leads can be deleted automatically."
+      />
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Lost leads</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-6 text-sm">
+          <ul className="list-disc pl-5 text-muted-foreground [&>li]:mt-1">
+            <li>
+              Each night at 2:23 AM, leads in <span className="font-semibold">Lost</span> are
+              deleted once they&apos;ve been Lost, with no new inquiry, email, SMS, logged contact or
+              Messenger message, for the period you choose.
+            </li>
+            <li>
+              Deleting works like <span className="font-semibold">Delete customer</span> on a lead:
+              everything about them goes, quotes and statements included.
+            </li>
+            <li>Up to 200 leads a night. Each one is recorded in the Activity Log.</li>
+          </ul>
+
+          <LeadRetentionForm current={current} choices={RETENTION_CHOICES} candidates={candidates} />
+
+          <div className="flex flex-col gap-1 text-muted-foreground">
+            {settings?.updated_by_name ? (
+              <p>
+                Last changed by {settings.updated_by_name} on{" "}
+                {format(new Date(settings.updated_at), "MMM d, yyyy")}.
+              </p>
+            ) : null}
+            <p>
+              {lastRunResult.data ? (
+                <>
+                  Last lead deleted by the clean-up on{" "}
+                  {format(new Date(lastRunResult.data.created_at), "MMM d, yyyy")}.{" "}
+                  <Link href="/admin/activity?action=auto_cleanup" className="text-primary underline underline-offset-2">
+                    See all
+                  </Link>
+                </>
+              ) : (
+                "The clean-up hasn't deleted any leads yet."
+              )}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

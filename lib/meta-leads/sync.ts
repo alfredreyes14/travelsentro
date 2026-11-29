@@ -17,8 +17,11 @@ import { recordMetaLead } from "./record";
 export type LeadOutcome = {
   parsed: ParsedMetaLead;
   formName: string | null;
-  /** "dry-run": no client given, nothing written. */
-  status: "added" | "existing" | "no-contact" | "failed" | "dry-run";
+  /**
+   * "dry-run": no client given, nothing written. "erased": the customer was
+   * deleted from the CRM (erase_contact), so the lead is skipped for good.
+   */
+  status: "added" | "existing" | "erased" | "no-contact" | "failed" | "dry-run";
   contactId?: string;
   error?: string;
 };
@@ -170,14 +173,20 @@ export async function syncMetaLeads(options: {
       let outcome: LeadOutcome;
       try {
         const result = await recordMetaLead(supabase, parsed);
-        if (result.isNew) summary.added++;
-        else summary.existing++;
-        outcome = {
-          parsed,
-          formName,
-          status: result.isNew ? "added" : "existing",
-          contactId: result.contactId,
-        };
+        if (result.erased) {
+          // Counted with "existing": already handled, nothing to add.
+          summary.existing++;
+          outcome = { parsed, formName, status: "erased" };
+        } else {
+          if (result.isNew) summary.added++;
+          else summary.existing++;
+          outcome = {
+            parsed,
+            formName,
+            status: result.isNew ? "added" : "existing",
+            contactId: result.contactId,
+          };
+        }
       } catch (err) {
         summary.failed++;
         outcome = {

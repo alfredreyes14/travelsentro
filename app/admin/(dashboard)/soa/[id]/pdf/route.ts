@@ -7,6 +7,7 @@ import { statementToPrintValues } from "@/lib/soa/soa-row";
 import { presignDownload } from "@/lib/storage/r2-private";
 import { createClient } from "@/lib/supabase/server";
 import { logError } from "@/lib/log";
+import { logActivity } from "@/lib/privacy/activity";
 
 /**
  * Opens an SOA in the browser (default) or downloads it (?download=1).
@@ -27,6 +28,10 @@ export async function GET(
   if (!soa) {
     return Response.json({ error: "Not found" }, { status: 404 });
   }
+
+  await logActivity(supabase, "download_statement", soa.contact_id ? [soa.contact_id] : [], {
+    statement_id: id,
+  });
 
   if (soa.file_storage_key && soa.file_name && soa.file_content_type) {
     const inline = contentDisposition(soa.file_name);
