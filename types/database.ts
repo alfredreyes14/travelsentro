@@ -487,6 +487,45 @@ export type Database = {
         };
         Relationships: [];
       };
+      follow_up_runs: {
+        Row: {
+          daily_limit: number | null;
+          due: number;
+          error: string | null;
+          failed: number;
+          finished_at: string | null;
+          id: string;
+          sent: number;
+          skipped_reason: string | null;
+          started_at: string;
+          status: string;
+        };
+        Insert: {
+          daily_limit?: number | null;
+          due?: number;
+          error?: string | null;
+          failed?: number;
+          finished_at?: string | null;
+          id?: string;
+          sent?: number;
+          skipped_reason?: string | null;
+          started_at?: string;
+          status?: string;
+        };
+        Update: {
+          daily_limit?: number | null;
+          due?: number;
+          error?: string | null;
+          failed?: number;
+          finished_at?: string | null;
+          id?: string;
+          sent?: number;
+          skipped_reason?: string | null;
+          started_at?: string;
+          status?: string;
+        };
+        Relationships: [];
+      };
       follow_up_settings: {
         Row: { id: boolean; launched_at: string };
         Insert: { id?: boolean; launched_at?: string };
@@ -629,6 +668,7 @@ export type Database = {
           click_count: number;
           contact_id: string;
           created_at: string;
+          failure_reason: string | null;
           first_clicked_at: string | null;
           follow_up_sequence: string | null;
           follow_up_step: number | null;
@@ -649,6 +689,7 @@ export type Database = {
           click_count?: number;
           contact_id: string;
           created_at?: string;
+          failure_reason?: string | null;
           first_clicked_at?: string | null;
           follow_up_sequence?: string | null;
           follow_up_step?: number | null;
@@ -669,6 +710,7 @@ export type Database = {
           click_count?: number;
           contact_id?: string;
           created_at?: string;
+          failure_reason?: string | null;
           first_clicked_at?: string | null;
           follow_up_sequence?: string | null;
           follow_up_step?: number | null;
