@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { expect, test } from "@playwright/test";
 
-import { db, metaLead, mockRequests, resetMock, runCron, sentEmails, setLeadForms } from "./helpers";
+import { db, metaLead, resetMock, runCron, sentEmails, setLeadForms } from "./helpers";
 
 /**
  * Meta lead ads -> CRM sync (lib/meta-leads), through the nightly cron and
@@ -68,11 +68,9 @@ test("the nightly sync saves a busy week of leads quickly and only saves new one
     expect(logged.finished_at).not.toBeNull();
   });
 
-  await test.step("staff get one alert per new lead (capped at 20), sent in one batch", async () => {
-    const batches = (await mockRequests()).filter((r) => r.path.startsWith("/resend/emails/batch"));
-    expect(batches).toHaveLength(1);
+  await test.step("staff get no email alert for synced leads", async () => {
     const alerts = (await sentEmails()).filter((e) => e.subject.startsWith(`New inquiry from E2E Meta ${run}`));
-    expect(alerts).toHaveLength(20);
+    expect(alerts).toHaveLength(0);
   });
 
   await test.step("next run saves only the 3 new leads", async () => {
@@ -83,9 +81,6 @@ test("the nightly sync saves a busy week of leads quickly and only saves new one
     expect(status).toBe(200);
     expect(body).toMatchObject({ status: "success", added: 3, existing: 200 });
     expect(await savedLeads(run)).toBe(203);
-    // Only the new leads are emailed about.
-    const alerts = (await sentEmails()).filter((e) => e.subject.startsWith(`New inquiry from E2E Meta ${run}`));
-    expect(alerts).toHaveLength(3);
   });
 
   await test.step("ad details Meta returns later are filled in", async () => {
