@@ -75,7 +75,7 @@ export default async function AdminSoaPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Statements of Account"
-        description="Bill a customer with any line items, discounts, vouchers and payments — or record an SOA issued before this system."
+        description="Bill a customer with any line items, discounts and vouchers — or record an SOA issued before this system. Payments are recorded as Acknowledgement Receipts."
       >
         {can(profile, "soa", "create") ? (
           <div className="flex flex-wrap gap-3">

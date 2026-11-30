@@ -2,7 +2,6 @@ import type {
   SoaDiscount,
   SoaInstallment,
   SoaLineItem,
-  SoaPayment,
   SoaTax,
 } from "@/components/admin/soa/soa-form-schema";
 
@@ -21,6 +20,7 @@ import type {
  *   discounts, each rounded to the centavo on its own:
  *   total = subtotal - discounts + taxes.
  * - Balance = total - payments; it is negative when the customer overpaid.
+ *   Payments are the SOA's Acknowledgement Receipts.
  */
 export type SoaTotals = {
   lineAmounts: number[];
@@ -46,7 +46,8 @@ const num = (value: unknown) =>
 export function computeSoaTotals(input: {
   lineItems: Array<Partial<SoaLineItem>>;
   discounts: Array<Partial<SoaDiscount>>;
-  payments: Array<Partial<SoaPayment>>;
+  /** The SOA's Acknowledgement Receipts; omitted = nothing paid yet. */
+  payments?: Array<{ amount?: number }>;
   taxes?: Array<Partial<SoaTax>>;
 }): SoaTotals {
   const lineCents = input.lineItems.map((item) =>
@@ -73,7 +74,7 @@ export function computeSoaTotals(input: {
   const totalTaxCents = taxCents.reduce((sum, c) => sum + c, 0);
   const totalCents = taxableCents + totalTaxCents;
 
-  const paidCents = input.payments.reduce(
+  const paidCents = (input.payments ?? []).reduce(
     (sum, payment) => sum + toCents(num(payment.amount)),
     0
   );
@@ -141,7 +142,9 @@ export function applyPaymentsToInstallments(
 /**
  * When the customer's next payment is due: the first installment (by due
  * date) that isn't fully paid, or the SOA's own due date when there's no
- * schedule. Null once nothing is owed, or when no date was set.
+ * schedule. Null once nothing is owed, or when no date was set. The
+ * database works out the stored next_due_date the same way
+ * (statement_next_due_date(), 20261205120000_standalone_receipts.sql).
  */
 export function computeNextDueDate(input: {
   installments: Array<Partial<SoaInstallment>>;

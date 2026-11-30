@@ -12,9 +12,14 @@ import {
 import {
   PAYMENT_METHOD_LABELS,
   type PaymentMethod,
-  type SoaFormValues,
   type SoaPayment,
+  type SoaPrintValues,
 } from "@/components/admin/soa/soa-form-schema";
+import {
+  RECEIPT_PAYMENT_COLUMNS,
+  receiptToPayment,
+  sortPayments,
+} from "@/lib/receipts/receipt-row";
 import { CONTACT_ADDRESS, CONTACT_EMAIL } from "@/lib/constants";
 import {
   applyPaymentsToInstallments,
@@ -33,7 +38,7 @@ import { logError } from "@/lib/log";
 export type SoaPdfData = {
   soaNo: string;
   quoteNo?: string | null;
-  values: SoaFormValues;
+  values: SoaPrintValues;
   /** A cancelled SOA prints with "CANCELLED" in its title. */
   cancelled?: boolean;
 };
@@ -45,8 +50,14 @@ export function paymentNote(payment: Partial<SoaPayment>): string {
   return [method, reference].filter(Boolean).join(" · ");
 }
 
-/** A statement row plus the number of its linked quote, for printing. */
-export type StatementForPdf = Tables<"statements"> & { quoteNo: string | null };
+/**
+ * A statement row plus the number of its linked quote and its ARs (oldest
+ * first), for printing.
+ */
+export type StatementForPdf = Tables<"statements"> & {
+  quoteNo: string | null;
+  payments: SoaPayment[];
+};
 
 const INSTALLMENT_STATUS_LABELS: Record<InstallmentStatus, string> = {
   paid: "Paid",
@@ -375,7 +386,7 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
               {values.payments.map((payment, index) => (
                 <View key={index} style={styles.summaryRow}>
                   <Text style={styles.summaryLabel}>
-                    {formatDate(payment.date)}
+                    {formatDate(payment.date)} · AR {payment.receiptNo}
                     {paymentNote(payment) ? ` · ${paymentNote(payment)}` : ""}
                   </Text>
                   <Text style={styles.summaryValue}>{php(-payment.amount)}</Text>
@@ -575,14 +586,13 @@ export async function fetchSoaForPdf(
   supabase: SupabaseClient<Database>,
   id: string
 ): Promise<StatementForPdf | null> {
-  const { data, error } = await supabase
-    .from("statements")
-    .select("*, quote:quotes(quote_no)")
-    .eq("id", id)
-    .maybeSingle();
+  const [{ data, error }, receiptsResult] = await Promise.all([
+    supabase.from("statements").select("*, quote:quotes(quote_no)").eq("id", id).maybeSingle(),
+    supabase.from("receipts").select(RECEIPT_PAYMENT_COLUMNS).eq("statement_id", id),
+  ]);
 
-  if (error) {
-    logError("fetchSoaForPdf failed", error);
+  if (error || receiptsResult.error) {
+    logError("fetchSoaForPdf failed", error ?? receiptsResult.error);
     return null;
   }
   if (!data) return null;
@@ -592,5 +602,59 @@ export async function fetchSoaForPdf(
     quote: { quote_no: string } | Array<{ quote_no: string }> | null;
   };
   const linked = Array.isArray(quote) ? quote[0] : quote;
-  return { ...(row as Tables<"statements">), quoteNo: linked?.quote_no ?? null };
+  return {
+    ...(row as Tables<"statements">),
+    quoteNo: linked?.quote_no ?? null,
+    payments: sortPayments((receiptsResult.data ?? []).map(receiptToPayment)),
+  };
 }
+
+/** An AR with what it prints from its SOA. RLS (SOA View) decides visibility. */
+export type ReceiptForPdf = ReceiptPdfData & {
+  receiptId: string;
+  statementId: string;
+  contactId: string | null;
+};
+
+export async function fetchReceiptForPdf(
+  supabase: SupabaseClient<Database>,
+  id: string
+): Promise<ReceiptForPdf | null> {
+  const { data, error } = await supabase
+    .from("receipts")
+    .select(
+      `${RECEIPT_PAYMENT_COLUMNS}, statement_id, statement:statements(soa_no, original_no, bill_to_name, bill_to_details, contact_id)`
+    )
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) {
+    logError("fetchReceiptForPdf failed", error);
+    return null;
+  }
+  if (!data) return null;
+
+  // To-one join; normalize whatever shape the client returns.
+  const { statement, ...row } = data as typeof data & {
+    statement: StatementPart | StatementPart[] | null;
+  };
+  const soa = Array.isArray(statement) ? statement[0] : statement;
+  if (!soa) return null;
+
+  return {
+    receiptId: row.id,
+    statementId: row.statement_id,
+    contactId: soa.contact_id,
+    receiptNo: row.receipt_no,
+    soaNo: soa.soa_no,
+    originalNo: soa.original_no,
+    billToName: soa.bill_to_name,
+    billToDetails: soa.bill_to_details,
+    payment: receiptToPayment(row),
+  };
+}
+
+type StatementPart = Pick<
+  Tables<"statements">,
+  "soa_no" | "original_no" | "bill_to_name" | "bill_to_details" | "contact_id"
+>;

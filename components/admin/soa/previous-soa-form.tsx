@@ -16,12 +16,11 @@ import {
 import {
   emptyPreviousSoaValues,
   previousSoaFormSchema,
-  todayInManila,
   type PreviousSoaFormValues,
+  type SoaPayment,
 } from "./soa-form-schema";
-import { SoaPaymentsFields } from "./soa-fields";
-import { SoaReceiptButton, type SoaReceiptInfo } from "./soa-receipt-button";
-import { useRemoveConfirmation } from "@/components/admin/itinerary-fields/remove-confirmation";
+import { SoaReceiptsSection } from "./soa-receipts-section";
+import type { LinkableReceipt } from "@/lib/receipts/receipt-options";
 import {
   SoaActionBar,
   SoaBillToFields,
@@ -113,7 +112,8 @@ export function PreviousSoaForm({
   existingTags,
   canCreateContact,
   emailDefaults,
-  receipts,
+  payments = [],
+  linkableReceipts = [],
 }: {
   soaId?: string;
   defaultValues?: PreviousSoaFormValues;
@@ -124,7 +124,10 @@ export function PreviousSoaForm({
   existingTags: string[];
   canCreateContact: boolean;
   emailDefaults?: SoaEmailDefaults;
-  receipts?: SoaReceiptInfo;
+  /** The SOA's Acknowledgement Receipts, as saved. */
+  payments?: SoaPayment[];
+  /** Receipts on other SOAs that can be linked (moved) here. */
+  linkableReceipts?: LinkableReceipt[];
 }) {
   const canSave = useCan("soa", soaId ? "update" : "create");
   const router = useRouter();
@@ -138,9 +141,8 @@ export function PreviousSoaForm({
     defaultValues: defaultValues ?? emptyPreviousSoaValues(),
   });
 
-  const { requestRemove, dialog: removeDialog } = useRemoveConfirmation("statement");
-  const [total, payments] = useWatch({ control: form.control, name: ["totalAmount", "payments"] });
-  const paid = sumCents((payments ?? []).map((p) => p.amount)) / 100;
+  const total = useWatch({ control: form.control, name: "totalAmount" });
+  const paid = sumCents(payments.map((p) => p.amount)) / 100;
   const balance = (Number.isFinite(total) ? total : 0) - paid;
   const dueDate = useWatch({ control: form.control, name: "dueDate" });
 
@@ -264,7 +266,7 @@ export function PreviousSoaForm({
             />
             {paid > 0 ? (
               <div className="flex items-baseline justify-between px-3 text-sm">
-                <span>Payments received</span>
+                <span>Paid (receipts)</span>
                 <span className="tabular-nums">{formatPeso(-paid)}</span>
               </div>
             ) : null}
@@ -280,24 +282,13 @@ export function PreviousSoaForm({
           </SoaSection>
 
           <SoaSection
-            title="Payments received"
-            description="Add each payment with the date the customer actually paid, so the sales dashboard puts it in the right month."
+            title="Payments (Acknowledgement Receipts)"
+            description="Payments are recorded as receipts in the Receipts module, with the date the customer actually paid, so the sales dashboard puts them in the right month."
           >
-            <SoaPaymentsFields
-              onRequestRemove={requestRemove}
-              defaultDate={todayInManila}
-              renderPaymentActions={
-                soaId && receipts
-                  ? (paymentId) => (
-                      <SoaReceiptButton
-                        soaId={soaId}
-                        paymentId={paymentId}
-                        info={receipts}
-                        isDirty={form.formState.isDirty || fileChanged}
-                      />
-                    )
-                  : undefined
-              }
+            <SoaReceiptsSection
+              soaId={soaId}
+              payments={payments}
+              linkable={linkableReceipts}
             />
           </SoaSection>
 
@@ -346,8 +337,6 @@ export function PreviousSoaForm({
             <SoaRemarksField />
           </SoaSection>
         </fieldset>
-
-        {removeDialog}
 
         <SoaActionBar
           soaId={soaId}

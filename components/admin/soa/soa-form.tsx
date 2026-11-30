@@ -12,16 +12,18 @@ import {
   soaFormSchema,
   todayInManila,
   type SoaFormValues,
+  type SoaPayment,
 } from "./soa-form-schema";
 import {
   SoaDiscountsFields,
   SoaInstallmentsFields,
   SoaLineItemsFields,
-  SoaPaymentsFields,
+  SoaPaymentsProvider,
   SoaSummary,
   SoaTaxesFields,
 } from "./soa-fields";
-import { SoaReceiptButton, type SoaReceiptInfo } from "./soa-receipt-button";
+import { SoaReceiptsSection } from "./soa-receipts-section";
+import type { LinkableReceipt } from "@/lib/receipts/receipt-options";
 import {
   SoaActionBar,
   SoaBillToFields,
@@ -60,7 +62,8 @@ export function SoaForm({
   existingTags,
   canCreateContact,
   emailDefaults,
-  receipts,
+  payments = [],
+  linkableReceipts = [],
 }: {
   soaId?: string;
   defaultValues?: SoaFormValues;
@@ -72,7 +75,10 @@ export function SoaForm({
   existingTags: string[];
   canCreateContact: boolean;
   emailDefaults?: SoaEmailDefaults;
-  receipts?: SoaReceiptInfo;
+  /** The SOA's Acknowledgement Receipts, as saved. */
+  payments?: SoaPayment[];
+  /** Receipts on other SOAs that can be linked (moved) here. */
+  linkableReceipts?: LinkableReceipt[];
 }) {
   const canSave = useCan("soa", soaId ? "update" : "create");
   const router = useRouter();
@@ -115,100 +121,91 @@ export function SoaForm({
   }
 
   return (
-    <Form {...form}>
-      <form
-        onSubmit={form.handleSubmit(onSubmit, () =>
-          toast.error("Please fix the highlighted fields before saving.")
-        )}
-        className="flex flex-col gap-6"
-        noValidate
-      >
-        <fieldset disabled={!canSave} className="contents">
-          <SoaSection title="Bill to">
-            <SoaBillToFields
-              contacts={contacts}
-              quotes={quotes}
-              existingTags={existingTags}
-              canCreateContact={canCreateContact}
-            />
-          </SoaSection>
+    <SoaPaymentsProvider value={payments}>
+      <Form {...form}>
+        <form
+          onSubmit={form.handleSubmit(onSubmit, () =>
+            toast.error("Please fix the highlighted fields before saving.")
+          )}
+          className="flex flex-col gap-6"
+          noValidate
+        >
+          <fieldset disabled={!canSave} className="contents">
+            <SoaSection title="Bill to">
+              <SoaBillToFields
+                contacts={contacts}
+                quotes={quotes}
+                existingTags={existingTags}
+                canCreateContact={canCreateContact}
+              />
+            </SoaSection>
 
-          <SoaSection
-            title="Booking details"
-            description="For the sales dashboard. Travel dates also print on the SOA."
-          >
-            <SoaBookingFields packages={packages} />
-          </SoaSection>
+            <SoaSection
+              title="Booking details"
+              description="For the sales dashboard. Travel dates also print on the SOA."
+            >
+              <SoaBookingFields packages={packages} />
+            </SoaSection>
 
-          <SoaSection title="Line items" description="Add anything you're billing for.">
-            <SoaLineItemsFields onRequestRemove={requestRemove} />
-          </SoaSection>
+            <SoaSection title="Line items" description="Add anything you're billing for.">
+              <SoaLineItemsFields onRequestRemove={requestRemove} />
+            </SoaSection>
 
-          <SoaSection
-            title="Discounts & vouchers"
-            description="Percent discounts are taken from the subtotal. Discounts never bring the total below ₱0."
-          >
-            <SoaDiscountsFields vouchers={vouchers} onRequestRemove={requestRemove} />
-          </SoaSection>
+            <SoaSection
+              title="Discounts & vouchers"
+              description="Percent discounts are taken from the subtotal. Discounts never bring the total below ₱0."
+            >
+              <SoaDiscountsFields vouchers={vouchers} onRequestRemove={requestRemove} />
+            </SoaSection>
 
-          <SoaSection
-            title="Taxes"
-            description="Prices are tax-exclusive: a ticked tax is added on top of the amount after discounts."
-          >
-            <SoaTaxesFields taxes={taxes} />
-          </SoaSection>
+            <SoaSection
+              title="Taxes"
+              description="Prices are tax-exclusive: a ticked tax is added on top of the amount after discounts."
+            >
+              <SoaTaxesFields taxes={taxes} />
+            </SoaSection>
 
-          <SoaSection
-            title="Payments received"
-            description="Enter the date the customer actually paid. Payments are deducted from the total to get the balance due."
-          >
-            <SoaPaymentsFields
-              onRequestRemove={requestRemove}
-              defaultDate={todayInManila}
-              renderPaymentActions={
-                soaId && receipts
-                  ? (paymentId) => (
-                      <SoaReceiptButton
-                        soaId={soaId}
-                        paymentId={paymentId}
-                        info={receipts}
-                        isDirty={form.formState.isDirty}
-                      />
-                    )
-                  : undefined
-              }
-            />
-          </SoaSection>
+            <SoaSection
+              title="Payments (Acknowledgement Receipts)"
+              description="Downpayments and partial payments are recorded as receipts in the Receipts module. They are deducted from the total to get the balance due."
+            >
+              <SoaReceiptsSection
+                soaId={soaId}
+                payments={payments}
+                linkable={linkableReceipts}
+              />
+            </SoaSection>
 
-          <SoaSection
-            title="Installments (optional)"
-            description="Split the total into scheduled payments. Payments received are applied to the earliest installment first."
-          >
-            <SoaInstallmentsFields onRequestRemove={requestRemove} defaultDate={todayInManila} />
-          </SoaSection>
+            <SoaSection
+              title="Installments (optional)"
+              description="Split the total into scheduled payments. Receipts are applied to the earliest installment first."
+            >
+              <SoaInstallmentsFields onRequestRemove={requestRemove} defaultDate={todayInManila} />
+            </SoaSection>
 
-          <SoaSection
-            title="Remarks"
-            description="e.g. bank / GCash details and payment terms. Printed at the bottom."
-          >
-            <SoaRemarksField />
-          </SoaSection>
+            <SoaSection
+              title="Remarks"
+              description="e.g. bank / GCash details and payment terms. Printed at the bottom."
+            >
+              <SoaRemarksField />
+            </SoaSection>
 
-          <SoaSection title="Summary">
-            <SoaSummary />
-          </SoaSection>
-        </fieldset>
+            <SoaSection title="Summary">
+              <SoaSummary />
+            </SoaSection>
+          </fieldset>
 
-        {removeDialog}
+          {removeDialog}
 
-        <SoaActionBar
-          soaId={soaId}
-          isDirty={form.formState.isDirty}
-          isSubmitting={isSubmitting}
-          createLabel="Create Statement"
-          emailDefaults={emailDefaults}
-        />
-      </form>
-    </Form>
+          <SoaActionBar
+            soaId={soaId}
+            isDirty={form.formState.isDirty}
+            isSubmitting={isSubmitting}
+            createLabel="Create Statement"
+            emailDefaults={emailDefaults}
+          />
+        </form>
+      </Form>
+    </SoaPaymentsProvider>
   );
 }

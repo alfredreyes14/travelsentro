@@ -1,5 +1,6 @@
 "use client";
 
+import { createContext, useContext } from "react";
 import {
   useFieldArray,
   useFormContext,
@@ -9,14 +10,7 @@ import {
 import { format, parseISO } from "date-fns";
 import { Trash2Icon } from "lucide-react";
 
-import {
-  PAYMENT_METHODS,
-  PAYMENT_METHOD_LABELS,
-  newPaymentId,
-  type SoaFormValues,
-  type SoaPayment,
-  type SoaTax,
-} from "./soa-form-schema";
+import type { SoaFormValues, SoaPayment, SoaTax } from "./soa-form-schema";
 import type { RequestRemove } from "@/components/admin/itinerary-fields/remove-confirmation";
 import {
   applyPaymentsToInstallments,
@@ -87,16 +81,28 @@ function numberInputProps(
   };
 }
 
+/**
+ * The SOA's payments: the Acknowledgement Receipts linked to it, as saved.
+ * They aren't form fields -- receipts are made and moved on their own --
+ * so the form's live totals read them from here.
+ */
+const SoaPaymentsContext = createContext<SoaPayment[]>([]);
+export const SoaPaymentsProvider = SoaPaymentsContext.Provider;
+export function useSoaPayments(): SoaPayment[] {
+  return useContext(SoaPaymentsContext);
+}
+
 function useLiveTotals() {
   const { control } = useFormContext<SoaFormValues>();
-  const [lineItems, discounts, payments, taxes] = useWatch({
+  const payments = useSoaPayments();
+  const [lineItems, discounts, taxes] = useWatch({
     control,
-    name: ["lineItems", "discounts", "payments", "taxes"],
+    name: ["lineItems", "discounts", "taxes"],
   });
   return computeSoaTotals({
     lineItems: lineItems ?? [],
     discounts: discounts ?? [],
-    payments: payments ?? [],
+    payments,
     taxes: taxes ?? [],
   });
 }
@@ -483,172 +489,6 @@ export function SoaDiscountsFields({
 }
 
 // ---------------------------------------------------------------------------
-// Payments received
-// ---------------------------------------------------------------------------
-
-/** Both SOA forms have a payments list; this is all these fields need. */
-type PaymentsFormValues = { payments: SoaPayment[] };
-
-const METHOD_ITEMS = [
-  { value: "none", label: "Not recorded" },
-  ...PAYMENT_METHODS.map((method) => ({ value: method, label: PAYMENT_METHOD_LABELS[method] })),
-];
-
-export function SoaPaymentsFields({
-  onRequestRemove,
-  defaultDate,
-  renderPaymentActions,
-}: {
-  onRequestRemove: RequestRemove;
-  defaultDate: () => string;
-  /** Extra buttons under a payment (e.g. Send receipt), by its id. */
-  renderPaymentActions?: (paymentId: string) => React.ReactNode;
-}) {
-  const form = useFormContext<PaymentsFormValues>();
-  const payments = useFieldArray({ control: form.control, name: "payments", keyName: "key" });
-
-  return (
-    <div className="flex flex-col gap-3">
-      {payments.fields.map((field, index) => (
-        <div
-          key={field.key}
-          className="flex flex-col gap-3 rounded-lg border border-input bg-muted/30 p-3"
-        >
-          <RowHeader
-            title={`Payment ${index + 1}`}
-            removeLabel={`Remove payment ${index + 1}`}
-            onRemove={() =>
-              onRequestRemove(
-                Number.isFinite(form.getValues(`payments.${index}.amount`)),
-                `Payment ${index + 1}`,
-                () => payments.remove(index)
-              )
-            }
-          />
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-[160px_1fr]">
-            <FormField
-              control={form.control}
-              name={`payments.${index}.date`}
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Date paid</FormLabel>
-                  <FormControl>
-                    <Input {...field} type="date" />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name={`payments.${index}.amount`}
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Amount</FormLabel>
-                  <FormControl>
-                    <Input {...numberInputProps(field)} min={0} prefix="₱" placeholder="0.00" />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-[160px_1fr]">
-            <FormField
-              control={form.control}
-              name={`payments.${index}.method`}
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Method</FormLabel>
-                  <Select
-                    items={METHOD_ITEMS}
-                    value={field.value || "none"}
-                    onValueChange={(value) =>
-                      field.onChange(!value || value === "none" ? "" : value)
-                    }
-                  >
-                    <FormControl>
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {METHOD_ITEMS.map((item) => (
-                        <SelectItem key={item.value} value={item.value}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name={`payments.${index}.reference`}
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Reference (optional)</FormLabel>
-                  <FormControl>
-                    <Input
-                      {...field}
-                      value={field.value ?? ""}
-                      type="text"
-                      placeholder="GCash ref. no., bank ref., OR no."
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </div>
-          <FormField
-            control={form.control}
-            name={`payments.${index}.purpose`}
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>For (optional)</FormLabel>
-                <FormControl>
-                  <Input
-                    {...field}
-                    value={field.value ?? ""}
-                    type="text"
-                    maxLength={200}
-                    placeholder="e.g. Downpayment – Boracay 3D2N"
-                  />
-                </FormControl>
-                <FormDescription>Printed on the Acknowledgement Receipt.</FormDescription>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          {renderPaymentActions && field.id ? renderPaymentActions(field.id) : null}
-        </div>
-      ))}
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        className="self-start"
-        onClick={() =>
-          payments.append({
-            id: newPaymentId(),
-            date: defaultDate(),
-            amount: BLANK_NUMBER,
-            method: "",
-            reference: "",
-            purpose: "",
-          })
-        }
-      >
-        Add payment
-      </Button>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Taxes
 // ---------------------------------------------------------------------------
 
@@ -949,7 +789,7 @@ export function SoaSummary() {
         className="border-t pt-1.5 font-semibold"
       />
       {totals.totalPaid > 0 ? (
-        <SummaryRow label="Payments received" value={formatPeso(-totals.totalPaid)} />
+        <SummaryRow label="Paid (receipts)" value={formatPeso(-totals.totalPaid)} />
       ) : null}
       <SummaryRow
         label={isCredit ? "Credit balance" : "Balance due"}
