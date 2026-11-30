@@ -78,9 +78,12 @@ export type Database = {
           created_at: string;
           file_name: string;
           id: string;
+          kind: string;
+          request_id: string | null;
           size_bytes: number;
           storage_key: string;
           uploaded_by: string | null;
+          uploaded_by_customer: boolean;
           uploaded_by_name: string | null;
         };
         Insert: {
@@ -89,9 +92,12 @@ export type Database = {
           created_at?: string;
           file_name: string;
           id?: string;
+          kind?: string;
+          request_id?: string | null;
           size_bytes: number;
           storage_key: string;
           uploaded_by?: string | null;
+          uploaded_by_customer?: boolean;
           uploaded_by_name?: string | null;
         };
         Update: {
@@ -100,9 +106,12 @@ export type Database = {
           created_at?: string;
           file_name?: string;
           id?: string;
+          kind?: string;
+          request_id?: string | null;
           size_bytes?: number;
           storage_key?: string;
           uploaded_by?: string | null;
+          uploaded_by_customer?: boolean;
           uploaded_by_name?: string | null;
         };
         Relationships: [
@@ -194,6 +203,7 @@ export type Database = {
           stage: string;
           stage_changed_at: string;
           tags: string[];
+          trip_end_date: string | null;
           updated_at: string;
           updated_by: string | null;
           updated_by_name: string | null;
@@ -221,6 +231,7 @@ export type Database = {
           stage?: string;
           stage_changed_at?: string;
           tags?: string[];
+          trip_end_date?: string | null;
           updated_at?: string;
           updated_by?: string | null;
           updated_by_name?: string | null;
@@ -248,6 +259,7 @@ export type Database = {
           stage?: string;
           stage_changed_at?: string;
           tags?: string[];
+          trip_end_date?: string | null;
           updated_at?: string;
           updated_by?: string | null;
           updated_by_name?: string | null;
@@ -299,6 +311,42 @@ export type Database = {
           region?: string;
           slug?: string;
           sort_order?: number;
+        };
+        Relationships: [];
+      };
+      document_requests: {
+        Row: {
+          contact_id: string;
+          created_at: string;
+          created_by: string | null;
+          created_by_name: string | null;
+          disabled_at: string | null;
+          expires_at: string;
+          id: string;
+          token_hash: string;
+          upload_count: number;
+        };
+        Insert: {
+          contact_id: string;
+          created_at?: string;
+          created_by?: string | null;
+          created_by_name?: string | null;
+          disabled_at?: string | null;
+          expires_at: string;
+          id?: string;
+          token_hash: string;
+          upload_count?: number;
+        };
+        Update: {
+          contact_id?: string;
+          created_at?: string;
+          created_by?: string | null;
+          created_by_name?: string | null;
+          disabled_at?: string | null;
+          expires_at?: string;
+          id?: string;
+          token_hash?: string;
+          upload_count?: number;
         };
         Relationships: [];
       };
@@ -436,6 +484,45 @@ export type Database = {
           id?: string;
           image_storage_path?: string;
           sort_order?: number;
+        };
+        Relationships: [];
+      };
+      follow_up_runs: {
+        Row: {
+          daily_limit: number | null;
+          due: number;
+          error: string | null;
+          failed: number;
+          finished_at: string | null;
+          id: string;
+          sent: number;
+          skipped_reason: string | null;
+          started_at: string;
+          status: string;
+        };
+        Insert: {
+          daily_limit?: number | null;
+          due?: number;
+          error?: string | null;
+          failed?: number;
+          finished_at?: string | null;
+          id?: string;
+          sent?: number;
+          skipped_reason?: string | null;
+          started_at?: string;
+          status?: string;
+        };
+        Update: {
+          daily_limit?: number | null;
+          due?: number;
+          error?: string | null;
+          failed?: number;
+          finished_at?: string | null;
+          id?: string;
+          sent?: number;
+          skipped_reason?: string | null;
+          started_at?: string;
+          status?: string;
         };
         Relationships: [];
       };
@@ -581,6 +668,7 @@ export type Database = {
           click_count: number;
           contact_id: string;
           created_at: string;
+          failure_reason: string | null;
           first_clicked_at: string | null;
           follow_up_sequence: string | null;
           follow_up_step: number | null;
@@ -601,6 +689,7 @@ export type Database = {
           click_count?: number;
           contact_id: string;
           created_at?: string;
+          failure_reason?: string | null;
           first_clicked_at?: string | null;
           follow_up_sequence?: string | null;
           follow_up_step?: number | null;
@@ -621,6 +710,7 @@ export type Database = {
           click_count?: number;
           contact_id?: string;
           created_at?: string;
+          failure_reason?: string | null;
           first_clicked_at?: string | null;
           follow_up_sequence?: string | null;
           follow_up_step?: number | null;
@@ -1090,6 +1180,8 @@ export type Database = {
         Row: {
           bring_items: NonNullable<Json>;
           contact_id: string | null;
+          contact_linked_at: string | null;
+          contact_linked_by_name: string | null;
           created_at: string;
           created_by: string | null;
           customer_name: string | null;
@@ -1111,6 +1203,8 @@ export type Database = {
         Insert: {
           bring_items?: NonNullable<Json>;
           contact_id?: string | null;
+          contact_linked_at?: string | null;
+          contact_linked_by_name?: string | null;
           created_at?: string;
           created_by?: string | null;
           customer_name?: string | null;
@@ -1132,6 +1226,8 @@ export type Database = {
         Update: {
           bring_items?: NonNullable<Json>;
           contact_id?: string | null;
+          contact_linked_at?: string | null;
+          contact_linked_by_name?: string | null;
           created_at?: string;
           created_by?: string | null;
           customer_name?: string | null;
@@ -1174,11 +1270,52 @@ export type Database = {
           },
         ];
       };
+      statement_costs: {
+        Row: {
+          lines: NonNullable<Json>;
+          statement_id: string;
+          total_cost: number;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          lines?: NonNullable<Json>;
+          statement_id: string;
+          total_cost?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          lines?: NonNullable<Json>;
+          statement_id?: string;
+          total_cost?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "statement_costs_statement_id_fkey";
+            columns: ["statement_id"];
+            isOneToOne: true;
+            referencedRelation: "statements";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "statement_costs_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       statement_emails: {
         Row: {
           created_at: string;
           id: string;
+          kind: string;
           provider_message_id: string | null;
+          receipt_id: string | null;
           sent_by: string | null;
           sent_by_name: string | null;
           sent_to: string;
@@ -1189,7 +1326,9 @@ export type Database = {
         Insert: {
           created_at?: string;
           id?: string;
+          kind?: string;
           provider_message_id?: string | null;
+          receipt_id?: string | null;
           sent_by?: string | null;
           sent_by_name?: string | null;
           sent_to: string;
@@ -1200,7 +1339,9 @@ export type Database = {
         Update: {
           created_at?: string;
           id?: string;
+          kind?: string;
           provider_message_id?: string | null;
+          receipt_id?: string | null;
           sent_by?: string | null;
           sent_by_name?: string | null;
           sent_to?: string;
@@ -1209,6 +1350,13 @@ export type Database = {
           subject?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "statement_emails_receipt_id_fkey";
+            columns: ["receipt_id"];
+            isOneToOne: false;
+            referencedRelation: "statement_receipts";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "statement_emails_sent_by_fkey";
             columns: ["sent_by"];
@@ -1231,9 +1379,15 @@ export type Database = {
           balance: number;
           bill_to_details: string | null;
           bill_to_name: string;
+          cancel_reason: string | null;
+          cancelled_at: string | null;
+          cancelled_by: string | null;
+          confirmed_at: string | null;
+          confirmed_by: string | null;
           contact_id: string | null;
           created_at: string;
           created_by: string | null;
+          discount_amount: number;
           discounts: NonNullable<Json>;
           due_date: string | null;
           file_content_type: string | null;
@@ -1247,11 +1401,20 @@ export type Database = {
           line_items: NonNullable<Json>;
           next_due_date: string | null;
           original_no: string | null;
+          package_id: string | null;
+          pax: number | null;
           payments: NonNullable<Json>;
           quote_id: string | null;
           remarks: string | null;
+          service_type: string | null;
           soa_no: string;
+          status: string;
+          subtotal_amount: number;
+          tax_amount: number;
+          taxes: NonNullable<Json>;
           total_amount: number;
+          travel_end: string | null;
+          travel_start: string | null;
           updated_at: string;
         };
         Insert: {
@@ -1259,9 +1422,15 @@ export type Database = {
           balance?: never;
           bill_to_details?: string | null;
           bill_to_name: string;
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          confirmed_at?: string | null;
+          confirmed_by?: string | null;
           contact_id?: string | null;
           created_at?: string;
           created_by?: string | null;
+          discount_amount?: number;
           discounts?: NonNullable<Json>;
           due_date?: string | null;
           file_content_type?: string | null;
@@ -1275,11 +1444,20 @@ export type Database = {
           line_items?: NonNullable<Json>;
           next_due_date?: string | null;
           original_no?: string | null;
+          package_id?: string | null;
+          pax?: number | null;
           payments?: NonNullable<Json>;
           quote_id?: string | null;
           remarks?: string | null;
+          service_type?: string | null;
           soa_no?: string;
+          status?: string;
+          subtotal_amount?: number;
+          tax_amount?: number;
+          taxes?: NonNullable<Json>;
           total_amount?: number;
+          travel_end?: string | null;
+          travel_start?: string | null;
           updated_at?: string;
         };
         Update: {
@@ -1287,9 +1465,15 @@ export type Database = {
           balance?: never;
           bill_to_details?: string | null;
           bill_to_name?: string;
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          confirmed_at?: string | null;
+          confirmed_by?: string | null;
           contact_id?: string | null;
           created_at?: string;
           created_by?: string | null;
+          discount_amount?: number;
           discounts?: NonNullable<Json>;
           due_date?: string | null;
           file_content_type?: string | null;
@@ -1303,11 +1487,20 @@ export type Database = {
           line_items?: NonNullable<Json>;
           next_due_date?: string | null;
           original_no?: string | null;
+          package_id?: string | null;
+          pax?: number | null;
           payments?: NonNullable<Json>;
           quote_id?: string | null;
           remarks?: string | null;
+          service_type?: string | null;
           soa_no?: string;
+          status?: string;
+          subtotal_amount?: number;
+          tax_amount?: number;
+          taxes?: NonNullable<Json>;
           total_amount?: number;
+          travel_end?: string | null;
+          travel_start?: string | null;
           updated_at?: string;
         };
         Relationships: [
@@ -1326,10 +1519,103 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "statements_package_id_fkey";
+            columns: ["package_id"];
+            isOneToOne: false;
+            referencedRelation: "packages";
+            referencedColumns: ["id"];
+          },
+          {
             foreignKeyName: "statements_quote_id_fkey";
             columns: ["quote_id"];
             isOneToOne: false;
             referencedRelation: "quotes";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      statement_receipts: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          payment_id: string;
+          receipt_no: string;
+          statement_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          payment_id: string;
+          receipt_no?: string;
+          statement_id: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          payment_id?: string;
+          receipt_no?: string;
+          statement_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "statement_receipts_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "statement_receipts_statement_id_fkey";
+            columns: ["statement_id"];
+            isOneToOne: false;
+            referencedRelation: "statements";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      taxes: {
+        Row: {
+          created_at: string;
+          default_on: boolean;
+          id: string;
+          is_active: boolean;
+          name: string;
+          rate: number;
+          sort_order: number;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          default_on?: boolean;
+          id?: string;
+          is_active?: boolean;
+          name: string;
+          rate: number;
+          sort_order?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          default_on?: boolean;
+          id?: string;
+          is_active?: boolean;
+          name?: string;
+          rate?: number;
+          sort_order?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "taxes_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
         ];
@@ -1570,10 +1856,19 @@ export type Database = {
         Args: { p_limit: number };
         Returns: Database["public"]["Tables"]["meta_outbox"]["Row"][];
       };
+      contact_last_soa_email_at: { Args: { p_contact_id: string }; Returns: string | null };
+      contacts_with_details: {
+        Args: { p_emails: string[]; p_phone_keys: string[] };
+        Returns: { contact_id: string; created_at: string; matched_on: string }[];
+      };
       erase_contact: { Args: { p_contact_id: string }; Returns: Json };
       erase_contact_as: {
         Args: { p_action: string; p_actor_id: string | null; p_actor_name: string | null; p_contact_id: string };
         Returns: Json;
+      };
+      find_duplicate_contact: {
+        Args: { p_emails: string[]; p_exclude?: string | null; p_phones: string[] };
+        Returns: { contact_id: string; matched_on: string }[];
       };
       get_notification_recipients: {
         Args: Record<PropertyKey, never>;
@@ -1581,11 +1876,27 @@ export type Database = {
           email: string;
         }[];
       };
+      sales_dashboard: { Args: { p_from: string; p_to: string }; Returns: Json };
+      sales_trend: {
+        Args: { p_months?: number };
+        Returns: {
+          bookings: number;
+          collected: number;
+          month: string;
+          net_sales: number;
+          profit: number;
+          with_cost: number;
+        }[];
+      };
       has_module_permission: {
         Args: { action: string; module: string; uid: string };
         Returns: boolean;
       };
       is_admin: { Args: { uid: string }; Returns: boolean };
+      list_expired_travel_documents: {
+        Args: { p_days?: number; p_limit?: number };
+        Returns: { contact_id: string; id: string; storage_key: string }[];
+      };
       list_cleanup_candidates: { Args: { p_limit?: number; p_months: number }; Returns: string[] };
       link_messenger_by_token: {
         Args: { p_psid: string; p_token: string };
@@ -1626,6 +1937,8 @@ export type Database = {
         Args: { p_action: string; p_contact_ids: string[]; p_details?: Json };
         Returns: undefined;
       };
+      phone_key: { Args: { p_phone: string }; Returns: string | null };
+      use_document_request: { Args: { p_max: number; p_request_id: string }; Returns: boolean };
       record_follow_up_click: {
         Args: { p_target: string; p_token: string };
         Returns: {

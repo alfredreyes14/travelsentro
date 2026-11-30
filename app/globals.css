@@ -136,6 +136,15 @@
   html {
     @apply font-sans;
   }
+  /* iOS 26 Safari paints the area under its floating bottom toolbar (and
+     the overscroll bounce) with the page canvas color, not the footer's --
+     on the public site that left a white strip below the navy footer.
+     Giving <html> the footer color makes the canvas navy; <body> keeps its
+     own white background, so only the area past the page's end changes.
+     Scoped to pages that render the public footer, so admin is untouched. */
+  html:has(#site-footer) {
+    @apply bg-primary;
+  }
 }
 
 /* View Transitions (next.config.ts's experimental.viewTransition) -- the

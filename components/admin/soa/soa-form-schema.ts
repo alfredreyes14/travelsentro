@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { SERVICE_KEYS } from "@/lib/crm/services";
 import { computeSoaTotals, sumCents } from "@/lib/soa/totals";
 
 /** Whole centavos only -- 1234.5 and 1234.56 pass, 1234.567 doesn't. */
@@ -44,9 +45,49 @@ export const soaDiscountSchema = z
     path: ["value"],
   });
 
+/** How a payment was made. "" = not recorded (payments before tracking). */
+export const PAYMENT_METHODS = [
+  "cash",
+  "gcash",
+  "maya",
+  "bank_transfer",
+  "card",
+  "check",
+  "other",
+] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  cash: "Cash",
+  gcash: "GCash",
+  maya: "Maya",
+  bank_transfer: "Bank transfer",
+  card: "Card",
+  check: "Check",
+  other: "Other",
+};
+
 export const soaPaymentSchema = z.object({
+  // Stable id so a receipt stays tied to its payment. New rows get one in
+  // the browser; the save fills in any that are missing.
+  id: z.string().optional(),
   date: isoDate,
   amount: money.positive("Must be more than 0"),
+  method: z.union([z.enum(PAYMENT_METHODS), z.literal("")]).optional(),
+  reference: z.string().optional(),
+  // What the payment is for, printed on its Acknowledgement Receipt
+  // (e.g. "Downpayment – Boracay 3D2N").
+  purpose: z.string().max(200, "Keep it under 200 characters").optional(),
+});
+
+/**
+ * A tax ticked on this SOA, with the rate copied in when it was added --
+ * a later change on the tax settings page doesn't touch saved SOAs.
+ */
+export const soaTaxSchema = z.object({
+  taxId: z.string().min(1),
+  name: z.string().trim().min(1),
+  rate: z.number().positive().max(100),
 });
 
 /** One planned payment in an installment schedule. */
@@ -67,6 +108,25 @@ const soaHeaderShape = {
   issueDate: isoDate,
   dueDate: z.union([isoDate, z.literal("")]).optional(),
   remarks: z.string().optional(),
+  // Booking details (for sales reports; not printed except travel dates).
+  serviceType: z.union([z.enum(SERVICE_KEYS), z.literal("")]).optional(),
+  packageId: z.string().optional(),
+  travelStart: z.union([isoDate, z.literal("")]).optional(),
+  travelEnd: z.union([isoDate, z.literal("")]).optional(),
+  pax: z
+    .number()
+    .int("Use a whole number")
+    .positive("Must be at least 1")
+    .optional(),
+};
+
+const travelEndAfterStart = {
+  check: (v: { travelStart?: string; travelEnd?: string }) =>
+    !v.travelStart || !v.travelEnd || v.travelEnd >= v.travelStart,
+  params: {
+    message: "Return date can't be before the departure date",
+    path: ["travelEnd"],
+  },
 };
 
 const dueAfterIssue = {
@@ -86,8 +146,10 @@ export const soaFormSchema = z
     discounts: z.array(soaDiscountSchema),
     payments: z.array(soaPaymentSchema),
     installments: z.array(soaInstallmentSchema),
+    taxes: z.array(soaTaxSchema),
   })
   .refine(dueAfterIssue.check, dueAfterIssue.params)
+  .refine(travelEndAfterStart.check, travelEndAfterStart.params)
   .superRefine((values, ctx) => {
     // A schedule must add up to exactly what's billed, so "next due" and
     // the printed schedule never disagree with the total.
@@ -109,14 +171,16 @@ export const previousSoaFormSchema = z
     ...soaHeaderShape,
     originalNo: z.string().optional(),
     totalAmount: money.min(0, "Amount can't be negative"),
-    amountPaid: money.min(0, "Amount can't be negative"),
+    payments: z.array(soaPaymentSchema),
   })
-  .refine(dueAfterIssue.check, dueAfterIssue.params);
+  .refine(dueAfterIssue.check, dueAfterIssue.params)
+  .refine(travelEndAfterStart.check, travelEndAfterStart.params);
 
 export type SoaLineItem = z.infer<typeof soaLineItemSchema>;
 export type SoaDiscount = z.infer<typeof soaDiscountSchema>;
 export type SoaPayment = z.infer<typeof soaPaymentSchema>;
 export type SoaInstallment = z.infer<typeof soaInstallmentSchema>;
+export type SoaTax = z.infer<typeof soaTaxSchema>;
 export type SoaFormValues = z.infer<typeof soaFormSchema>;
 export type PreviousSoaFormValues = z.infer<typeof previousSoaFormSchema>;
 
@@ -128,8 +192,25 @@ export function todayInManila(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
 }
 
-export function emptySoaValues(): SoaFormValues {
+/** A fresh payment row's id; the save fills in any that are missing. */
+export function newPaymentId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : "";
+}
+
+const emptyBookingValues = {
+  serviceType: "" as const,
+  packageId: "",
+  travelStart: "",
+  travelEnd: "",
+  pax: undefined,
+};
+
+/** defaultTaxes: the taxes set to "on by default" on the tax settings page. */
+export function emptySoaValues(defaultTaxes: SoaTax[] = []): SoaFormValues {
   return {
+    ...emptyBookingValues,
     billToName: "",
     billToDetails: "",
     contactId: "",
@@ -141,12 +222,14 @@ export function emptySoaValues(): SoaFormValues {
     discounts: [],
     payments: [],
     installments: [],
+    taxes: defaultTaxes,
     remarks: "",
   };
 }
 
 export function emptyPreviousSoaValues(): PreviousSoaFormValues {
   return {
+    ...emptyBookingValues,
     billToName: "",
     billToDetails: "",
     contactId: "",
@@ -156,6 +239,6 @@ export function emptyPreviousSoaValues(): PreviousSoaFormValues {
     remarks: "",
     originalNo: "",
     totalAmount: undefined as unknown as number,
-    amountPaid: 0,
+    payments: [],
   };
 }

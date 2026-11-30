@@ -28,7 +28,12 @@ export async function buildSoaAttachment(
   }
 
   const content = await renderSoaPdf(
-    { soaNo: soa.soa_no, quoteNo: soa.quoteNo, values: statementToPrintValues(soa) },
+    {
+      soaNo: soa.soa_no,
+      quoteNo: soa.quoteNo,
+      values: statementToPrintValues(soa),
+      cancelled: soa.status === "cancelled",
+    },
     logoSrc
   );
   return { filename: `${soa.soa_no}.pdf`, content, contentType: "application/pdf" };

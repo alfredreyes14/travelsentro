@@ -5,10 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format, formatDistanceToNow } from "date-fns";
 import {
+  FileTextIcon,
   MailIcon,
   MessageSquareIcon,
   MousePointerClickIcon,
   PhoneIcon,
+  ReceiptTextIcon,
   Trash2Icon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -41,6 +43,7 @@ import {
   FOLLOW_UP_STEP_COUNT,
   type FollowUpSequence,
 } from "@/lib/follow-ups/templates";
+import { formatPeso } from "@/lib/soa/totals";
 import { useCan } from "@/components/admin/permissions-provider";
 
 export type CrmDetailInquiry = {
@@ -77,10 +80,35 @@ export type CrmDetailContactLog = {
   logged_by_name: string | null;
 };
 
+/** A quote linked to this contact; dated when it was linked. */
+export type CrmDetailQuoteLink = {
+  id: string;
+  quoteNo: string;
+  title: string;
+  pricePerPax: number;
+  /** When it was linked (or created for this contact). */
+  created_at: string;
+  linked_by_name: string | null;
+};
+
+/** One email of one of this contact's SOAs (statement_emails). */
+export type CrmDetailSoaEmail = {
+  id: string;
+  soaId: string;
+  soaNo: string;
+  sentTo: string;
+  subject: string;
+  status: "sent" | "failed";
+  created_at: string;
+  sent_by_name: string | null;
+};
+
 type ActivityItem =
   | ({ kind: "inquiry" } & CrmDetailInquiry)
   | ({ kind: "message" } & CrmDetailMessage)
-  | ({ kind: "log" } & CrmDetailContactLog);
+  | ({ kind: "log" } & CrmDetailContactLog)
+  | ({ kind: "quote" } & CrmDetailQuoteLink)
+  | ({ kind: "soa_email" } & CrmDetailSoaEmail);
 
 function DeleteLogButton({ contactId, logId }: { contactId: string; logId: string }) {
   const router = useRouter();
@@ -114,23 +142,32 @@ function DeleteLogButton({ contactId, logId }: { contactId: string; logId: strin
   );
 }
 
-/** A contact's inquiries, sent messages and logged contacts, newest first. */
+/**
+ * A contact's inquiries, sent messages, logged contacts, linked quotes and
+ * SOA emails, newest first.
+ */
 export function ContactActivity({
   contactId,
   inquiries,
   messages,
   contactLogs,
+  quoteLinks = [],
+  soaEmails = [],
 }: {
   contactId: string;
   inquiries: CrmDetailInquiry[];
   messages: CrmDetailMessage[];
   contactLogs: CrmDetailContactLog[];
+  quoteLinks?: CrmDetailQuoteLink[];
+  soaEmails?: CrmDetailSoaEmail[];
 }) {
   const canDelete = useCan("leads", "delete");
   const activity: ActivityItem[] = [
     ...inquiries.map((i) => ({ kind: "inquiry" as const, ...i })),
     ...messages.map((m) => ({ kind: "message" as const, ...m })),
     ...contactLogs.map((l) => ({ kind: "log" as const, ...l })),
+    ...quoteLinks.map((q) => ({ kind: "quote" as const, ...q })),
+    ...soaEmails.map((e) => ({ kind: "soa_email" as const, ...e })),
   ].sort(
     (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
   );
@@ -143,7 +180,7 @@ export function ContactActivity({
 
       {activity.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No inquiries, messages or logged contacts yet.
+          No inquiries, messages, quotes or logged contacts yet.
         </p>
       ) : (
         <ol className="flex flex-col gap-6">
@@ -211,6 +248,10 @@ export function ContactActivity({
                       </span>
                     ) : null}
                   </>
+                ) : item.kind === "quote" ? (
+                  <QuoteLinkEntry item={item} />
+                ) : item.kind === "soa_email" ? (
+                  <SoaEmailEntry item={item} />
                 ) : item.kind === "log" ? (
                   <>
                     <div className="flex items-center gap-2">
@@ -278,6 +319,59 @@ export function ContactActivity({
         </ol>
       )}
     </div>
+  );
+}
+
+function QuoteLinkEntry({ item }: { item: CrmDetailQuoteLink }) {
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <FileTextIcon className="size-4 text-muted-foreground" />
+        <span className="text-sm text-muted-foreground">Quote linked</span>
+      </div>
+      <p className="text-base leading-[1.5]">
+        <Link
+          href={`/admin/quotes/${item.id}`}
+          className="font-semibold text-primary underline-offset-4 hover:underline"
+        >
+          {item.quoteNo}
+        </Link>{" "}
+        · {item.title} · {formatPeso(item.pricePerPax)} per pax
+      </p>
+      <p className="text-sm text-muted-foreground">
+        Linked by {item.linked_by_name ?? "a staff member"}
+      </p>
+    </>
+  );
+}
+
+function SoaEmailEntry({ item }: { item: CrmDetailSoaEmail }) {
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <ReceiptTextIcon className="size-4 text-muted-foreground" />
+        <span className="text-sm text-muted-foreground">
+          SOA emailed to {item.sentTo}
+        </span>
+      </div>
+      <p className="text-base leading-[1.5]">
+        <Link
+          href={`/admin/soa/${item.soaId}`}
+          className="font-semibold text-primary underline-offset-4 hover:underline"
+        >
+          {item.soaNo}
+        </Link>{" "}
+        · {item.subject}
+      </p>
+      {item.status === "failed" ? (
+        <Badge variant="destructive" className="w-fit">
+          Failed to send
+        </Badge>
+      ) : null}
+      <p className="text-sm text-muted-foreground">
+        Sent by {item.sent_by_name ?? "a staff member"}
+      </p>
+    </>
   );
 }
 

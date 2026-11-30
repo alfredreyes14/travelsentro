@@ -22,6 +22,19 @@ export type SoaQuoteOption = {
   contactId: string | null;
 };
 
+export type SoaPackageOption = {
+  id: string;
+  name: string;
+};
+
+/** A tax from the tax settings page, as offered on the SOA form. */
+export type SoaTaxOption = {
+  id: string;
+  name: string;
+  rate: number;
+  defaultOn: boolean;
+};
+
 export type SoaVoucherOption = {
   id: string;
   title: string;
@@ -43,9 +56,18 @@ export async function loadSoaFormOptions(
   contacts: SoaContactOption[];
   vouchers: SoaVoucherOption[];
   quotes: SoaQuoteOption[];
+  packages: SoaPackageOption[];
+  taxes: SoaTaxOption[];
   existingTags: string[];
 }> {
-  const [contactsResult, vouchersResult, tagsResult, quotesResult] = await Promise.all([
+  const [
+    contactsResult,
+    vouchersResult,
+    tagsResult,
+    quotesResult,
+    packagesResult,
+    taxesResult,
+  ] = await Promise.all([
     supabase.from("contacts").select("id, name, email, phone, client_type").order("name"),
     supabase
       .from("vouchers")
@@ -57,11 +79,20 @@ export async function loadSoaFormOptions(
       .from("quotes")
       .select("id, quote_no, title, customer_name, contact_id")
       .order("updated_at", { ascending: false }),
+    supabase.from("packages").select("id, name").order("name"),
+    supabase
+      .from("taxes")
+      .select("id, name, rate, default_on")
+      .eq("is_active", true)
+      .order("sort_order")
+      .order("name"),
   ]);
 
   if (contactsResult.error) logError("Failed to load contacts", contactsResult.error);
   if (vouchersResult.error) logError("Failed to load vouchers", vouchersResult.error);
   if (quotesResult.error) logError("Failed to load quotes", quotesResult.error);
+  if (packagesResult.error) logError("Failed to load packages", packagesResult.error);
+  if (taxesResult.error) logError("Failed to load taxes", taxesResult.error);
 
   return {
     contacts: (contactsResult.data ?? []).map((row) => ({
@@ -78,6 +109,13 @@ export async function loadSoaFormOptions(
       title: row.title,
       customerName: row.customer_name,
       contactId: row.contact_id,
+    })),
+    packages: (packagesResult.data ?? []).map((row) => ({ id: row.id, name: row.name })),
+    taxes: (taxesResult.data ?? []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      rate: Number(row.rate),
+      defaultOn: row.default_on,
     })),
     vouchers: (vouchersResult.data ?? []).map((row) => ({
       id: row.id,

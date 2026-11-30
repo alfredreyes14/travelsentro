@@ -12,7 +12,7 @@ import { signContactId } from "@/lib/unsubscribe-token";
 
 import { buildTrackedUrl } from "./links";
 import { toFollowUpSequence, type FollowUpSequence } from "./templates";
-import { logError } from "@/lib/log";
+import { logError, redact } from "@/lib/log";
 
 /**
  * The one send path for follow-ups, shared by staff actions
@@ -57,7 +57,7 @@ export type FollowUpSmsItem = {
 };
 
 type MessageRow = {
-  /** Not stored: why the send failed, for logs and the summary. */
+  /** Why the send failed: logged, returned in the summary, and stored redacted. */
   failure_reason?: string;
 
   contact_id: string;
@@ -144,10 +144,23 @@ export async function latestPackageNames(
   return names;
 }
 
-function toStoredRow(row: MessageRow): Omit<MessageRow, "failure_reason"> {
-  const stored = { ...row };
-  delete stored.failure_reason;
-  return stored;
+const MAX_FAILURE_REASON_LENGTH = 500;
+
+type StoredRow = Omit<MessageRow, "failure_reason"> & { failure_reason?: string | null };
+
+/** The messages row, with the failure reason redacted (no emails or numbers). */
+function toStoredRow(row: MessageRow): StoredRow {
+  return {
+    ...row,
+    failure_reason: row.failure_reason
+      ? redact(row.failure_reason).slice(0, MAX_FAILURE_REASON_LENGTH)
+      : null,
+  };
+}
+
+/** PostgREST / Postgres errors for a column the database doesn't have yet. */
+function isMissingColumnError(error: { code?: string } | null): boolean {
+  return error?.code === "PGRST204" || error?.code === "42703";
 }
 
 async function logAndAdvance(
@@ -170,10 +183,25 @@ async function logAndAdvance(
     });
   }
 
-  const { data, error } = await supabase
+  const stored = rows.map(toStoredRow);
+  let { data, error } = await supabase
     .from("messages")
-    .insert(rows.map(toStoredRow))
+    .insert(stored)
     .select("id, status");
+  if (isMissingColumnError(error)) {
+    // Code deployed before the follow_up_log migration ran: still log the
+    // send (step counting depends on it), just without the reason.
+    ({ data, error } = await supabase
+      .from("messages")
+      .insert(
+        stored.map((row) => {
+          const withoutReason = { ...row };
+          delete withoutReason.failure_reason;
+          return withoutReason;
+        })
+      )
+      .select("id, status"));
+  }
   if (error) {
     // The messages went out; only the log failed. Clicks on their links
     // still reach the chat (the route redirects unknown tokens too).

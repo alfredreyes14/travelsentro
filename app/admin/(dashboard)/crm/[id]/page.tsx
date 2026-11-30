@@ -6,6 +6,8 @@ import { can, isAdmin } from "@/lib/auth/permissions";
 import { logActivity } from "@/lib/privacy/activity";
 import { createClient } from "@/lib/supabase/server";
 import { ContactDocumentsCard } from "@/components/admin/contact-documents-card";
+import { TravelDocumentsCard } from "@/components/admin/travel-documents-card";
+import { isRequestOpen } from "@/lib/documents/request-status";
 import { ContactQuotesCard } from "@/components/admin/contact-quotes-card";
 import { ContactSoaCard } from "@/components/admin/contact-soa-card";
 import { CrmDetail, type CrmDetailContact } from "@/components/admin/crm-detail";
@@ -17,6 +19,8 @@ import type {
   CrmDetailContactLog,
   CrmDetailInquiry,
   CrmDetailMessage,
+  CrmDetailQuoteLink,
+  CrmDetailSoaEmail,
 } from "@/components/admin/contact-activity";
 import {
   contactRowToFormValues,
@@ -35,6 +39,7 @@ import {
   toFollowUpSequence,
 } from "@/lib/follow-ups/templates";
 import type { Database } from "@/types/database";
+import { toSoaStatus } from "@/lib/soa/status";
 import { logError } from "@/lib/log";
 
 export const metadata: Metadata = {
@@ -87,7 +92,7 @@ export default async function CrmContactPage({
   const { id } = await params;
   const supabase = await createClient();
 
-  const [contactResult, tagsResult, progressResult, chatsResult] = await Promise.all([
+  const [contactResult, tagsResult, progressResult, chatsResult, soaEmailAtResult] = await Promise.all([
     supabase
       .from("contacts")
       .select(
@@ -111,6 +116,9 @@ export default async function CrmContactPage({
       .or(`contact_id.eq.${id},contact_id.is.null`)
       .order("last_inbound_at", { ascending: false, nullsFirst: false })
       .limit(50),
+    // The latest SOA email counts as a contact. A date only, so it's the
+    // same for staff without SOA View.
+    supabase.rpc("contact_last_soa_email_at", { p_contact_id: id }),
   ]);
 
   if (contactResult.error || !contactResult.data) notFound();
@@ -241,33 +249,47 @@ export default async function CrmContactPage({
     logged_by_name: log.logged_by_name,
   }));
 
-  // Same rule as the contact_last_activity view: a sent email/SMS or a
-  // logged contact, whichever is latest. Both lists are newest first.
+  // Same rule as the contact_last_activity view: a sent email/SMS, a
+  // logged contact or a sent SOA email, whichever is latest. Both lists
+  // are newest first.
+  if (soaEmailAtResult.error) {
+    logError("Failed to load the latest SOA email date", soaEmailAtResult.error);
+  }
   const lastSent = detailMessages.find((m) => m.status === "sent");
   const lastLog = detailContactLogs[0];
+  const lastSoaEmailAt = soaEmailAtResult.data ?? null;
   const lastContact =
-    lastSent &&
-    (!lastLog || new Date(lastSent.created_at).getTime() > new Date(lastLog.created_at).getTime())
-      ? { at: lastSent.created_at, via: { email: "email", sms: "SMS", messenger: "Messenger" }[lastSent.channel] }
-      : lastLog
-        ? { at: lastLog.created_at, via: CONTACT_LOG_CHANNEL_LABELS[lastLog.channel] }
-        : null;
+    [
+      lastSent && {
+        at: lastSent.created_at,
+        via: { email: "email", sms: "SMS", messenger: "Messenger" }[lastSent.channel],
+      },
+      lastLog && { at: lastLog.created_at, via: CONTACT_LOG_CHANNEL_LABELS[lastLog.channel] },
+      lastSoaEmailAt && { at: lastSoaEmailAt, via: "SOA email" },
+    ]
+      .filter((entry): entry is { at: string; via: string } => Boolean(entry))
+      .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())[0] ?? null;
 
   // Quotes are readable only with Quotes View (RLS), so the card is not
-  // rendered at all for anyone else. B2C only, per the spec.
+  // rendered at all for anyone else. B2C only, per the spec. Linked quotes
+  // also go in the Activity timeline (any client type: a B2C lead converted
+  // to B2B keeps its quotes).
   let quotesSlot: React.ReactNode = null;
-  if (clientType === "b2c" && can(profile, "quotes", "read")) {
+  let quoteLinks: CrmDetailQuoteLink[] = [];
+  if (can(profile, "quotes", "read")) {
     const [linkedResult, unlinkedResult] = await Promise.all([
       supabase
         .from("quotes")
-        .select("id, quote_no, title, price_per_pax, updated_at")
+        .select("id, quote_no, title, price_per_pax, updated_at, created_at, contact_linked_at, contact_linked_by_name")
         .eq("contact_id", id)
         .order("updated_at", { ascending: false }),
-      supabase
-        .from("quotes")
-        .select("id, quote_no, title, customer_name")
-        .is("contact_id", null)
-        .order("updated_at", { ascending: false }),
+      clientType === "b2c"
+        ? supabase
+            .from("quotes")
+            .select("id, quote_no, title, customer_name")
+            .is("contact_id", null)
+            .order("updated_at", { ascending: false })
+        : Promise.resolve({ data: [], error: null }),
     ]);
     if (linkedResult.error) {
       logError("Failed to load linked quotes", linkedResult.error);
@@ -276,7 +298,16 @@ export default async function CrmContactPage({
       logError("Failed to load unlinked quotes", unlinkedResult.error);
     }
 
-    quotesSlot = (
+    quoteLinks = (linkedResult.data ?? []).map((quote) => ({
+      id: quote.id,
+      quoteNo: quote.quote_no,
+      title: quote.title,
+      pricePerPax: quote.price_per_pax,
+      created_at: quote.contact_linked_at ?? quote.created_at,
+      linked_by_name: quote.contact_linked_by_name,
+    }));
+
+    if (clientType === "b2c") quotesSlot = (
       <ContactQuotesCard
         contactId={id}
         quotes={(linkedResult.data ?? []).map((quote) => ({
@@ -298,11 +329,14 @@ export default async function CrmContactPage({
 
   // Statements of Account, for B2C and B2B alike. Needs SOA View.
   let soaSlot: React.ReactNode = null;
+  let soaEmails: CrmDetailSoaEmail[] = [];
   if (can(profile, "soa", "read")) {
     const [linkedResult, unlinkedResult] = await Promise.all([
       supabase
         .from("statements")
-        .select("id, soa_no, kind, original_no, issue_date, total_amount, balance, next_due_date")
+        .select(
+          "id, soa_no, kind, status, original_no, issue_date, total_amount, balance, next_due_date, statement_emails(id, sent_to, subject, status, sent_by_name, created_at)"
+        )
         .eq("contact_id", id)
         .order("issue_date", { ascending: false }),
       supabase
@@ -318,6 +352,20 @@ export default async function CrmContactPage({
       logError("Failed to load unlinked statements", unlinkedResult.error);
     }
 
+    // Every send of a linked SOA, sent or failed, goes in the timeline.
+    soaEmails = (linkedResult.data ?? []).flatMap((soa) =>
+      (soa.statement_emails ?? []).map((email) => ({
+        id: email.id,
+        soaId: soa.id,
+        soaNo: soa.soa_no,
+        sentTo: email.sent_to,
+        subject: email.subject,
+        status: email.status === "failed" ? ("failed" as const) : ("sent" as const),
+        created_at: email.created_at,
+        sent_by_name: email.sent_by_name,
+      }))
+    );
+
     soaSlot = (
       <ContactSoaCard
         contactId={id}
@@ -325,6 +373,7 @@ export default async function CrmContactPage({
           id: soa.id,
           soaNo: soa.soa_no,
           isPrevious: soa.kind === "previous",
+          status: toSoaStatus(soa.status),
           originalNo: soa.original_no,
           issueDate: soa.issue_date,
           total: Number(soa.total_amount),
@@ -348,6 +397,7 @@ export default async function CrmContactPage({
       .from("contact_documents")
       .select("id, file_name, size_bytes, uploaded_by_name, created_at")
       .eq("contact_id", id)
+      .eq("kind", "contract")
       .order("created_at", { ascending: false });
     if (documentsError) {
       logError("Failed to load documents", documentsError);
@@ -368,17 +418,72 @@ export default async function CrmContactPage({
     );
   }
 
+  // Passport copies and visa documents, for every lead.
+  const [travelDocsResult, requestsResult] = await Promise.all([
+    supabase
+      .from("contact_documents")
+      .select("id, file_name, size_bytes, uploaded_by_name, uploaded_by_customer, created_at")
+      .eq("contact_id", id)
+      .eq("kind", "travel")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("document_requests")
+      .select("id, created_at, created_by_name, expires_at, disabled_at, upload_count")
+      .eq("contact_id", id)
+      .order("created_at", { ascending: false })
+      .limit(20),
+  ]);
+  if (travelDocsResult.error) logError("Failed to load travel documents", travelDocsResult.error);
+  if (requestsResult.error) logError("Failed to load document requests", requestsResult.error);
+  const travelDocumentsSlot = (
+    <TravelDocumentsCard
+      contactId={id}
+      canEdit={canEdit}
+      tripEndDate={contact.trip_end_date}
+      documents={(travelDocsResult.data ?? []).map((document) => ({
+        id: document.id,
+        fileName: document.file_name,
+        sizeBytes: document.size_bytes,
+        uploadedByName: document.uploaded_by_name,
+        uploadedByCustomer: document.uploaded_by_customer,
+        createdAt: document.created_at,
+      }))}
+      requests={(requestsResult.data ?? []).map((request) => ({
+        id: request.id,
+        createdAt: request.created_at,
+        createdByName: request.created_by_name,
+        expiresAt: request.expires_at,
+        uploadCount: request.upload_count,
+        open: isRequestOpen(request),
+      }))}
+    />
+  );
+
   // "Delete this customer" (admins only) says what goes and what stays.
-  let deleteCustomer: { quotes: number; statements: number } | undefined;
+  let deleteCustomer: { quotes: number; statements: number; keptSales: number } | undefined;
   if (isAdmin(profile)) {
-    const [quoteCount, statementCount] = await Promise.all([
+    // Kept as sales records: confirmed, confirmed once then cancelled, or
+    // with a receipt (20261202140000_keep_cancelled_sales_on_erase.sql).
+    const [quoteCount, statementRows] = await Promise.all([
       supabase.from("quotes").select("id", { count: "exact", head: true }).eq("contact_id", id),
-      supabase.from("statements").select("id", { count: "exact", head: true }).eq("contact_id", id),
+      supabase.from("statements").select("status, confirmed_at, statement_receipts(id)").eq("contact_id", id),
     ]);
-    if (quoteCount.error || statementCount.error) {
-      logError("Failed to count linked quotes and statements", quoteCount.error ?? statementCount.error);
+    if (quoteCount.error || statementRows.error) {
+      logError("Failed to count linked quotes and statements", quoteCount.error ?? statementRows.error);
     }
-    deleteCustomer = { quotes: quoteCount.count ?? 0, statements: statementCount.count ?? 0 };
+    const rows = (statementRows.data ?? []) as {
+      status: string;
+      confirmed_at: string | null;
+      statement_receipts: unknown[] | null;
+    }[];
+    const kept = rows.filter(
+      (s) => s.status === "confirmed" || s.confirmed_at || (s.statement_receipts ?? []).length > 0
+    ).length;
+    deleteCustomer = {
+      quotes: quoteCount.count ?? 0,
+      statements: rows.length - kept,
+      keptSales: kept,
+    };
   }
 
   return (
@@ -393,11 +498,14 @@ export default async function CrmContactPage({
       followUpProgress={followUpProgress}
       messengerSlot={messengerSlot}
       contactLogs={detailContactLogs}
+      quoteLinks={quoteLinks}
+      soaEmails={soaEmails}
       lastContact={lastContact}
       canEdit={canEdit}
       quotesSlot={quotesSlot}
       documentsSlot={documentsSlot}
       soaSlot={soaSlot}
+      travelDocumentsSlot={travelDocumentsSlot}
     />
   );
 }

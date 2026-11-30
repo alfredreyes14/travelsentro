@@ -56,7 +56,12 @@ export async function GET(
   let buffer: Buffer;
   try {
     buffer = await renderSoaPdf(
-      { soaNo: soa.soa_no, quoteNo: soa.quoteNo, values: statementToPrintValues(soa) },
+      {
+        soaNo: soa.soa_no,
+        quoteNo: soa.quoteNo,
+        values: statementToPrintValues(soa),
+        cancelled: soa.status === "cancelled",
+      },
       logoSrc
     );
   } catch (err) {

@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
+import { format, parseISO } from "date-fns";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { FileTextIcon, XIcon } from "lucide-react";
@@ -15,19 +16,28 @@ import {
 import {
   emptyPreviousSoaValues,
   previousSoaFormSchema,
+  todayInManila,
   type PreviousSoaFormValues,
 } from "./soa-form-schema";
+import { SoaPaymentsFields } from "./soa-fields";
+import { SoaReceiptButton, type SoaReceiptInfo } from "./soa-receipt-button";
+import { useRemoveConfirmation } from "@/components/admin/itinerary-fields/remove-confirmation";
 import {
   SoaActionBar,
   SoaBillToFields,
+  SoaBookingFields,
   SoaRemarksField,
   SoaSection,
   type SoaEmailDefaults,
 } from "./soa-shared";
 import { DOCUMENT_ACCEPT, checkDocument, formatBytes } from "@/lib/crm/documents";
 import type { SoaFileChange } from "@/lib/soa/files";
-import type { SoaContactOption, SoaQuoteOption } from "@/lib/soa/soa-options";
-import { formatPeso } from "@/lib/soa/totals";
+import type {
+  SoaContactOption,
+  SoaPackageOption,
+  SoaQuoteOption,
+} from "@/lib/soa/soa-options";
+import { formatPeso, sumCents } from "@/lib/soa/totals";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -99,18 +109,22 @@ export function PreviousSoaForm({
   savedFile,
   contacts,
   quotes,
+  packages,
   existingTags,
   canCreateContact,
   emailDefaults,
+  receipts,
 }: {
   soaId?: string;
   defaultValues?: PreviousSoaFormValues;
   savedFile?: SavedSoaFile | null;
   contacts: SoaContactOption[];
   quotes: SoaQuoteOption[];
+  packages: SoaPackageOption[];
   existingTags: string[];
   canCreateContact: boolean;
   emailDefaults?: SoaEmailDefaults;
+  receipts?: SoaReceiptInfo;
 }) {
   const canSave = useCan("soa", soaId ? "update" : "create");
   const router = useRouter();
@@ -124,9 +138,11 @@ export function PreviousSoaForm({
     defaultValues: defaultValues ?? emptyPreviousSoaValues(),
   });
 
-  const [total, paid] = useWatch({ control: form.control, name: ["totalAmount", "amountPaid"] });
-  const balance =
-    (Number.isFinite(total) ? total : 0) - (Number.isFinite(paid) ? paid : 0);
+  const { requestRemove, dialog: removeDialog } = useRemoveConfirmation("statement");
+  const [total, payments] = useWatch({ control: form.control, name: ["totalAmount", "payments"] });
+  const paid = sumCents((payments ?? []).map((p) => p.amount)) / 100;
+  const balance = (Number.isFinite(total) ? total : 0) - paid;
+  const dueDate = useWatch({ control: form.control, name: "dueDate" });
 
   const shownFile = pickedFile
     ? { name: pickedFile.name, sizeBytes: pickedFile.size }
@@ -211,6 +227,13 @@ export function PreviousSoaForm({
             />
           </SoaSection>
 
+          <SoaSection
+            title="Booking details"
+            description="For the sales dashboard."
+          >
+            <SoaBookingFields packages={packages} />
+          </SoaSection>
+
           <SoaSection title="Amounts">
             <FormField
               control={form.control}
@@ -226,38 +249,56 @@ export function PreviousSoaForm({
                 </FormItem>
               )}
             />
-            <div className="grid grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="totalAmount"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Total amount</FormLabel>
-                    <FormControl>
-                      <Input {...moneyInputProps(field)} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="amountPaid"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Amount paid</FormLabel>
-                    <FormControl>
-                      <Input {...moneyInputProps(field)} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
+            <FormField
+              control={form.control}
+              name="totalAmount"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Total amount</FormLabel>
+                  <FormControl>
+                    <Input {...moneyInputProps(field)} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            {paid > 0 ? (
+              <div className="flex items-baseline justify-between px-3 text-sm">
+                <span>Payments received</span>
+                <span className="tabular-nums">{formatPeso(-paid)}</span>
+              </div>
+            ) : null}
             <div className="flex items-baseline justify-between rounded-lg bg-primary px-3 py-2 font-semibold text-primary-foreground">
               <span>{balance < 0 ? "Credit balance" : "Balance due"}</span>
               <span className="tabular-nums">{formatPeso(Math.abs(balance))}</span>
             </div>
+            {balance > 0 && dueDate ? (
+              <p className="px-3 text-sm text-muted-foreground">
+                Due {format(parseISO(dueDate), "MMM d, yyyy")}
+              </p>
+            ) : null}
+          </SoaSection>
+
+          <SoaSection
+            title="Payments received"
+            description="Add each payment with the date the customer actually paid, so the sales dashboard puts it in the right month."
+          >
+            <SoaPaymentsFields
+              onRequestRemove={requestRemove}
+              defaultDate={todayInManila}
+              renderPaymentActions={
+                soaId && receipts
+                  ? (paymentId) => (
+                      <SoaReceiptButton
+                        soaId={soaId}
+                        paymentId={paymentId}
+                        info={receipts}
+                        isDirty={form.formState.isDirty || fileChanged}
+                      />
+                    )
+                  : undefined
+              }
+            />
           </SoaSection>
 
           <SoaSection
@@ -305,6 +346,8 @@ export function PreviousSoaForm({
             <SoaRemarksField />
           </SoaSection>
         </fieldset>
+
+        {removeDialog}
 
         <SoaActionBar
           soaId={soaId}

@@ -26,7 +26,9 @@ import {
 } from "../lib/soa/soa-row";
 import { isSoaFileKey } from "../lib/soa/files";
 import { soaEmailSchema } from "../lib/soa/email-schema";
-import { renderSoaPdf } from "../lib/pdf/soa-pdf";
+import { renderReceiptPdf, renderSoaPdf } from "../lib/pdf/soa-pdf";
+import { pesoAmountInWords } from "../lib/soa/amount-in-words";
+import { computeProfit, costTotal } from "../lib/soa/costs";
 import { SAMPLE } from "./verify-soa-sample";
 import { isBlankSoaLineItem, mapPosterToSoaLineItems } from "../lib/soa/poster-mapping";
 import type { PosterExtraction } from "../lib/packages/poster-prompt";
@@ -157,7 +159,10 @@ const PREVIOUS = {
   remarks: "",
   originalNo: "2025-0142",
   totalAmount: 154000.5,
-  amountPaid: 50000,
+  payments: [
+    { id: "p-1", date: "2025-08-05", amount: 30000, method: "gcash" as const, reference: "123" },
+    { id: "p-2", date: "2025-08-20", amount: 20000, method: "" as const, reference: "" },
+  ],
 };
 
 function checkPreviousRoundTrip(): void {
@@ -167,7 +172,10 @@ function checkPreviousRoundTrip(): void {
     "previous SOA values survive the row round trip and keep their amounts",
     previousSoaFormSchema.safeParse(back).success &&
       back.totalAmount === 154000.5 &&
-      back.amountPaid === 50000 &&
+      back.payments.length === 2 &&
+      back.payments[0].id === "p-1" &&
+      back.payments[0].method === "gcash" &&
+      stored.amount_paid === 50000 &&
       back.originalNo === "2025-0142" &&
       JSON.stringify(stored.line_items) === "[]",
     JSON.stringify(back)
@@ -189,10 +197,161 @@ function checkPreviousPrint(): void {
 function checkPreviousSchema(): void {
   const bad = [
     ["missing total", { ...PREVIOUS, totalAmount: undefined }],
-    ["negative paid", { ...PREVIOUS, amountPaid: -1 }],
+    ["negative payment", { ...PREVIOUS, payments: [{ date: "2025-08-05", amount: -1 }] }],
+    ["undated payment", { ...PREVIOUS, payments: [{ date: "", amount: 5 }] }],
   ] as const;
   const accepted = bad.filter(([, v]) => previousSoaFormSchema.safeParse(v).success).map(([n]) => n);
   record("previous SOA schema rejects bad amounts", accepted.length === 0, accepted.join(", ") || "all rejected");
+}
+
+function checkTaxes(): void {
+  // Subtotal 2,000; 10% discount = 200; taxable 1,800; VAT 12% = 216.
+  const values = {
+    ...SAMPLE,
+    lineItems: [{ description: "Tour", quantity: 2, unitPrice: 1000 }],
+    discounts: [{ source: "discount" as const, label: "Promo", type: "percent" as const, value: 10 }],
+    payments: [],
+    taxes: [{ taxId: "vat", name: "VAT", rate: 12 }],
+  };
+  const t = computeSoaTotals(values);
+  record(
+    "a tax is worked out after discounts and added on top",
+    t.taxableAmount === 1800 && t.totalTax === 216 && t.total === 2016,
+    JSON.stringify(t)
+  );
+
+  const row = soaValuesToRow(values);
+  record(
+    "stored parts add up: total = subtotal - discount + tax",
+    row.subtotal_amount === 2000 &&
+      row.discount_amount === 200 &&
+      row.tax_amount === 216 &&
+      row.total_amount === 2016 &&
+      Math.round(Number(row.subtotal_amount) * 100) -
+        Math.round(Number(row.discount_amount) * 100) +
+        Math.round(Number(row.tax_amount) * 100) ===
+        Math.round(Number(row.total_amount) * 100),
+    JSON.stringify({ s: row.subtotal_amount, d: row.discount_amount, t: row.tax_amount })
+  );
+
+  // Rounding: each tax rounds to the centavo on its own.
+  const odd = computeSoaTotals({
+    lineItems: [{ quantity: 1, unitPrice: 333.33 }],
+    discounts: [],
+    payments: [],
+    taxes: [{ rate: 12 }, { rate: 0.5 }],
+  });
+  record(
+    "taxes round per tax to the centavo",
+    odd.taxAmounts[0] === 40 && odd.taxAmounts[1] === 1.67 && odd.total === 375,
+    JSON.stringify(odd.taxAmounts)
+  );
+
+  const schedule = {
+    ...values,
+    installments: [{ dueDate: "2026-12-01", label: "", amount: 2000 }],
+  };
+  record(
+    "installments must add up to the total including tax",
+    !soaFormSchema.safeParse(schedule).success &&
+      soaFormSchema.safeParse({
+        ...schedule,
+        installments: [{ dueDate: "2026-12-01", label: "", amount: 2016 }],
+      }).success,
+    "checked"
+  );
+}
+
+function checkPaymentIds(): void {
+  const row = soaValuesToRow({
+    ...SAMPLE,
+    payments: [
+      { id: "keep-me", date: "2026-11-01", amount: 10 },
+      { date: "2026-11-02", amount: 5 },
+    ],
+  });
+  const stored = row.payments as Array<{ id: string }>;
+  record(
+    "payment ids are kept, and missing ones are filled in",
+    stored[0].id === "keep-me" && typeof stored[1].id === "string" && stored[1].id.length > 0,
+    JSON.stringify(stored)
+  );
+}
+
+function checkPaymentPurpose(): void {
+  const row = soaValuesToRow({
+    ...SAMPLE,
+    payments: [
+      { id: "a", date: "2026-11-01", amount: 10, purpose: "  Downpayment  " },
+      { id: "b", date: "2026-11-02", amount: 5, purpose: "   " },
+    ],
+  });
+  const stored = row.payments as Array<{ purpose?: string }>;
+  const tooLong = soaFormSchema.safeParse({
+    ...SAMPLE,
+    payments: [{ id: "c", date: "2026-11-01", amount: 10, purpose: "x".repeat(201) }],
+  });
+  record(
+    "payment 'For' is trimmed, left out when blank, and capped at 200 characters",
+    stored[0].purpose === "Downpayment" && !("purpose" in stored[1]) && !tooLong.success,
+    JSON.stringify(stored)
+  );
+}
+
+function checkAmountInWords(): void {
+  const cases: Array<[number, string]> = [
+    [10000, "Ten Thousand Pesos Only"],
+    [1, "One Peso Only"],
+    [0.5, "Zero Pesos and 50/100 Only"],
+    [10500.5, "Ten Thousand Five Hundred Pesos and 50/100 Only"],
+    [100000, "One Hundred Thousand Pesos Only"],
+    [1234567.89, "One Million Two Hundred Thirty-Four Thousand Five Hundred Sixty-Seven Pesos and 89/100 Only"],
+    [2000015.05, "Two Million Fifteen Pesos and 05/100 Only"],
+    [0.1 + 0.2, "Zero Pesos and 30/100 Only"],
+  ];
+  const wrong = cases.filter(([n, words]) => pesoAmountInWords(n) !== words);
+  record(
+    "peso amounts are written in words for the receipt",
+    wrong.length === 0,
+    wrong.length ? wrong.map(([n]) => `${n} -> ${pesoAmountInWords(n)}`).join("; ") : "checked"
+  );
+}
+
+function checkCosts(): void {
+  const p = computeProfit({ total: 2016, tax: 216, cost: 1200.4 });
+  record(
+    "profit = (total - taxes) - costs, in exact centavos",
+    p.netSales === 1800 && p.profit === 599.6 && p.margin === 33.3 &&
+      costTotal([{ description: "a", amount: 0.1 }, { description: "b", amount: 0.2 }]) === 0.3,
+    JSON.stringify(p)
+  );
+}
+
+async function checkReceiptPdf(): Promise<void> {
+  const logo = join(process.cwd(), "public", "logo.png");
+  const buffer = await renderReceiptPdf(
+    {
+      receiptNo: "AR-000001",
+      soaNo: "SOA-000001",
+      originalNo: null,
+      billToName: "Maria Santos",
+      billToDetails: "maria@example.com",
+      payment: {
+        id: "p",
+        date: "2026-11-01",
+        amount: 5000,
+        method: "gcash",
+        reference: "123",
+        purpose: "Downpayment – Boracay 3D2N",
+      },
+    },
+    logo
+  );
+  record(
+    "renderReceiptPdf produces a well-formed PDF offline",
+    buffer.subarray(0, 5).toString("ascii") === "%PDF-" && buffer.length > 1000,
+    `length=${buffer.length}`
+  );
 }
 
 function checkFileKeys(): void {
@@ -327,7 +486,10 @@ function checkInstallments(): void {
   );
 
   const prev = previousSoaValuesToRow(PREVIOUS);
-  const prevPaid = previousSoaValuesToRow({ ...PREVIOUS, amountPaid: PREVIOUS.totalAmount });
+  const prevPaid = previousSoaValuesToRow({
+    ...PREVIOUS,
+    payments: [{ date: "2025-08-05", amount: PREVIOUS.totalAmount }],
+  });
   record(
     "a previous SOA's next due date is its due date while unpaid",
     prev.next_due_date === "2025-09-01" && prevPaid.next_due_date === null,
@@ -338,7 +500,16 @@ function checkInstallments(): void {
 async function checkPdf(outPath: string | undefined): Promise<void> {
   const logo = join(process.cwd(), "public", "logo.png");
   const buffer = await renderSoaPdf(
-    { soaNo: "SOA-000001", quoteNo: "TSQ-000012", values: WITH_SCHEDULE },
+    {
+      soaNo: "SOA-000001",
+      quoteNo: "TSQ-000012",
+      values: {
+        ...WITH_SCHEDULE,
+        travelStart: "2026-12-10",
+        travelEnd: "2026-12-12",
+        taxes: [],
+      },
+    },
     logo
   );
   const signature = buffer.subarray(0, 5).toString("ascii");
@@ -363,6 +534,12 @@ async function main(): Promise<void> {
   checkEmailSchema();
   checkInstallments();
   checkPosterMapping();
+  checkTaxes();
+  checkPaymentIds();
+  checkPaymentPurpose();
+  checkAmountInWords();
+  checkCosts();
+  await checkReceiptPdf();
   const outIndex = process.argv.indexOf("--out");
   await checkPdf(outIndex > -1 ? process.argv[outIndex + 1] : undefined);
 

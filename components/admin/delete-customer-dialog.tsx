@@ -34,12 +34,15 @@ export function DeleteCustomerDialog({
   contactName,
   quotes,
   statements,
+  keptSales,
 }: {
   contactId: string;
   contactName: string;
-  /** Quotes and statements linked to this customer. */
+  /** Quotes and not-confirmed statements linked to this customer. */
   quotes: number;
   statements: number;
+  /** Confirmed statements: kept as sales records, without their name. */
+  keptSales: number;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -102,6 +105,19 @@ export function DeleteCustomerDialog({
                 <li>Their Messenger chat link in this system</li>
               </ul>
             </div>
+
+            {keptSales > 0 ? (
+              <div className="flex flex-col gap-1" data-testid="sales-kept">
+                <p className="font-semibold">Kept without their name</p>
+                <p className="text-muted-foreground">
+                  {plural(keptSales, "sales SOA", "sales SOAs")} (confirmed, including later
+                  cancelled, or with a receipt) stay as sales records
+                  for accounting and tax: amounts, dates and payments only. Their name, contact
+                  details, remarks, payment reference numbers and notes, attached file and email
+                  history are removed.
+                </p>
+              </div>
+            ) : null}
 
             <div className="flex flex-col gap-1">
               <p className="font-semibold">Not deleted</p>

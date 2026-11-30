@@ -17,6 +17,7 @@ import {
 } from "@/lib/follow-ups/templates";
 import { applyNameTemplate } from "@/lib/crm/messages";
 import { chatUrl } from "@/lib/meta-sync/chats";
+import { likelyLeads } from "@/lib/crm/name-match";
 import { MessengerTodo } from "@/components/admin/messenger-todo";
 import { logError } from "@/lib/log";
 
@@ -51,7 +52,7 @@ export default async function AdminCrmPage({
     supabase
       .from("contacts")
       .select(
-        "id, name, email, phone, client_type, stage, tags, opted_out, services_availed, services_other, rep_name, contract_end, created_at, quote_suggested_at"
+        "id, name, email, phone, client_type, stage, tags, opted_out, services_availed, services_other, rep_name, contract_end, created_at, quote_suggested_at, messenger_psid"
       )
       .order("created_at", { ascending: false }),
     // Latest inquiry and latest contact per lead (a view; see
@@ -125,6 +126,14 @@ export default async function AdminCrmPage({
     };
   });
 
+  // For chats with no email or phone to match on: leads with the same name
+  // and no chat yet, so staff match instead of adding the person twice.
+  const leadNames = (contacts ?? []).map((c) => ({
+    id: c.id,
+    name: c.name,
+    hasChat: c.messenger_psid !== null,
+  }));
+
   const canEdit = can(profile, "leads", "update");
   const todo = (
     <MessengerTodo
@@ -137,6 +146,7 @@ export default async function AdminCrmPage({
         snippet: row.last_snippet,
         lastInboundAt: row.last_inbound_at,
         chatUrl: chatUrl(row.chat_link),
+        likelyLeadIds: likelyLeads(row.name, leadNames).map((lead) => lead.id),
       }))}
       followUps={((messengerDueResult.data ?? []) as MessengerDueRow[]).map((row) => {
         const sequence = toFollowUpSequence(row.sequence);

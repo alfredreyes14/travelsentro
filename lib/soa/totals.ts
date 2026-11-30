@@ -3,6 +3,7 @@ import type {
   SoaInstallment,
   SoaLineItem,
   SoaPayment,
+  SoaTax,
 } from "@/components/admin/soa/soa-form-schema";
 
 /**
@@ -16,6 +17,9 @@ import type {
  *   total), so the order of discounts doesn't change their amounts.
  * - Discounts never take the total below zero: once the subtotal is used
  *   up, later discounts apply as 0.
+ * - Taxes (prices are tax-exclusive) are added on top of the amount after
+ *   discounts, each rounded to the centavo on its own:
+ *   total = subtotal - discounts + taxes.
  * - Balance = total - payments; it is negative when the customer overpaid.
  */
 export type SoaTotals = {
@@ -23,6 +27,10 @@ export type SoaTotals = {
   subtotal: number;
   discountAmounts: number[];
   totalDiscount: number;
+  /** Subtotal less discounts: what taxes are worked out on. */
+  taxableAmount: number;
+  taxAmounts: number[];
+  totalTax: number;
   total: number;
   totalPaid: number;
   balance: number;
@@ -39,6 +47,7 @@ export function computeSoaTotals(input: {
   lineItems: Array<Partial<SoaLineItem>>;
   discounts: Array<Partial<SoaDiscount>>;
   payments: Array<Partial<SoaPayment>>;
+  taxes?: Array<Partial<SoaTax>>;
 }): SoaTotals {
   const lineCents = input.lineItems.map((item) =>
     Math.round(num(item.quantity) * num(item.unitPrice) * 100)
@@ -57,7 +66,12 @@ export function computeSoaTotals(input: {
     return applied;
   });
   const totalDiscountCents = discountCents.reduce((sum, c) => sum + c, 0);
-  const totalCents = subtotalCents - totalDiscountCents;
+  const taxableCents = subtotalCents - totalDiscountCents;
+  const taxCents = (input.taxes ?? []).map((tax) =>
+    Math.max(Math.round((taxableCents * num(tax.rate)) / 100), 0)
+  );
+  const totalTaxCents = taxCents.reduce((sum, c) => sum + c, 0);
+  const totalCents = taxableCents + totalTaxCents;
 
   const paidCents = input.payments.reduce(
     (sum, payment) => sum + toCents(num(payment.amount)),
@@ -69,6 +83,9 @@ export function computeSoaTotals(input: {
     subtotal: fromCents(subtotalCents),
     discountAmounts: discountCents.map(fromCents),
     totalDiscount: fromCents(totalDiscountCents),
+    taxableAmount: fromCents(taxableCents),
+    taxAmounts: taxCents.map(fromCents),
+    totalTax: fromCents(totalTaxCents),
     total: fromCents(totalCents),
     totalPaid: fromCents(paidCents),
     balance: fromCents(totalCents - paidCents),
@@ -153,6 +170,11 @@ export function formatAmount(value: number): string {
 export function formatPeso(value: number): string {
   const sign = value < 0 ? "-" : "";
   return `${sign}₱${formatAmount(Math.abs(value))}`;
+}
+
+/** "VAT (12%)" -- how a tax line is named on the summary and the PDF. */
+export function taxLabel(tax: Partial<SoaTax>): string {
+  return `${tax.name?.trim() || "Tax"} (${num(tax.rate)}%)`;
 }
 
 /** How a discount row is named on the summary and the PDF. */
