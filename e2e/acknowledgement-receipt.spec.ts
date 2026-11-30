@@ -351,10 +351,14 @@ test("the SOA PDF lists its receipts as payments", async ({ page }) => {
 });
 
 test("the For field stops at 200 characters", async ({ page }) => {
-  await page.goto("/admin/receipts/new");
+  // The form only shows when there is an SOA to make a receipt for.
+  const soa = await addSoa({ name: unique("AR Long For"), total: 1000 });
+  await page.goto(`/admin/receipts/new?soa=${soa.id}`);
   const field = page.getByLabel("For (optional)");
   await field.fill("x".repeat(250));
   await expect(field).toHaveValue("x".repeat(200));
+
+  await cleanUp(soa.id);
 });
 
 test("a previous SOA's receipt shows its original number, and a long receipt still fits one page", async ({ page }) => {
