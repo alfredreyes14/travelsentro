@@ -23,8 +23,8 @@ const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
 const INVALID_MESSAGE =
   "Some fields are invalid. Please review the form and try again.";
-const GONE_MESSAGE = "That receipt no longer exists.";
-const NO_SOA_MESSAGE = "That statement no longer exists. Pick another one.";
+const GONE_MESSAGE = "That receipt no longer exists or was deleted.";
+const NO_SOA_MESSAGE = "That statement no longer exists or was deleted. Pick another one.";
 
 const idSchema = z.uuid();
 
@@ -50,13 +50,19 @@ function saveError(error: { code?: string; hint?: string } | null, where: string
   if (error?.hint === "receipt_year_locked") {
     return "The receipt number is for its year, so the date has to stay in that year. Delete it and make a new receipt instead.";
   }
-  if (error?.code === "23503") return NO_SOA_MESSAGE;
+  if (error?.hint === "statement_deleted" || error?.code === "23503") return NO_SOA_MESSAGE;
+  if (error?.hint === "receipt_deleted") return GONE_MESSAGE;
   logError(where, error);
   return GENERIC_ERROR_MESSAGE;
 }
 
 async function statementExists(supabase: Supabase, id: string): Promise<boolean | null> {
-  const { data, error } = await supabase.from("statements").select("id").eq("id", id).maybeSingle();
+  const { data, error } = await supabase
+    .from("statements")
+    .select("id")
+    .eq("id", id)
+    .is("deleted_at", null)
+    .maybeSingle();
   if (error) {
     logError("receipt statement check failed", error);
     return null;
@@ -110,6 +116,7 @@ export async function updateReceipt(
     .from("receipts")
     .select("statement_id")
     .eq("id", id)
+    .is("deleted_at", null)
     .maybeSingle();
   if (currentError) {
     logError("updateReceipt read failed", currentError);
@@ -121,6 +128,7 @@ export async function updateReceipt(
     .from("receipts")
     .update({ ...receiptValuesToRow(parsed.data), updated_at: new Date().toISOString() })
     .eq("id", id)
+    .is("deleted_at", null)
     .select("id");
 
   if (error) return { ok: false, error: saveError(error, "updateReceipt failed") };
@@ -131,8 +139,9 @@ export async function updateReceipt(
 }
 
 /**
- * Deletes an AR. Its number is not reused, so the year's numbering keeps
- * a gap -- the delete dialog says so.
+ * Soft delete: the AR is kept (with its number) and hidden; it no longer
+ * counts as paid on its SOA. It can be restored. Its number is never
+ * reused.
  */
 export async function deleteReceipt(id: string): Promise<ActionResult> {
   await requireModule("soa", "delete");
@@ -142,8 +151,9 @@ export async function deleteReceipt(id: string): Promise<ActionResult> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("receipts")
-    .delete()
+    .update({ deleted_at: new Date().toISOString() })
     .eq("id", id)
+    .is("deleted_at", null)
     .select("statement_id");
 
   if (error) {
@@ -151,6 +161,38 @@ export async function deleteReceipt(id: string): Promise<ActionResult> {
     return { ok: false, error: "Something went wrong deleting that receipt. Please try again." };
   }
   if (!data || data.length === 0) return { ok: false, error: GONE_MESSAGE };
+
+  revalidateReceipts(id, [data[0].statement_id]);
+  return { ok: true };
+}
+
+/** Undoes a soft delete. Its SOA must not be deleted (database rule). */
+export async function restoreReceipt(id: string): Promise<ActionResult> {
+  await requireModule("soa", "delete");
+
+  if (!idSchema.safeParse(id).success) return { ok: false, error: INVALID_MESSAGE };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("receipts")
+    .update({ deleted_at: null })
+    .eq("id", id)
+    .not("deleted_at", "is", null)
+    .select("statement_id");
+
+  if (error?.hint === "statement_deleted") {
+    return {
+      ok: false,
+      error: "Its statement is deleted. Restore the statement first.",
+    };
+  }
+  if (error) {
+    logError("restoreReceipt failed", error);
+    return { ok: false, error: "Something went wrong restoring that receipt. Please try again." };
+  }
+  if (!data || data.length === 0) {
+    return { ok: false, error: "That receipt isn't deleted. Refresh the page." };
+  }
 
   revalidateReceipts(id, [data[0].statement_id]);
   return { ok: true };
@@ -187,6 +229,7 @@ export async function linkReceiptToSoa(
     .update({ statement_id: statementId, updated_at: new Date().toISOString() })
     .eq("id", receiptId)
     .eq("statement_id", fromStatementId)
+    .is("deleted_at", null)
     .select("id");
 
   if (error) return { ok: false, error: saveError(error, "linkReceiptToSoa failed") };
@@ -223,7 +266,7 @@ export async function sendReceiptEmail(
 
   const supabase = await createClient();
   const receipt = await fetchReceiptForPdf(supabase, receiptId);
-  if (!receipt) return { ok: false, error: GONE_MESSAGE };
+  if (!receipt || receipt.deleted) return { ok: false, error: GONE_MESSAGE };
 
   let content: Buffer;
   try {

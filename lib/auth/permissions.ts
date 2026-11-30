@@ -71,7 +71,7 @@ export const MODULES = [
       read: "See statements and Acknowledgement Receipts",
       create: "Create statements and receipts",
       update: "Also confirming, cancelling and emailing statements and receipts, and moving receipts between statements",
-      delete: "Delete statements and receipts",
+      delete: "Delete and restore statements and receipts (they are kept on record, never removed for good)",
     },
   },
   {

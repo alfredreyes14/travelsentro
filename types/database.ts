@@ -1275,6 +1275,8 @@ export type Database = {
           amount: number;
           created_at: string;
           created_by: string | null;
+          deleted_at: string | null;
+          deleted_by: string | null;
           id: string;
           method: string | null;
           purpose: string | null;
@@ -1288,6 +1290,8 @@ export type Database = {
           amount: number;
           created_at?: string;
           created_by?: string | null;
+          deleted_at?: string | null;
+          deleted_by?: string | null;
           id?: string;
           method?: string | null;
           purpose?: string | null;
@@ -1301,6 +1305,8 @@ export type Database = {
           amount?: number;
           created_at?: string;
           created_by?: string | null;
+          deleted_at?: string | null;
+          deleted_by?: string | null;
           id?: string;
           method?: string | null;
           purpose?: string | null;
@@ -1444,6 +1450,8 @@ export type Database = {
           contact_id: string | null;
           created_at: string;
           created_by: string | null;
+          deleted_at: string | null;
+          deleted_by: string | null;
           discount_amount: number;
           discounts: NonNullable<Json>;
           due_date: string | null;
@@ -1486,6 +1494,8 @@ export type Database = {
           contact_id?: string | null;
           created_at?: string;
           created_by?: string | null;
+          deleted_at?: string | null;
+          deleted_by?: string | null;
           discount_amount?: number;
           discounts?: NonNullable<Json>;
           due_date?: string | null;
@@ -1528,6 +1538,8 @@ export type Database = {
           contact_id?: string | null;
           created_at?: string;
           created_by?: string | null;
+          deleted_at?: string | null;
+          deleted_by?: string | null;
           discount_amount?: number;
           discounts?: NonNullable<Json>;
           due_date?: string | null;

@@ -73,6 +73,15 @@ function php(amount: number): string {
 
 // Stored dates are plain YYYY-MM-DD; format in UTC so the server's own time
 // zone can never shift them by a day.
+/**
+ * "November 1, 2026 · AR 2026-000005 · GCash" -- one string, with a
+ * non-breaking space so "AR" and its number never wrap apart.
+ */
+export function paymentLabel(payment: SoaPayment): string {
+  const note = paymentNote(payment);
+  return `${formatDate(payment.date)} · AR\u00A0${payment.receiptNo}${note ? ` · ${note}` : ""}`;
+}
+
 function formatDate(isoDate: string): string {
   return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("en-PH", {
     year: "numeric",
@@ -385,10 +394,7 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
               <Text style={styles.subLabel}>PAYMENTS RECEIVED</Text>
               {values.payments.map((payment, index) => (
                 <View key={index} style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>
-                    {formatDate(payment.date)} · AR {payment.receiptNo}
-                    {paymentNote(payment) ? ` · ${paymentNote(payment)}` : ""}
-                  </Text>
+                  <Text style={styles.summaryLabel}>{paymentLabel(payment)}</Text>
                   <Text style={styles.summaryValue}>{php(-payment.amount)}</Text>
                 </View>
               ))}
@@ -588,7 +594,11 @@ export async function fetchSoaForPdf(
 ): Promise<StatementForPdf | null> {
   const [{ data, error }, receiptsResult] = await Promise.all([
     supabase.from("statements").select("*, quote:quotes(quote_no)").eq("id", id).maybeSingle(),
-    supabase.from("receipts").select(RECEIPT_PAYMENT_COLUMNS).eq("statement_id", id),
+    supabase
+      .from("receipts")
+      .select(RECEIPT_PAYMENT_COLUMNS)
+      .eq("statement_id", id)
+      .is("deleted_at", null),
   ]);
 
   if (error || receiptsResult.error) {
@@ -614,6 +624,8 @@ export type ReceiptForPdf = ReceiptPdfData & {
   receiptId: string;
   statementId: string;
   contactId: string | null;
+  /** The AR is soft-deleted (it can still be viewed, not emailed). */
+  deleted: boolean;
 };
 
 export async function fetchReceiptForPdf(
@@ -623,7 +635,7 @@ export async function fetchReceiptForPdf(
   const { data, error } = await supabase
     .from("receipts")
     .select(
-      `${RECEIPT_PAYMENT_COLUMNS}, statement_id, statement:statements(soa_no, original_no, bill_to_name, bill_to_details, contact_id)`
+      `${RECEIPT_PAYMENT_COLUMNS}, statement_id, deleted_at, statement:statements(soa_no, original_no, bill_to_name, bill_to_details, contact_id)`
     )
     .eq("id", id)
     .maybeSingle();
@@ -645,6 +657,7 @@ export async function fetchReceiptForPdf(
     receiptId: row.id,
     statementId: row.statement_id,
     contactId: soa.contact_id,
+    deleted: row.deleted_at !== null,
     receiptNo: row.receipt_no,
     soaNo: soa.soa_no,
     originalNo: soa.original_no,

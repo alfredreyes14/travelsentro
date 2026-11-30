@@ -9,6 +9,7 @@ import { loadReceiptSoaOptions } from "@/lib/receipts/receipt-options";
 import { receiptRowToFormValues } from "@/lib/receipts/receipt-row";
 import { PageHeader } from "@/components/admin/page-header";
 import { ReceiptForm } from "@/components/admin/receipts/receipt-form";
+import { DeletedNotice } from "@/components/admin/soa/deleted-notice";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { logError } from "@/lib/log";
@@ -27,9 +28,12 @@ export default async function EditReceiptPage({
   const { id } = await params;
   const supabase = await createClient();
 
-  const [receiptResult, statements, emailsResult] = await Promise.all([
-    supabase.from("receipts").select("*").eq("id", id).maybeSingle(),
-    loadReceiptSoaOptions(supabase),
+  const [receiptResult, emailsResult] = await Promise.all([
+    supabase
+      .from("receipts")
+      .select("*, deleter:profiles!receipts_deleted_by_fkey(name, email)")
+      .eq("id", id)
+      .maybeSingle(),
     supabase
       .from("statement_emails")
       .select("id, sent_to, status, sent_by_name, created_at")
@@ -41,7 +45,12 @@ export default async function EditReceiptPage({
   if (!receiptResult.data) notFound();
   if (emailsResult.error) logError("Failed to load receipt emails", emailsResult.error);
 
-  const receipt = receiptResult.data;
+  const { deleter, ...receipt } = receiptResult.data as typeof receiptResult.data & {
+    deleter: { name: string | null; email: string } | null;
+  };
+  const isDeleted = receipt.deleted_at !== null;
+  // A deleted receipt's own SOA is listed even if that SOA is deleted too.
+  const statements = await loadReceiptSoaOptions(supabase, receipt.statement_id);
   const soa = statements.find((s) => s.id === receipt.statement_id) ?? null;
   const emails = emailsResult.data ?? [];
 
@@ -61,7 +70,20 @@ export default async function EditReceiptPage({
         ) : null}
       </PageHeader>
 
+      {isDeleted ? (
+        <DeletedNotice
+          kind="receipt"
+          id={receipt.id}
+          label={`Receipt ${receipt.receipt_no}`}
+          deletedLabel={`Deleted ${format(new Date(receipt.deleted_at!), "MMM d, yyyy")}${
+            deleter ? ` by ${deleter.name?.trim() || deleter.email}` : ""
+          }`}
+          note={`It doesn't count as paid on ${soa?.soaNo ?? "its SOA"}.`}
+        />
+      ) : null}
+
       <ReceiptForm
+        readOnly={isDeleted}
         statements={statements}
         defaultValues={receiptRowToFormValues(receipt)}
         saved={{

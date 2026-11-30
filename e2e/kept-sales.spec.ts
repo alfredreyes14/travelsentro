@@ -65,7 +65,7 @@ async function addStatement(o: SaleOptions) {
 async function statement(id: string) {
   const { data } = await db()
     .from("statements")
-    .select("contact_id, bill_to_name, bill_to_details, remarks, original_no, status, total_amount, amount_paid, balance, file_storage_key, quote_id")
+    .select("contact_id, bill_to_name, bill_to_details, remarks, original_no, status, total_amount, amount_paid, balance, file_storage_key, quote_id, deleted_at")
     .eq("id", id)
     .maybeSingle();
   return data;
@@ -173,7 +173,7 @@ test("a quote linked to a kept sale is deleted without breaking the sale", async
   expect(count).toBe(0);
 });
 
-test("only unconfirmed or never-confirmed cancelled SOAs: nothing is kept, and the dialog says nothing is kept", async ({ page }) => {
+test("only unconfirmed or never-confirmed cancelled SOAs: none kept as sales; they are anonymized and soft-deleted, never removed", async ({ page }) => {
   const lead = await seedLead({ name: unique("E2E No Sale") });
   const issued = await addStatement({ contactId: lead.id, name: lead.name, status: "issued" });
   const cancelled = await addStatement({ contactId: lead.id, name: lead.name, status: "issued" });
@@ -188,8 +188,11 @@ test("only unconfirmed or never-confirmed cancelled SOAs: nothing is kept, and t
   await dialog.getByRole("button", { name: "Delete customer" }).click();
   await page.waitForURL(/\/admin\/crm$/);
 
-  expect(await statement(issued)).toBeNull();
-  expect(await statement(cancelled)).toBeNull();
+  for (const id of [issued, cancelled]) {
+    const row = await statement(id);
+    expect(row).toMatchObject({ bill_to_name: "Erased customer", contact_id: null, remarks: null });
+    expect(row!.deleted_at).not.toBeNull();
+  }
 });
 
 test("the kept sale still opens on the Statements pages, as 'Erased customer'", async ({ page }) => {

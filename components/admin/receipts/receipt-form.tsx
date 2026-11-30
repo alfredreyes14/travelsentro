@@ -99,13 +99,16 @@ export function ReceiptForm({
   saved,
   defaultValues,
   statements,
+  readOnly = false,
 }: {
   saved?: SavedReceipt;
   defaultValues?: ReceiptFormValues;
   statements: ReceiptSoaOption[];
+  /** A deleted receipt: shown, not changed or emailed (restore it first). */
+  readOnly?: boolean;
 }) {
-  const canSave = useCan("soa", saved ? "update" : "create");
-  const canEmail = useCan("soa", "update");
+  const canSave = useCan("soa", saved ? "update" : "create") && !readOnly;
+  const canEmail = useCan("soa", "update") && !readOnly;
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSendOpen, setIsSendOpen] = useState(false);
@@ -124,7 +127,9 @@ export function ReceiptForm({
 
   // What the SOA has from its other ARs: the saved amount of this AR only
   // counts there while it's still on the same SOA.
-  const savedHere = saved && selected && saved.statementId === selected.id ? saved.amount : 0;
+  // A deleted receipt counts nowhere.
+  const savedHere =
+    !readOnly && saved && selected && saved.statementId === selected.id ? saved.amount : 0;
   const otherPaid = selected ? sumCents([selected.paid, -savedHere]) / 100 : 0;
   const thisAmount = Number.isFinite(amount) ? amount : 0;
   const balanceAfter = selected ? sumCents([selected.total, -otherPaid, -thisAmount]) / 100 : 0;
@@ -217,7 +222,14 @@ export function ReceiptForm({
               )}
             />
 
-            {selected ? (
+            {selected && readOnly ? (
+              <Link
+                href={`/admin/soa/${selected.id}`}
+                className="self-start text-sm text-primary underline-offset-4 hover:underline"
+              >
+                Open {selected.soaNo}
+              </Link>
+            ) : selected ? (
               <div className="flex flex-col gap-2">
                 <SummaryRow label={`${selected.soaNo} total amount`} value={formatPeso(selected.total)} />
                 <SummaryRow

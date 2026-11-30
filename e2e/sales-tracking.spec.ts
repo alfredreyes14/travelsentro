@@ -75,7 +75,7 @@ test("an SOA with VAT is confirmed, costed, receipted and shows on the dashboard
   expect(cost?.total_cost).toBe(15000);
 
   // --- A GCash downpayment, as a receipt for this SOA ----------------------------
-  await page.getByRole("link", { name: "New receipt for this SOA" }).click();
+  await page.getByRole("button", { name: "New receipt for this SOA" }).click();
   await page.waitForURL(/\/admin\/receipts\/new\?soa=/);
   await expect(page.getByText(`${soa!.soa_no} total amount`)).toBeVisible();
   await page.getByLabel("Amount").fill("5000");
@@ -130,6 +130,8 @@ test("an SOA with VAT is confirmed, costed, receipted and shows on the dashboard
     page.locator("[data-slot='card']").filter({ hasText: "Departing in the next 30 days" }).getByRole("link", { name: soa!.soa_no })
   ).toHaveCount(0);
 
+  // Receipts first: an SOA with receipts can't be removed.
+  await db().from("receipts").delete().eq("statement_id", soa!.id);
   await db().from("statements").delete().eq("id", soa!.id);
 });
 

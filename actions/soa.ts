@@ -45,7 +45,7 @@ const INVALID_MESSAGE =
 const UPLOAD_ERROR_MESSAGE =
   "Something went wrong uploading that file. Please try again.";
 const SEND_ERROR_MESSAGE = "Couldn't send the email. Please try again.";
-const GONE_MESSAGE = "That statement no longer exists.";
+const GONE_MESSAGE = "That statement no longer exists or was deleted.";
 
 const idSchema = z.uuid();
 
@@ -269,6 +269,7 @@ export async function updateSoa(
     .select("taxes")
     .eq("id", id)
     .eq("kind", "generated")
+    .is("deleted_at", null)
     .maybeSingle();
   if (currentError) {
     logError("updateSoa read failed", currentError);
@@ -285,6 +286,7 @@ export async function updateSoa(
     .update({ ...soaValuesToRow(prepared.values), updated_at: new Date().toISOString() })
     .eq("id", id)
     .eq("kind", "generated")
+    .is("deleted_at", null)
     .select("id");
 
   if (error) {
@@ -347,6 +349,7 @@ export async function updatePreviousSoa(
     .select("file_storage_key")
     .eq("id", id)
     .eq("kind", "previous")
+    .is("deleted_at", null)
     .maybeSingle();
   if (currentError) {
     logError("updatePreviousSoa read failed", currentError);
@@ -370,7 +373,8 @@ export async function updatePreviousSoa(
       ...(filePatch ?? {}),
       updated_at: new Date().toISOString(),
     })
-    .eq("id", id);
+    .eq("id", id)
+    .is("deleted_at", null);
 
   if (error) {
     logError("updatePreviousSoa failed", error);
@@ -387,18 +391,25 @@ export async function updatePreviousSoa(
   return { ok: true };
 }
 
+/**
+ * Soft delete: the SOA is kept (with its number, file and history) and
+ * hidden from the lists and sales reports. It can be restored. An SOA
+ * with active receipts can't be deleted (database rule).
+ */
 export async function deleteSoa(id: string): Promise<ActionResult> {
   await requireModule("soa", "delete");
+
+  if (!idSchema.safeParse(id).success) return { ok: false, error: INVALID_MESSAGE };
 
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("statements")
-    .delete()
+    .update({ deleted_at: new Date().toISOString() })
     .eq("id", id)
-    .select("file_storage_key");
+    .is("deleted_at", null)
+    .select("id");
 
-  // receipts.statement_id is ON DELETE RESTRICT: an SOA's ARs keep it.
-  if (error?.code === "23503") {
+  if (error?.hint === "statement_has_receipts") {
     return {
       ok: false,
       error:
@@ -412,11 +423,39 @@ export async function deleteSoa(id: string): Promise<ActionResult> {
       error: "Something went wrong deleting that statement. Please try again.",
     };
   }
+  if (!data || data.length === 0) {
+    return { ok: false, error: "That statement was already deleted. Refresh the page." };
+  }
 
-  const key = data?.[0]?.file_storage_key;
-  if (key) await removeStored(key);
+  revalidateSoa(id);
+  revalidatePath("/admin/dashboard");
+  return { ok: true };
+}
 
-  revalidateSoa();
+/** Undoes a soft delete. */
+export async function restoreSoa(id: string): Promise<ActionResult> {
+  await requireModule("soa", "delete");
+
+  if (!idSchema.safeParse(id).success) return { ok: false, error: INVALID_MESSAGE };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("statements")
+    .update({ deleted_at: null })
+    .eq("id", id)
+    .not("deleted_at", "is", null)
+    .select("id");
+
+  if (error) {
+    logError("restoreSoa failed", error);
+    return { ok: false, error: "Something went wrong restoring that statement. Please try again." };
+  }
+  if (!data || data.length === 0) {
+    return { ok: false, error: "That statement isn't deleted. Refresh the page." };
+  }
+
+  revalidateSoa(id);
+  revalidatePath("/admin/dashboard");
   return { ok: true };
 }
 
@@ -440,6 +479,7 @@ export async function linkSoaToContact(
     .from("statements")
     .update({ contact_id: contactId })
     .eq("id", soaId)
+    .is("deleted_at", null)
     .is("contact_id", null)
     .select("id");
 
@@ -470,6 +510,7 @@ export async function unlinkSoaFromContact(
     .from("statements")
     .update({ contact_id: null })
     .eq("id", soaId)
+    .is("deleted_at", null)
     .eq("contact_id", contactId);
 
   if (error) {
@@ -526,7 +567,7 @@ export async function sendSoaEmail(
 
   const supabase = await createClient();
   const soa = await fetchSoaForPdf(supabase, soaId);
-  if (!soa) return { ok: false, error: GONE_MESSAGE };
+  if (!soa || soa.deleted_at) return { ok: false, error: GONE_MESSAGE };
 
   let attachment: Awaited<ReturnType<typeof buildSoaAttachment>>;
   try {
@@ -604,6 +645,7 @@ export async function setSoaStatus(
       cancel_reason: status === "cancelled" ? parsedReason.data || null : null,
     })
     .eq("id", id)
+    .is("deleted_at", null)
     .select("id");
 
   if (error) {
@@ -634,6 +676,18 @@ export async function saveSoaCosts(
   }
 
   const supabase = await createClient();
+  const { data: live, error: liveError } = await supabase
+    .from("statements")
+    .select("id")
+    .eq("id", statementId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (liveError) {
+    logError("saveSoaCosts read failed", liveError);
+    return { ok: false, error: GENERIC_ERROR_MESSAGE };
+  }
+  if (!live) return { ok: false, error: GONE_MESSAGE };
+
   const { error } =
     parsed.data.lines.length === 0
       ? await supabase.from("statement_costs").delete().eq("statement_id", statementId)

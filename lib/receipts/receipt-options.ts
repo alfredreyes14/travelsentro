@@ -19,15 +19,24 @@ export type ReceiptSoaOption = {
   contactEmail: string | null;
 };
 
-/** Every SOA, newest first. RLS (SOA View) decides what's listed. */
+/**
+ * Every SOA that isn't deleted, newest first; `includeId` adds one more
+ * even if deleted (a deleted receipt's own SOA, shown read-only). RLS (SOA
+ * View) decides what's listed.
+ */
 export async function loadReceiptSoaOptions(
-  supabase: SupabaseClient<Database>
+  supabase: SupabaseClient<Database>,
+  includeId?: string
 ): Promise<ReceiptSoaOption[]> {
-  const { data, error } = await supabase
+  let query = supabase
     .from("statements")
     .select(
       "id, soa_no, original_no, bill_to_name, status, total_amount, amount_paid, balance, contacts(email)"
-    )
+    );
+  query = includeId && /^[0-9a-f-]{36}$/i.test(includeId)
+    ? query.or(`deleted_at.is.null,id.eq.${includeId}`)
+    : query.is("deleted_at", null);
+  const { data, error } = await query
     .order("issue_date", { ascending: false })
     .order("soa_no", { ascending: false });
 
@@ -71,7 +80,7 @@ export type LinkableReceipt = {
   billToName: string;
 };
 
-/** Every AR not already on this SOA, newest first. */
+/** Every active AR not already on this SOA, newest first. */
 export async function loadLinkableReceipts(
   supabase: SupabaseClient<Database>,
   statementId: string
@@ -80,6 +89,7 @@ export async function loadLinkableReceipts(
     .from("receipts")
     .select("id, receipt_no, receipt_date, amount, statement_id, statements(soa_no, bill_to_name)")
     .neq("statement_id", statementId)
+    .is("deleted_at", null)
     .order("receipt_date", { ascending: false })
     .order("receipt_no", { ascending: false });
 

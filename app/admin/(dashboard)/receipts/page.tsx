@@ -22,7 +22,9 @@ export default async function AdminReceiptsPage() {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("receipts")
-    .select(`${RECEIPT_PAYMENT_COLUMNS}, statements(id, soa_no, bill_to_name)`)
+    .select(
+      `${RECEIPT_PAYMENT_COLUMNS}, deleted_at, statements(id, soa_no, bill_to_name), deleter:profiles!receipts_deleted_by_fkey(name, email)`
+    )
     .order("receipt_date", { ascending: false })
     .order("receipt_no", { ascending: false });
 
@@ -32,7 +34,9 @@ export default async function AdminReceiptsPage() {
   // array, so cast (same approach as the SOA list).
   const rows = (data ?? []) as unknown as Array<
     Parameters<typeof receiptToPayment>[0] & {
+      deleted_at: string | null;
       statements: { id: string; soa_no: string; bill_to_name: string } | null;
+      deleter: { name: string | null; email: string } | null;
     }
   >;
 
@@ -52,13 +56,16 @@ export default async function AdminReceiptsPage() {
           soaNo: row.statements.soa_no,
           billToName: row.statements.bill_to_name,
         },
+        deletedAt: row.deleted_at,
+        deletedByName: row.deleter ? row.deleter.name?.trim() || row.deleter.email : null,
       },
     ];
   });
 
   const thisYear = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" }).slice(0, 4);
+  const live = receipts.filter((r) => !r.deletedAt);
   const receivedThisYear =
-    sumCents(receipts.filter((r) => r.date.startsWith(thisYear)).map((r) => r.amount)) / 100;
+    sumCents(live.filter((r) => r.date.startsWith(thisYear)).map((r) => r.amount)) / 100;
 
   return (
     <div className="flex flex-col gap-6">
@@ -73,11 +80,11 @@ export default async function AdminReceiptsPage() {
         ) : null}
       </PageHeader>
 
-      {receipts.length > 0 ? (
+      {live.length > 0 ? (
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {[
             [`Received in ${thisYear}`, formatPeso(receivedThisYear)],
-            ["Receipts", String(receipts.length)],
+            ["Receipts", String(live.length)],
           ].map(([label, value]) => (
             <div key={label} className="rounded-lg border p-4">
               <dt className="text-sm text-muted-foreground">{label}</dt>

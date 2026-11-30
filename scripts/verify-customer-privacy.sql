@@ -85,7 +85,7 @@ exception when insufficient_privilege then raise notice 'ok: erase_contact_as is
 end $$;
 
 -- ---------------------------------------------------------------------------
--- Erase: everything goes, quotes and statements included
+-- Erase: everything goes, quotes included; statements are anonymized
 -- ---------------------------------------------------------------------------
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
 create temp table erase_result as
@@ -101,7 +101,11 @@ select pg_temp.check((select count(*) from contact_logs where contact_id = '0000
 select pg_temp.check((select count(*) from contact_documents where contact_id = '00000000-0000-0000-0000-00000000e001') = 0, 'document rows removed');
 select pg_temp.check((select count(*) from messenger_threads where psid = 'psid-erase') = 0, 'Messenger chat row removed');
 select pg_temp.check((select count(*) from quotes where id = '00000000-0000-0000-0000-00000000e201') = 0, 'quote deleted');
-select pg_temp.check((select count(*) from statements where id = '00000000-0000-0000-0000-00000000e301') = 0, 'statement deleted');
+select pg_temp.check(
+  (select deleted_at is not null and contact_id is null and bill_to_name = 'Erased customer'
+     and original_no is null and file_storage_key is null
+   from statements where id = '00000000-0000-0000-0000-00000000e301'),
+  'statement anonymized and soft-deleted, never removed (20261206120000)');
 select pg_temp.check((select count(*) from statement_emails where statement_id = '00000000-0000-0000-0000-00000000e301') = 0, 'statement email history deleted');
 select pg_temp.check((select count(*) from vouchers where title = 'Voucher' and contact_id is null) = 1, 'voucher unlinked, not blocking');
 select pg_temp.check(
@@ -256,9 +260,13 @@ create temp table sale_erase as
   select erase_contact_as('00000000-0000-0000-0000-00000000a501', null, 'test', 'delete_lead') as r;
 
 select pg_temp.check(
-  (select array_agg(id::text order by id) from statements where id::text like '00000000-0000-0000-0000-00000000a51_')
+  (select array_agg(id::text order by id) from statements
+   where id::text like '00000000-0000-0000-0000-00000000a51_' and deleted_at is null)
     = array['00000000-0000-0000-0000-00000000a511', '00000000-0000-0000-0000-00000000a513', '00000000-0000-0000-0000-00000000a514'],
-  'kept: confirmed, confirmed-then-cancelled and receipted; deleted: never-confirmed issued and cancelled');
+  'kept: confirmed, confirmed-then-cancelled and receipted; soft-deleted: never-confirmed issued and cancelled');
+select pg_temp.check(
+  (select count(*) from statements where id::text like '00000000-0000-0000-0000-00000000a51_') = 5,
+  'no statement is removed for good');
 select pg_temp.check(
   (select bool_and(bill_to_name = 'Erased customer' and contact_id is null)
    from statements where id::text like '00000000-0000-0000-0000-00000000a51_'),

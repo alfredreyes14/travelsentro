@@ -270,8 +270,64 @@ test("an SOA with receipts can't be deleted until they are moved or deleted", as
   await page.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Delete" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(page.getByText("This statement has acknowledgement receipts.").first()).toBeVisible();
-  const { data } = await db().from("statements").select("id").eq("id", soa.id);
-  expect(data).toHaveLength(1);
+  const { data } = await db().from("statements").select("id, deleted_at").eq("id", soa.id);
+  expect(data).toEqual([{ id: soa.id, deleted_at: null }]);
+
+  await cleanUp(soa.id);
+});
+
+test("deleting a receipt or an SOA is a soft delete: kept on record, read-only, and restorable", async ({ page }) => {
+  const name = unique("AR Soft Delete");
+  const soa = await addSoa({ name, total: 1000 });
+  const receipt = await addReceipt(soa.id, { amount: 400 });
+
+  // Delete the receipt: it stays in the database but stops counting.
+  await page.goto("/admin/receipts");
+  await page.getByRole("row").filter({ hasText: receipt.receipt_no }).getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText(`Receipt ${receipt.receipt_no} deleted.`)).toBeVisible();
+  const { data: deletedReceipt } = await db().from("receipts").select("deleted_at, deleted_by").eq("id", receipt.id).single();
+  expect(deletedReceipt!.deleted_at).not.toBeNull();
+  expect(deletedReceipt!.deleted_by).not.toBeNull();
+  expect(await paid(soa.id)).toEqual({ amount_paid: 0, balance: 1000 });
+  await expect(page.getByRole("row").filter({ hasText: receipt.receipt_no })).toHaveCount(0);
+
+  // Now the SOA can be deleted too.
+  await page.goto("/admin/soa");
+  await page.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText(`${soa.soa_no} deleted.`)).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: name })).toHaveCount(0);
+  const { data: deletedSoa } = await db().from("statements").select("deleted_at").eq("id", soa.id).single();
+  expect(deletedSoa!.deleted_at).not.toBeNull();
+
+  // A deleted SOA opens read-only.
+  await page.goto(`/admin/soa/${soa.id}`);
+  await expect(page.getByText(/^Deleted .+/).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save Changes" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Confirm booking" })).toHaveCount(0);
+
+  // Its receipt can't come back before the SOA does.
+  await page.goto(`/admin/receipts/${receipt.id}`);
+  await expect(page.getByRole("button", { name: "Save Changes" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Email" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByText("Its statement is deleted. Restore the statement first.")).toBeVisible();
+
+  // Restore the SOA from the Deleted filter, then the receipt.
+  await page.goto("/admin/soa");
+  await page.getByRole("button", { name: /^Deleted \(\d+\)$/ }).click();
+  await page.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByText(`${soa.soa_no} restored.`)).toBeVisible();
+
+  await page.goto("/admin/receipts");
+  await page.getByRole("button", { name: /^Deleted \(\d+\)$/ }).click();
+  await page.getByRole("row").filter({ hasText: receipt.receipt_no }).getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByText(`Receipt ${receipt.receipt_no} restored.`)).toBeVisible();
+
+  const { data: restored } = await db().from("receipts").select("deleted_at, deleted_by").eq("id", receipt.id).single();
+  expect(restored).toEqual({ deleted_at: null, deleted_by: null });
+  expect(await paid(soa.id)).toEqual({ amount_paid: 400, balance: 600 });
 
   await cleanUp(soa.id);
 });
@@ -284,10 +340,12 @@ test("the SOA PDF lists its receipts as payments", async ({ page }) => {
   const response = await page.request.get(`/admin/soa/${soa.id}/pdf`);
   expect(response.ok()).toBe(true);
   const pdf = readPdf(Buffer.from(await response.body()));
-  expect(pdf.text).toContain("PAYMENTS RECEIVED");
-  expect(pdf.text).toContain(`AR ${a.receipt_no}`);
-  expect(pdf.text).toContain(`AR ${b.receipt_no}`);
-  expect(pdf.text).toContain("PHP 22,500.00");
+  // "AR" and its number are joined by a non-breaking space so they never wrap apart.
+  const text = pdf.text.replace(/\u00A0/g, " ");
+  expect(text).toContain("PAYMENTS RECEIVED");
+  expect(text).toContain(`November 1, 2026 · AR ${a.receipt_no} · GCash`);
+  expect(text).toContain(`November 3, 2026 · AR ${b.receipt_no}`);
+  expect(text).toContain("PHP 22,500.00");
 
   await cleanUp(soa.id);
 });

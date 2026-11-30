@@ -62,6 +62,7 @@ export function SoaForm({
   existingTags,
   canCreateContact,
   emailDefaults,
+  readOnly = false,
   payments = [],
   linkableReceipts = [],
 }: {
@@ -75,12 +76,14 @@ export function SoaForm({
   existingTags: string[];
   canCreateContact: boolean;
   emailDefaults?: SoaEmailDefaults;
+  /** A deleted SOA: shown, not changed (restore it first). */
+  readOnly?: boolean;
   /** The SOA's Acknowledgement Receipts, as saved. */
   payments?: SoaPayment[];
   /** Receipts on other SOAs that can be linked (moved) here. */
   linkableReceipts?: LinkableReceipt[];
 }) {
-  const canSave = useCan("soa", soaId ? "update" : "create");
+  const canSave = useCan("soa", soaId ? "update" : "create") && !readOnly;
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -173,6 +176,7 @@ export function SoaForm({
                 soaId={soaId}
                 payments={payments}
                 linkable={linkableReceipts}
+                readOnly={readOnly}
               />
             </SoaSection>
 
@@ -203,6 +207,7 @@ export function SoaForm({
             isSubmitting={isSubmitting}
             createLabel="Create Statement"
             emailDefaults={emailDefaults}
+            readOnly={readOnly}
           />
         </form>
       </Form>

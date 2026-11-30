@@ -43,14 +43,17 @@ export function SoaReceiptsSection({
   soaId,
   payments,
   linkable,
+  readOnly = false,
 }: {
   soaId?: string;
   payments: SoaPayment[];
   linkable: LinkableReceipt[];
+  /** A deleted SOA: list only. */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
-  const canCreate = useCan("soa", "create");
-  const canLink = useCan("soa", "update");
+  const canCreate = useCan("soa", "create") && !readOnly;
+  const canLink = useCan("soa", "update") && !readOnly;
   const [picked, setPicked] = useState<LinkableReceipt | null>(null);
   const [isLinking, setIsLinking] = useState(false);
 

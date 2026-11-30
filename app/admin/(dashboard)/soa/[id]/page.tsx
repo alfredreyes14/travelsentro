@@ -24,6 +24,7 @@ import {
 } from "@/lib/receipts/receipt-row";
 import { SoaStatusCard } from "@/components/admin/soa/soa-status-card";
 import { SoaCostsCard } from "@/components/admin/soa/soa-costs-card";
+import { DeletedNotice } from "@/components/admin/soa/deleted-notice";
 import { costLineSchema } from "@/lib/soa/costs";
 import { toSoaStatus } from "@/lib/soa/status";
 import { z } from "zod";
@@ -54,14 +55,22 @@ export default async function EditSoaPage({
 
   const [soaResult, options, emailsResult, receiptsResult, linkableReceipts, costsResult] =
     await Promise.all([
-    supabase.from("statements").select("*").eq("id", id).maybeSingle(),
+    supabase
+      .from("statements")
+      .select("*, deleter:profiles!statements_deleted_by_fkey(name, email)")
+      .eq("id", id)
+      .maybeSingle(),
     loadSoaFormOptions(supabase),
     supabase
       .from("statement_emails")
       .select("id, sent_to, status, sent_by_name, created_at, kind, receipts(receipt_no)")
       .eq("statement_id", id)
       .order("created_at", { ascending: false }),
-    supabase.from("receipts").select(RECEIPT_PAYMENT_COLUMNS).eq("statement_id", id),
+    supabase
+      .from("receipts")
+      .select(RECEIPT_PAYMENT_COLUMNS)
+      .eq("statement_id", id)
+      .is("deleted_at", null),
     canLinkReceipts ? loadLinkableReceipts(supabase, id) : Promise.resolve([]),
     canSeeCosts
       ? supabase.from("statement_costs").select("lines").eq("statement_id", id).maybeSingle()
@@ -74,7 +83,10 @@ export default async function EditSoaPage({
   if (receiptsResult.error) logError("Failed to load SOA receipts", receiptsResult.error);
   if (costsResult.error) logError("Failed to load SOA costs", costsResult.error);
 
-  const soa = soaResult.data;
+  const { deleter, ...soa } = soaResult.data as typeof soaResult.data & {
+    deleter: { name: string | null; email: string } | null;
+  };
+  const isDeleted = soa.deleted_at !== null;
   const kind = toSoaKind(soa.kind);
   const canCreateContact = can(profile, "leads", "create");
   const linkedContact = options.contacts.find((c) => c.id === soa.contact_id) ?? null;
@@ -110,6 +122,7 @@ export default async function EditSoaPage({
 
   const shared = {
     soaId: soa.id,
+    readOnly: isDeleted,
     contacts: options.contacts,
     quotes: options.quotes,
     packages: options.packages,
@@ -150,13 +163,25 @@ export default async function EditSoaPage({
         </div>
       </PageHeader>
 
-      <SoaStatusCard
-        soaId={soa.id}
-        status={status}
-        confirmedLabel={day(soa.confirmed_at)}
-        cancelledLabel={day(soa.cancelled_at)}
-        cancelReason={soa.cancel_reason}
-      />
+      {isDeleted ? (
+        <DeletedNotice
+          kind="soa"
+          id={soa.id}
+          label={soa.soa_no}
+          deletedLabel={`Deleted ${day(soa.deleted_at)}${
+            deleter ? ` by ${deleter.name?.trim() || deleter.email}` : ""
+          }`}
+          note="It doesn't count on the sales dashboard."
+        />
+      ) : (
+        <SoaStatusCard
+          soaId={soa.id}
+          status={status}
+          confirmedLabel={day(soa.confirmed_at)}
+          cancelledLabel={day(soa.cancelled_at)}
+          cancelReason={soa.cancel_reason}
+        />
+      )}
 
       {previousValues ? (
         <PreviousSoaForm
@@ -177,7 +202,7 @@ export default async function EditSoaPage({
         />
       )}
 
-      {canSeeCosts ? (
+      {canSeeCosts && !isDeleted ? (
         <SoaCostsCard
           statementId={soa.id}
           defaultValues={{ lines: costLines }}
