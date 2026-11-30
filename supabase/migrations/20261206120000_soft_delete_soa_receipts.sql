@@ -10,7 +10,8 @@
 --       still update them,
 --     * an SOA with active ARs can't be deleted: move or delete them first,
 --     * an active AR can't be on a deleted SOA (no new AR, move or restore
---       onto one).
+--       onto one),
+--     * created_by is set from the signed-in user and never changes.
 -- (3) Permanent deletes are taken away from staff: no DELETE policy and no
 --     DELETE privilege on either table.
 -- (4) A deleted AR no longer counts as paid on its SOA. Deleted SOAs and
@@ -18,6 +19,9 @@
 -- (5) erase_contact_as() ("Delete customer") no longer deletes SOAs: every
 --     SOA of the customer is anonymized, and the ones that aren't sales
 --     records are soft-deleted.
+-- (6) Hardening: created_by on SOAs and ARs is always the signed-in staff
+--     member and never changes (the "by staff" sales report counts it),
+--     and a deleted SOA's costs are read-only too.
 
 -- ============================================================================
 -- (1) columns
@@ -54,9 +58,12 @@ begin
     if v_staff then
       new.deleted_at := null;
       new.deleted_by := null;
+      new.created_by := auth.uid();
     end if;
     return new;
   end if;
+
+  new.created_by := old.created_by;
 
   if v_staff then
     if old.deleted_at is not null and new.deleted_at is not null then
@@ -104,8 +111,10 @@ begin
     if v_staff then
       new.deleted_at := null;
       new.deleted_by := null;
+      new.created_by := auth.uid();
     end if;
   else
+    new.created_by := old.created_by;
     if v_staff then
       if old.deleted_at is not null and new.deleted_at is not null then
         raise exception 'receipt is deleted'
@@ -142,6 +151,32 @@ revoke execute on function public.receipts_soft_delete() from public, anon;
 create trigger receipts_soft_delete
   before insert or update on public.receipts
   for each row execute function public.receipts_soft_delete();
+
+-- A deleted SOA's supplier costs are read-only for staff too.
+create function public.statement_costs_live_statement()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if current_user in ('authenticated', 'anon')
+     and exists (
+       select 1 from statements s
+       where s.id = case when tg_op = 'DELETE' then old.statement_id else new.statement_id end
+         and s.deleted_at is not null
+     ) then
+    raise exception 'statement is deleted'
+      using errcode = '42501', hint = 'statement_deleted';
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end;
+$$;
+
+revoke execute on function public.statement_costs_live_statement() from public, anon;
+
+create trigger statement_costs_live_statement
+  before insert or update or delete on public.statement_costs
+  for each row execute function public.statement_costs_live_statement();
 
 -- ============================================================================
 -- (3) no permanent deletes for staff
