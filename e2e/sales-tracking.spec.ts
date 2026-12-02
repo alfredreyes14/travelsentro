@@ -23,6 +23,9 @@ test("an SOA with VAT is confirmed, costed, receipted and shows on the dashboard
   await page.getByLabel("Pax (optional)").fill("2");
   // Exact: the SOA itself also has a "Description (optional)" field.
   await page.getByLabel("Description", { exact: true }).first().fill("Coron 3D2N – Adult");
+  // A new line starts as an unpriced exclusion: make it a priced inclusion.
+  await page.getByRole("switch", { name: "Inclusion: Line 1" }).click();
+  await page.getByRole("switch", { name: "Has a price: Line 1" }).click();
   await page.getByLabel("Qty").first().fill("2");
   await page.getByLabel("Unit price").first().fill("10000");
   await page.getByRole("checkbox", { name: "Add VAT (12%)" }).click();

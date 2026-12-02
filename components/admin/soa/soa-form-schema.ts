@@ -274,7 +274,8 @@ export function emptySoaValues(defaultTaxes: SoaTax[] = []): SoaFormValues {
     dueDate: "",
     serviceCharge: undefined,
     // Blank, not 0, so there's nothing to delete before typing a price.
-    lineItems: [newSoaLine("inclusion")],
+    // New lines start as exclusions (the Inclusion switch is off by default).
+    lineItems: [newSoaLine("exclusion")],
     discounts: [],
     installments: [],
     taxes: defaultTaxes,

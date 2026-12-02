@@ -180,92 +180,81 @@ export function SoaForm({
           className="flex flex-col gap-6"
           noValidate
         >
-          <fieldset disabled={!canSave} className="contents">
-            {canSave ? <SoaPosterImportCard /> : null}
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
+            <fieldset disabled={!canSave} className="flex min-w-0 flex-col gap-6">
+              {canSave ? <SoaPosterImportCard /> : null}
 
-            <SoaSection title="Bill to">
-              <SoaBillToFields
-                contacts={contacts}
-                quotes={quotes}
-                existingTags={existingTags}
-                canCreateContact={canCreateContact}
-                onQuoteLinked={applyQuote}
-              />
-            </SoaSection>
+              <SoaSection step={1} title="Customer">
+                <SoaBillToFields
+                  contacts={contacts}
+                  quotes={quotes}
+                  existingTags={existingTags}
+                  canCreateContact={canCreateContact}
+                  onQuoteLinked={applyQuote}
+                />
+              </SoaSection>
 
-            <SoaSection
-              title="Booking details"
-              description="For the sales dashboard. Travel dates also print on the SOA."
-            >
-              <SoaBookingFields packages={packages} />
-            </SoaSection>
+              <SoaSection
+                step={2}
+                title="Trip details"
+                description="For sales reports. Travel dates also print on the SOA."
+              >
+                <SoaBookingFields packages={packages} />
+              </SoaSection>
 
-            <SoaSection
-              title="Inclusions"
-              description="What the package covers. Give a line a price (e.g. Adult 1 × ₱51,935) and it adds to the total; lines without a price just print."
-            >
-              <SoaLineItemsFields section="inclusion" onRequestRemove={requestRemove} />
-            </SoaSection>
+              <SoaSection
+                step={3}
+                title="Charges"
+                description="Switch on Inclusion for what the package covers; leave it off for exclusions. Only lines with a price add to the total."
+              >
+                <SoaLineItemsFields onRequestRemove={requestRemove} />
+                <div className="flex flex-col gap-3 border-t pt-4">
+                  <h3 className="text-sm font-semibold">Discounts, vouchers &amp; taxes</h3>
+                  <SoaDiscountsFields vouchers={vouchers} onRequestRemove={requestRemove} />
+                  <SoaTaxesFields taxes={taxes} />
+                  <SoaServiceChargeField />
+                </div>
+              </SoaSection>
 
-            <SoaSection
-              title="Exclusions"
-              description="What the package doesn't cover. They print without a price unless you switch on “Add to total” for one the customer pays through you (e.g. travel tax)."
-            >
-              <SoaLineItemsFields section="exclusion" onRequestRemove={requestRemove} />
-            </SoaSection>
+              <SoaSection
+                step={4}
+                title="Payments"
+                description="Payments are Acknowledgement Receipts, deducted from the total."
+              >
+                <SoaReceiptsSection
+                  soaId={soaId}
+                  payments={payments}
+                  linkable={linkableReceipts}
+                  readOnly={readOnly}
+                />
+                <div className="border-t pt-4">
+                  <SoaInstallmentsFields
+                    onRequestRemove={requestRemove}
+                    defaultDate={todayInManila}
+                  />
+                </div>
+              </SoaSection>
 
-            <SoaSection
-              title="Discounts & vouchers"
-              description="Percent discounts are taken from the subtotal. Discounts never bring the total below ₱0."
-            >
-              <SoaDiscountsFields vouchers={vouchers} onRequestRemove={requestRemove} />
-            </SoaSection>
+              <SoaSection
+                step={5}
+                title="Remarks (optional)"
+                description="Printed at the bottom, e.g. payment terms."
+              >
+                <SoaRemarksField />
+                <div className="flex flex-col gap-2 border-t pt-4">
+                  <h3 className="text-sm font-semibold">Payment options (printed while there&apos;s a balance)</h3>
+                  <SoaPaymentOptionsPreview options={paymentOptions} />
+                </div>
+              </SoaSection>
+            </fieldset>
 
-            <SoaSection
-              title="Taxes & service charge"
-              description="Prices are tax-exclusive: a ticked tax is added on top of the amount after discounts."
-            >
-              <SoaTaxesFields taxes={taxes} />
-              <SoaServiceChargeField />
-            </SoaSection>
-
-            <SoaSection
-              title="Payments (Acknowledgement Receipts)"
-              description="Downpayments and partial payments are recorded as receipts in the Receipts module. They are deducted from the total to get the balance due."
-            >
-              <SoaReceiptsSection
-                soaId={soaId}
-                payments={payments}
-                linkable={linkableReceipts}
-                readOnly={readOnly}
-              />
-            </SoaSection>
-
-            <SoaSection
-              title="Installments (optional)"
-              description="Split the total into scheduled payments. Receipts are applied to the earliest installment first."
-            >
-              <SoaInstallmentsFields onRequestRemove={requestRemove} defaultDate={todayInManila} />
-            </SoaSection>
-
-            <SoaSection
-              title="Remarks"
-              description="e.g. payment terms. Printed at the bottom. Bank / e-wallet details print on their own from Payment Options."
-            >
-              <SoaRemarksField />
-            </SoaSection>
-
-            <SoaSection
-              title="Payment options"
-              description="Printed on the SOA while it has a balance. Set by an Admin on the Payment Options settings page."
-            >
-              <SoaPaymentOptionsPreview options={paymentOptions} />
-            </SoaSection>
-
-            <SoaSection title="Summary">
-              <SoaSummary />
-            </SoaSection>
-          </fieldset>
+            {/* Always in view on wide screens, so the balance updates beside what's typed. */}
+            <aside className="xl:sticky xl:top-6">
+              <SoaSection title="Summary">
+                <SoaSummary />
+              </SoaSection>
+            </aside>
+          </div>
 
           {removeDialog}
           {quoteDialog}
@@ -290,7 +279,7 @@ function SoaPaymentOptionsPreview({ options }: { options: PaymentOptionForPdf[] 
   if (options.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        No payment options are set up yet, so none will print.
+        None set up yet. An Admin adds them on the Payment Options page.
       </p>
     );
   }
