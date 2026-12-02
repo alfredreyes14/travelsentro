@@ -11,14 +11,17 @@ import type {
  * in whole centavos to avoid floating-point drift, then converted back.
  *
  * Rules:
- * - A line's amount is quantity x unit price.
+ * - A line's amount is quantity x unit price. Headings, text lines and
+ *   notes have no price and count as 0.
  * - A percent discount is a percent of the subtotal (not of the running
  *   total), so the order of discounts doesn't change their amounts.
  * - Discounts never take the total below zero: once the subtotal is used
  *   up, later discounts apply as 0.
  * - Taxes (prices are tax-exclusive) are added on top of the amount after
  *   discounts, each rounded to the centavo on its own:
- *   total = subtotal - discounts + taxes.
+ *   total = subtotal - discounts + taxes + service charge.
+ * - The service charge is a fixed amount added last; it is not taxed and
+ *   not reduced by discounts.
  * - Balance = total - payments; it is negative when the customer overpaid.
  *   Payments are the SOA's Acknowledgement Receipts.
  */
@@ -31,10 +34,19 @@ export type SoaTotals = {
   taxableAmount: number;
   taxAmounts: number[];
   totalTax: number;
+  serviceCharge: number;
   total: number;
   totalPaid: number;
   balance: number;
 };
+
+/**
+ * A line that has a price. Headings, text lines and notes don't; a line
+ * with no kind (saved before kinds existed) is a priced item.
+ */
+export function isPricedLine(item: { kind?: string }): boolean {
+  return !item.kind || item.kind === "item";
+}
 
 const toCents = (value: number) => Math.round(value * 100);
 const fromCents = (cents: number) => cents / 100;
@@ -49,9 +61,10 @@ export function computeSoaTotals(input: {
   /** The SOA's Acknowledgement Receipts; omitted = nothing paid yet. */
   payments?: Array<{ amount?: number }>;
   taxes?: Array<Partial<SoaTax>>;
+  serviceCharge?: number;
 }): SoaTotals {
   const lineCents = input.lineItems.map((item) =>
-    Math.round(num(item.quantity) * num(item.unitPrice) * 100)
+    isPricedLine(item) ? Math.round(num(item.quantity) * num(item.unitPrice) * 100) : 0
   );
   const subtotalCents = lineCents.reduce((sum, c) => sum + c, 0);
 
@@ -72,7 +85,8 @@ export function computeSoaTotals(input: {
     Math.max(Math.round((taxableCents * num(tax.rate)) / 100), 0)
   );
   const totalTaxCents = taxCents.reduce((sum, c) => sum + c, 0);
-  const totalCents = taxableCents + totalTaxCents;
+  const serviceChargeCents = Math.max(toCents(num(input.serviceCharge)), 0);
+  const totalCents = taxableCents + totalTaxCents + serviceChargeCents;
 
   const paidCents = (input.payments ?? []).reduce(
     (sum, payment) => sum + toCents(num(payment.amount)),
@@ -87,6 +101,7 @@ export function computeSoaTotals(input: {
     taxableAmount: fromCents(taxableCents),
     taxAmounts: taxCents.map(fromCents),
     totalTax: fromCents(totalTaxCents),
+    serviceCharge: fromCents(serviceChargeCents),
     total: fromCents(totalCents),
     totalPaid: fromCents(paidCents),
     balance: fromCents(totalCents - paidCents),
@@ -144,7 +159,7 @@ export function applyPaymentsToInstallments(
  * date) that isn't fully paid, or the SOA's own due date when there's no
  * schedule. Null once nothing is owed, or when no date was set. The
  * database works out the stored next_due_date the same way
- * (statement_next_due_date(), 20261205120000_standalone_receipts.sql).
+ * (statement_next_due_date(), 20261207120000_standalone_receipts.sql).
  */
 export function computeNextDueDate(input: {
   installments: Array<Partial<SoaInstallment>>;

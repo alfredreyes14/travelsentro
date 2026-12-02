@@ -105,7 +105,7 @@ select pg_temp.check(
   (select deleted_at is not null and contact_id is null and bill_to_name = 'Erased customer'
      and original_no is null and file_storage_key is null
    from statements where id = '00000000-0000-0000-0000-00000000e301'),
-  'statement anonymized and soft-deleted, never removed (20261206120000)');
+  'statement anonymized and soft-deleted, never removed (20261208120000)');
 select pg_temp.check((select count(*) from statement_emails where statement_id = '00000000-0000-0000-0000-00000000e301') = 0, 'statement email history deleted');
 select pg_temp.check((select count(*) from vouchers where title = 'Voucher' and contact_id is null) = 1, 'voucher unlinked, not blocking');
 select pg_temp.check(

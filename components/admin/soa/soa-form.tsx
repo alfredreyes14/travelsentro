@@ -19,11 +19,14 @@ import {
   SoaInstallmentsFields,
   SoaLineItemsFields,
   SoaPaymentsProvider,
+  SoaServiceChargeField,
   SoaSummary,
   SoaTaxesFields,
 } from "./soa-fields";
 import { SoaReceiptsSection } from "./soa-receipts-section";
 import type { LinkableReceipt } from "@/lib/receipts/receipt-options";
+import { useSoaQuotePrefill } from "./soa-quote-prefill";
+import type { PaymentOptionForPdf } from "@/lib/payment-options/schema";
 import {
   SoaActionBar,
   SoaBillToFields,
@@ -65,6 +68,7 @@ export function SoaForm({
   readOnly = false,
   payments = [],
   linkableReceipts = [],
+  paymentOptions,
 }: {
   soaId?: string;
   defaultValues?: SoaFormValues;
@@ -82,6 +86,8 @@ export function SoaForm({
   payments?: SoaPayment[];
   /** Receipts on other SOAs that can be linked (moved) here. */
   linkableReceipts?: LinkableReceipt[];
+  /** The payment options set on the Payment Options page; printed on the SOA. */
+  paymentOptions: PaymentOptionForPdf[];
 }) {
   const canSave = useCan("soa", soaId ? "update" : "create") && !readOnly;
   const router = useRouter();
@@ -93,6 +99,7 @@ export function SoaForm({
   });
 
   const { requestRemove, dialog: removeDialog } = useRemoveConfirmation("statement");
+  const { applyQuote, dialog: quoteDialog } = useSoaQuotePrefill(form);
 
   async function onSubmit(values: SoaFormValues) {
     setIsSubmitting(true);
@@ -140,6 +147,7 @@ export function SoaForm({
                 quotes={quotes}
                 existingTags={existingTags}
                 canCreateContact={canCreateContact}
+                onQuoteLinked={applyQuote}
               />
             </SoaSection>
 
@@ -150,7 +158,10 @@ export function SoaForm({
               <SoaBookingFields packages={packages} />
             </SoaSection>
 
-            <SoaSection title="Line items" description="Add anything you're billing for.">
+            <SoaSection
+              title="Line items"
+              description="Priced items add to the total. Headings, text lines and small notes print in the table without a price — e.g. an INCLUSIONS: heading with the inclusions under it."
+            >
               <SoaLineItemsFields onRequestRemove={requestRemove} />
             </SoaSection>
 
@@ -162,10 +173,11 @@ export function SoaForm({
             </SoaSection>
 
             <SoaSection
-              title="Taxes"
+              title="Taxes & service charge"
               description="Prices are tax-exclusive: a ticked tax is added on top of the amount after discounts."
             >
               <SoaTaxesFields taxes={taxes} />
+              <SoaServiceChargeField />
             </SoaSection>
 
             <SoaSection
@@ -189,9 +201,16 @@ export function SoaForm({
 
             <SoaSection
               title="Remarks"
-              description="e.g. bank / GCash details and payment terms. Printed at the bottom."
+              description="e.g. payment terms. Printed at the bottom. Bank / e-wallet details print on their own from Payment Options."
             >
               <SoaRemarksField />
+            </SoaSection>
+
+            <SoaSection
+              title="Payment options"
+              description="Printed on the SOA while it has a balance. Set by an Admin on the Payment Options settings page."
+            >
+              <SoaPaymentOptionsPreview options={paymentOptions} />
             </SoaSection>
 
             <SoaSection title="Summary">
@@ -200,6 +219,7 @@ export function SoaForm({
           </fieldset>
 
           {removeDialog}
+          {quoteDialog}
 
           <SoaActionBar
             soaId={soaId}
@@ -212,5 +232,29 @@ export function SoaForm({
         </form>
       </Form>
     </SoaPaymentsProvider>
+  );
+}
+
+function SoaPaymentOptionsPreview({ options }: { options: PaymentOptionForPdf[] }) {
+  if (options.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        No payment options are set up yet, so none will print.
+      </p>
+    );
+  }
+  return (
+    <ul className="grid gap-2 sm:grid-cols-2">
+      {options.map((option, index) => (
+        <li key={index} className="rounded-lg border border-input bg-muted/30 p-3 text-sm">
+          <p className="font-medium">{option.name}</p>
+          {option.accountName ? <p>{option.accountName}</p> : null}
+          {option.accountNumber ? <p className="tabular-nums">{option.accountNumber}</p> : null}
+          {option.details ? (
+            <p className="whitespace-pre-line text-muted-foreground">{option.details}</p>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }

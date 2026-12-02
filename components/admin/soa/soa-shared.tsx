@@ -58,6 +58,7 @@ type SoaHeaderValues = {
   issueDate: string;
   dueDate?: string;
   remarks?: string;
+  description?: string;
   serviceType?: ServiceKey | "";
   packageId?: string;
   travelStart?: string;
@@ -115,11 +116,14 @@ export function SoaBillToFields({
   quotes,
   existingTags,
   canCreateContact,
+  onQuoteLinked,
 }: {
   contacts: SoaContactOption[];
   quotes: SoaQuoteOption[];
   existingTags: string[];
   canCreateContact: boolean;
+  /** Called after a quote is picked, to fill in the rest of the SOA from it. */
+  onQuoteLinked?: (quoteId: string) => void;
 }) {
   const form = useFormContext<SoaHeaderValues>();
   const [contacts, setContacts] = useState(initialContacts);
@@ -148,6 +152,7 @@ export function SoaBillToFields({
     if (!form.getValues("billToName") && quote.customerName) {
       form.setValue("billToName", quote.customerName, opts);
     }
+    onQuoteLinked?.(quote.id);
   }
 
   function selectContact(contact: SoaContactOption | null) {
@@ -255,9 +260,32 @@ export function SoaBillToFields({
           </Combobox>
           <FormDescription>
             The quote this SOA bills for. Its number prints on the SOA.
+            {onQuoteLinked
+              ? " Picking a quote fills in the description, travel dates, package and line items from it."
+              : ""}
           </FormDescription>
         </FormItem>
       ) : null}
+
+      <FormField
+        control={form.control}
+        name="description"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>Description (optional)</FormLabel>
+            <FormControl>
+              <Input
+                {...field}
+                value={field.value ?? ""}
+                type="text"
+                placeholder="Shanghai + Beijing Twin Cities"
+              />
+            </FormControl>
+            <FormDescription>What this SOA is for. Printed at the top.</FormDescription>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
 
       <FormField
         control={form.control}

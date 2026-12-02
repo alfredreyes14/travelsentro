@@ -36,6 +36,9 @@ import {
   presignUpload,
 } from "@/lib/storage/r2-private";
 import { getSiteOrigin } from "@/actions/auth";
+import { loadQuotePrefill } from "@/lib/soa/quote-prefill";
+import { loadActivePaymentOptions } from "@/lib/payment-options/load";
+import type { SoaQuotePrefill } from "@/lib/soa/quote-mapping";
 import { logError } from "@/lib/log";
 
 const GENERIC_ERROR_MESSAGE =
@@ -157,6 +160,33 @@ async function verifyUploadedFile(
       file_size_bytes: stored.size,
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Quote -> SOA
+// ---------------------------------------------------------------------------
+
+/**
+ * The SOA fields a linked quote fills in (description, travel dates,
+ * package, line items...). pax sets the quantity of the package line.
+ */
+export async function getSoaQuotePrefill(
+  quoteId: string,
+  pax?: number
+): Promise<(ActionResult & { prefill?: SoaQuotePrefill })> {
+  await requireModule("soa", ["create", "update"]);
+  if (!idSchema.safeParse(quoteId).success) {
+    return { ok: false, error: "That quote no longer exists." };
+  }
+  const safePax =
+    typeof pax === "number" && Number.isInteger(pax) && pax > 0 && pax < 10000 ? pax : undefined;
+
+  const supabase = await createClient();
+  const prefill = await loadQuotePrefill(supabase, quoteId, safePax);
+  if (!prefill) {
+    return { ok: false, error: "Couldn't read that quote. Please fill in the SOA by hand." };
+  }
+  return { ok: true, prefill };
 }
 
 // ---------------------------------------------------------------------------
@@ -573,7 +603,11 @@ export async function sendSoaEmail(
   try {
     // Same logo as the public site header.
     const logoSrc = new URL("/logo.png", await getSiteOrigin()).toString();
-    attachment = await buildSoaAttachment(soa, logoSrc);
+    attachment = await buildSoaAttachment(
+      soa,
+      logoSrc,
+      await loadActivePaymentOptions(supabase)
+    );
   } catch (err) {
     logError("sendSoaEmail attachment failed", err, { soaNo: soa.soa_no });
     return { ok: false, error: "Couldn't prepare the SOA file. Please try again." };

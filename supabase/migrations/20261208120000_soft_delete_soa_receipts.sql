@@ -191,7 +191,7 @@ revoke delete on public.receipts from anon, authenticated;
 -- (4) paid amounts and reports leave deleted ARs / SOAs out
 -- ============================================================================
 
--- Unchanged from 20261205120000 except deleted ARs don't count.
+-- Unchanged from 20261207120000 except deleted ARs don't count.
 create or replace function public.statements_set_paid()
 returns trigger
 language plpgsql
@@ -210,7 +210,7 @@ begin
 end;
 $$;
 
--- Unchanged from 20261205120000 except they read live_statements /
+-- Unchanged from 20261207120000 except they read live_statements /
 -- live_receipts (deleted rows left out).
 
 create or replace function public.sales_dashboard(p_from date, p_to date)
@@ -523,7 +523,7 @@ $$;
 -- ============================================================================
 -- (5) erase_contact_as(): anonymize and soft-delete instead of deleting
 -- ============================================================================
--- Unchanged from 20261205120000 except the SOA part.
+-- Unchanged from 20261207120000 except the SOA part.
 
 create or replace function public.erase_contact_as(
   p_contact_id uuid,

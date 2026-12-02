@@ -3,6 +3,7 @@ import "server-only";
 import { renderSoaPdf, type StatementForPdf } from "@/lib/pdf/soa-pdf";
 import { statementToPrintValues } from "@/lib/soa/soa-row";
 import { getPrivateObjectBytes } from "@/lib/storage/r2-private";
+import type { PaymentOptionForPdf } from "@/lib/payment-options/schema";
 
 /** The extension a stored file name should end with, from its content type. */
 function withExtension(fileName: string, fallbackExt: string): string {
@@ -15,7 +16,8 @@ function withExtension(fileName: string, fallbackExt: string): string {
  */
 export async function buildSoaAttachment(
   soa: StatementForPdf,
-  logoSrc: string
+  logoSrc: string,
+  paymentOptions: PaymentOptionForPdf[]
 ): Promise<{ filename: string; content: Buffer; contentType: string }> {
   if (soa.file_storage_key && soa.file_name && soa.file_content_type) {
     const bytes = await getPrivateObjectBytes(soa.file_storage_key);
@@ -33,6 +35,7 @@ export async function buildSoaAttachment(
       quoteNo: soa.quoteNo,
       values: statementToPrintValues(soa, soa.payments),
       cancelled: soa.status === "cancelled",
+      paymentOptions,
     },
     logoSrc
   );

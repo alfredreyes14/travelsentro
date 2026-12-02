@@ -4,6 +4,7 @@ import { requireModuleOrRedirect } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { loadSoaFormOptions } from "@/lib/soa/soa-options";
+import { loadQuotePrefill } from "@/lib/soa/quote-prefill";
 import { PageHeader } from "@/components/admin/page-header";
 import { PreviousSoaForm } from "@/components/admin/soa/previous-soa-form";
 import { SoaForm } from "@/components/admin/soa/soa-form";
@@ -22,32 +23,55 @@ export const maxDuration = 120;
 
 /**
  * ?kind=previous opens the "previous SOA" form; ?contactId= presets the
- * linked contact (used by the contact page's buttons).
+ * linked contact (used by the contact page's buttons); ?quoteId= links a
+ * quote and fills the SOA in from it (used by the quote page's button).
  */
 export default async function NewSoaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ contactId?: string; kind?: string }>;
+  searchParams: Promise<{ contactId?: string; kind?: string; quoteId?: string }>;
 }) {
   const profile = await requireModuleOrRedirect("soa", "create");
-  const { contactId, kind } = await searchParams;
+  const { contactId, kind, quoteId } = await searchParams;
   const isPrevious = kind === "previous";
 
   const supabase = await createClient();
-  const { contacts, vouchers, quotes, packages, taxes, existingTags } =
+  const { contacts, vouchers, quotes, packages, taxes, paymentOptions, existingTags } =
     await loadSoaFormOptions(supabase);
   const defaultTaxes = taxes
     .filter((tax) => tax.defaultOn)
     .map((tax) => ({ taxId: tax.id, name: tax.name, rate: tax.rate }));
   const canCreateContact = can(profile, "leads", "create");
 
-  // Only a contact that really exists is preset.
-  const preset = contactId ? contacts.find((c) => c.id === contactId) : undefined;
+  // Only a quote the user can see is linked.
+  const presetQuote =
+    !isPrevious && quoteId ? quotes.find((q) => q.id === quoteId) : undefined;
+  const quotePrefill = presetQuote ? await loadQuotePrefill(supabase, presetQuote.id) : null;
+
+  // Only a contact that really exists is preset. A linked quote's own
+  // contact is used when no contact was asked for.
+  const presetContactId = contactId || quotePrefill?.contactId;
+  const preset = presetContactId
+    ? contacts.find((c) => c.id === presetContactId)
+    : undefined;
   const presetFields = preset
     ? {
         contactId: preset.id,
         billToName: preset.name,
         billToDetails: [preset.email, preset.phone].filter(Boolean).join("\n"),
+      }
+    : {};
+  const quoteFields = quotePrefill
+    ? {
+        quoteId: presetQuote!.id,
+        description: quotePrefill.description,
+        travelStart: quotePrefill.travelStart,
+        travelEnd: quotePrefill.travelEnd,
+        packageId: quotePrefill.packageId,
+        serviceType: quotePrefill.serviceType,
+        remarks: quotePrefill.remarks,
+        lineItems: quotePrefill.lineItems,
+        ...(preset ? {} : { billToName: quotePrefill.billToName }),
       }
     : {};
 
@@ -78,9 +102,10 @@ export default async function NewSoaPage({
           vouchers={vouchers}
           packages={packages}
           taxes={taxes}
+          paymentOptions={paymentOptions}
           existingTags={existingTags}
           canCreateContact={canCreateContact}
-          defaultValues={{ ...emptySoaValues(defaultTaxes), ...presetFields }}
+          defaultValues={{ ...emptySoaValues(defaultTaxes), ...presetFields, ...quoteFields }}
         />
       )}
     </div>
