@@ -59,6 +59,9 @@ export const soaLineItemSchema = z
     unitPrice: money.min(0, "Price can't be negative").optional(),
     // Printed under the quantity, e.g. "Adults".
     unitLabel: z.string().trim().max(30, "Keep it under 30 characters").optional(),
+    // Exclusions only: tagged as optional for the customer; prints a red
+    // "*OPTIONAL" after the line. Display only -- the total is set by `priced`.
+    optional: z.boolean().optional(),
   })
   .superRefine((item, ctx) => {
     if (!isPricedLine(item)) return;

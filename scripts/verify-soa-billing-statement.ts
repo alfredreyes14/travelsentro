@@ -82,7 +82,7 @@ export const BILLING_SAMPLE: SoaFormValues = {
     exc("*Philippine Travel Tax", 3, 1620),
     exc("*Group visa", 3, 3250),
     exc("*Tips for Driver/Guide: 60/PAX", 3, 3900),
-    exc("*Travel Insurance (Optional)"),
+    { ...exc("*Travel Insurance"), optional: true },
     exc("*Optional tours: Disneyland Whole Day Ticket = $120 / PERSON", 3, 7800),
     exc("*Fuel surcharge: USD 22/PAX (subject to change)", 3, 1430),
     exc("*Single supplement: USD 190/PAX"),
@@ -160,6 +160,27 @@ function checkRoundTrip(): void {
         '{"section":"inclusion","description":"*Economic airfare via Philippine Airlines","priced":false}' &&
       soaFormSchema.safeParse(back).success,
     JSON.stringify(storedLines.slice(0, 2))
+  );
+}
+
+function checkOptionalTag(): void {
+  const row = soaValuesToRow({
+    ...BILLING_SAMPLE,
+    // An inclusion can't be optional; the flag is dropped on save.
+    lineItems: [...BILLING_SAMPLE.lineItems, { ...inc("Hotel"), optional: true }],
+  });
+  const stored = row.line_items as Array<Record<string, unknown>>;
+  const back = soaRowToFormValues(JSON.parse(JSON.stringify(row)) as SoaContentRow);
+  const insurance = back.lineItems.find((l) => l.description === "*Travel Insurance");
+  const hotel = back.lineItems.find((l) => l.description === "Hotel");
+  const t = computeSoaTotals({ ...BILLING_SAMPLE, payments: BILLING_SAMPLE_ARS });
+  record(
+    "optional tag: kept on exclusions, dropped on inclusions, doesn't change the total",
+    insurance?.optional === true &&
+      hotel?.optional === undefined &&
+      stored.filter((l) => l.optional === true).length === 1 &&
+      t.subtotal === 224755,
+    JSON.stringify({ insurance, hotel })
   );
 }
 
@@ -303,6 +324,7 @@ async function main(): Promise<void> {
   checkLineRules();
   checkRoundTrip();
   checkOlderRows();
+  checkOptionalTag();
   checkServiceCharge();
   checkQuoteMapping();
   const outIndex = process.argv.indexOf("--out");

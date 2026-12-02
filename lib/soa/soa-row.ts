@@ -106,6 +106,7 @@ const storedLineSchema = z.object({
   quantity: z.number().optional(),
   unitPrice: z.number().optional(),
   unitLabel: z.string().optional(),
+  optional: z.boolean().optional(),
 });
 
 /**
@@ -187,7 +188,14 @@ function sortInstallments<T extends { dueDate: string }>(installments: T[]): T[]
  */
 function lineItemsToRow(items: SoaLineItem[]) {
   return items.map((item) => {
-    const base = { section: item.section, description: item.description.trim() };
+    const base = {
+      section: item.section,
+      description: item.description.trim(),
+      // Only exclusions can be tagged optional; kept only when on.
+      ...(item.section === "exclusion" && item.kind !== "note" && item.optional
+        ? { optional: true }
+        : {}),
+    };
     if (item.kind === "note") return { ...base, kind: "note" as const };
     if (!item.priced) return { ...base, priced: false };
     return {
@@ -224,10 +232,17 @@ export function storedLinesToValues(
       }
     }
     const lineSection = item.section ?? section;
+    const optional = lineSection === "exclusion" && item.optional ? { optional: true } : {};
     if (item.kind === "note") {
       lines.push({ section: lineSection, kind: "note", description: item.description, priced: false });
     } else if (item.kind === "heading" || item.kind === "text" || item.priced === false) {
-      lines.push({ section: lineSection, kind: "item", description: item.description, priced: false });
+      lines.push({
+        section: lineSection,
+        kind: "item",
+        description: item.description,
+        priced: false,
+        ...optional,
+      });
     } else {
       lines.push({
         section: lineSection,
@@ -237,6 +252,7 @@ export function storedLinesToValues(
         quantity: item.quantity,
         unitPrice: item.unitPrice,
         unitLabel: item.unitLabel ?? "",
+        ...optional,
       });
     }
   }

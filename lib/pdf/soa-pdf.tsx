@@ -205,6 +205,8 @@ const styles = StyleSheet.create({
   colUnit: { width: COL.unit, textAlign: "right" },
   colAmount: { width: COL.amount, textAlign: "right" },
   qtyCell: { width: COL.qty, alignItems: "flex-end" },
+  // Red tag after an exclusion staff marked optional.
+  optionalTag: { color: "#dc2626", fontFamily: "Helvetica-Bold" },
   unitLabel: { fontSize: 8, fontFamily: "Helvetica-Oblique", color: MUTED },
   headingRow: {
     flexDirection: "row",
@@ -436,13 +438,17 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
                   <View key={index} style={styles.textRow} wrap={false}>
                     <Text style={item.kind === "note" ? styles.noteCell : styles.textCell}>
                       {item.description}
+                      {item.optional ? <Text style={styles.optionalTag}> *OPTIONAL</Text> : null}
                     </Text>
                   </View>
                 );
               }
               return (
                 <View key={index} style={styles.tableRow} wrap={false}>
-                  <Text style={styles.colDesc}>{item.description}</Text>
+                  <Text style={styles.colDesc}>
+                    {item.description}
+                    {item.optional ? <Text style={styles.optionalTag}> *OPTIONAL</Text> : null}
+                  </Text>
                   <View style={styles.qtyCell}>
                     <Text>{formatQuantity(item.quantity ?? 0)}</Text>
                     {item.unitLabel ? <Text style={styles.unitLabel}>{item.unitLabel}</Text> : null}

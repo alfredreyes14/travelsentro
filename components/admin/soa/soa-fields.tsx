@@ -238,7 +238,7 @@ export function SoaLineItemsFields({
                   </FormItem>
                 )}
               />
-              <div className="flex items-center gap-1 sm:h-8">
+              <div className="flex flex-wrap items-center gap-1 sm:h-8 sm:flex-nowrap">
                 {isNote ? (
                   <Badge variant="outline" className="mr-2">
                     Small note
@@ -253,6 +253,24 @@ export function SoaLineItemsFields({
                     {PRICED_LABELS[section]}
                   </label>
                 )}
+                {!isNote && section === "exclusion" ? (
+                  <label
+                    className={`mr-2 flex w-30 items-center gap-2 text-sm whitespace-nowrap ${
+                      line?.optional ? "font-semibold text-red-600" : ""
+                    }`}
+                  >
+                    <Checkbox
+                      checked={line?.optional === true}
+                      onCheckedChange={(checked) =>
+                        form.setValue(`lineItems.${index}.optional`, checked === true, {
+                          shouldDirty: true,
+                        })
+                      }
+                      aria-label={`Optional: ${title}`}
+                    />
+                    {line?.optional ? "*OPTIONAL" : "Optional"}
+                  </label>
+                ) : null}
                 <Button
                   type="button"
                   variant="ghost"
