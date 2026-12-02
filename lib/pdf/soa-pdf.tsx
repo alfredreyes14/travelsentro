@@ -22,7 +22,6 @@ import {
   computeSoaTotals,
   discountLabel,
   formatAmount,
-  isPricedLine,
   taxLabel,
   type InstallmentStatus,
 } from "@/lib/soa/totals";
@@ -114,8 +113,8 @@ const SCHED_DESC_WIDTH = 503 - SCHED.due - SCHED.amount - SCHED.status;
 // Fixed column widths: a flex:1 <Text> in a row gets mis-measured by
 // react-pdf's layout engine and inflates row height. 595pt A4 - 80pt page
 // padding - 12pt row padding = 503pt of columns.
-const COL = { no: 24, qty: 60, unit: 88, amount: 96 };
-const DESC_WIDTH = 503 - COL.no - COL.qty - COL.unit - COL.amount;
+const COL = { qty: 60, unit: 88, amount: 96 };
+const DESC_WIDTH = 503 - COL.qty - COL.unit - COL.amount;
 
 const styles = StyleSheet.create({
   page: {
@@ -171,7 +170,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0.5,
     borderBottomColor: BORDER,
   },
-  colNo: { width: COL.no },
   colDesc: { width: DESC_WIDTH, paddingRight: 8 },
   colQty: { width: COL.qty, textAlign: "right" },
   colUnit: { width: COL.unit, textAlign: "right" },
@@ -187,11 +185,11 @@ const styles = StyleSheet.create({
     borderBottomColor: BORDER,
     backgroundColor: "#f3f4f6",
   },
-  headingText: { fontFamily: "Helvetica-Bold", color: NAVY, width: 503 - COL.no },
+  headingText: { fontFamily: "Helvetica-Bold", color: NAVY, width: 503 },
   textRow: { flexDirection: "row", paddingVertical: 3, paddingHorizontal: 6 },
   // Text and notes run across the price columns too.
-  textCell: { width: 503 - COL.no },
-  noteCell: { width: 503 - COL.no, fontSize: 8, fontFamily: "Helvetica-Oblique", color: MUTED },
+  textCell: { width: 503 },
+  noteCell: { width: 503, fontSize: 8, fontFamily: "Helvetica-Oblique", color: MUTED },
   description: { fontSize: 11, fontFamily: "Helvetica-Bold", color: NAVY, marginBottom: 2 },
   paymentOptions: { marginTop: 24 },
   paymentOptionGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
@@ -310,11 +308,6 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
       : balanceDueDate
         ? `BALANCE DUE ${formatShortDate(balanceDueDate)}`
         : "BALANCE DUE";
-  // Priced items are numbered 1, 2, 3...; headings and text lines aren't.
-  let counter = 0;
-  const itemNumbers = values.lineItems.map((item) =>
-    isPricedLine(item) ? String(++counter) : ""
-  );
   const paymentOptions = totals.balance > 0 ? (data.paymentOptions ?? []) : [];
 
   return (
@@ -383,7 +376,6 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
         </View>
 
         <View style={styles.tableHeader}>
-          <Text style={styles.colNo}>#</Text>
           <Text style={styles.colDesc}>DESCRIPTION</Text>
           <Text style={styles.colQty}>QTY</Text>
           <Text style={styles.colUnit}>UNIT PRICE</Text>
@@ -393,7 +385,6 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
           if (item.kind === "heading") {
             return (
               <View key={index} style={styles.headingRow} wrap={false} minPresenceAhead={30}>
-                <Text style={styles.colNo}> </Text>
                 <Text style={styles.headingText}>{item.description}</Text>
               </View>
             );
@@ -401,7 +392,6 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
           if (item.kind === "text" || item.kind === "note") {
             return (
               <View key={index} style={styles.textRow} wrap={false}>
-                <Text style={styles.colNo}> </Text>
                 <Text style={item.kind === "note" ? styles.noteCell : styles.textCell}>
                   {item.description}
                 </Text>
@@ -410,7 +400,6 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
           }
           return (
             <View key={index} style={styles.tableRow} wrap={false}>
-              <Text style={styles.colNo}>{itemNumbers[index]}</Text>
               <Text style={styles.colDesc}>{item.description}</Text>
               <View style={styles.qtyCell}>
                 <Text>{formatQuantity(item.quantity ?? 0)}</Text>
