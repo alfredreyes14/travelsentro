@@ -123,81 +123,79 @@ export function SoaForm({
         className="flex flex-col gap-6"
         noValidate
       >
-        <fieldset disabled={!canSave} className="contents">
-          <SoaSection title="Bill to">
-            <SoaBillToFields
-              contacts={contacts}
-              quotes={quotes}
-              existingTags={existingTags}
-              canCreateContact={canCreateContact}
-            />
-          </SoaSection>
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
+          <fieldset disabled={!canSave} className="flex min-w-0 flex-col gap-6">
+            <SoaSection step={1} title="Customer">
+              <SoaBillToFields
+                contacts={contacts}
+                quotes={quotes}
+                existingTags={existingTags}
+                canCreateContact={canCreateContact}
+              />
+            </SoaSection>
 
-          <SoaSection
-            title="Booking details"
-            description="For the sales dashboard. Travel dates also print on the SOA."
-          >
-            <SoaBookingFields packages={packages} />
-          </SoaSection>
+            <SoaSection
+              step={2}
+              title="Trip details"
+              description="For sales reports. Travel dates also print on the SOA."
+            >
+              <SoaBookingFields packages={packages} />
+            </SoaSection>
 
-          <SoaSection title="Line items" description="Add anything you're billing for.">
-            <SoaLineItemsFields onRequestRemove={requestRemove} />
-          </SoaSection>
+            <SoaSection step={3} title="Charges" description="What you're billing for.">
+              <SoaLineItemsFields onRequestRemove={requestRemove} />
+              <div className="flex flex-col gap-3 border-t pt-4">
+                <h3 className="text-sm font-semibold">Discounts, vouchers &amp; taxes</h3>
+                <SoaDiscountsFields vouchers={vouchers} onRequestRemove={requestRemove} />
+                <SoaTaxesFields taxes={taxes} />
+              </div>
+            </SoaSection>
 
-          <SoaSection
-            title="Discounts & vouchers"
-            description="Percent discounts are taken from the subtotal. Discounts never bring the total below ₱0."
-          >
-            <SoaDiscountsFields vouchers={vouchers} onRequestRemove={requestRemove} />
-          </SoaSection>
+            <SoaSection
+              step={4}
+              title="Payments"
+              description="Use the date the customer actually paid."
+            >
+              <SoaPaymentsFields
+                onRequestRemove={requestRemove}
+                defaultDate={todayInManila}
+                renderPaymentActions={
+                  soaId && receipts
+                    ? (paymentId) => (
+                        <SoaReceiptButton
+                          soaId={soaId}
+                          paymentId={paymentId}
+                          info={receipts}
+                          isDirty={form.formState.isDirty}
+                        />
+                      )
+                    : undefined
+                }
+              />
+              <div className="border-t pt-4">
+                <SoaInstallmentsFields
+                  onRequestRemove={requestRemove}
+                  defaultDate={todayInManila}
+                />
+              </div>
+            </SoaSection>
 
-          <SoaSection
-            title="Taxes"
-            description="Prices are tax-exclusive: a ticked tax is added on top of the amount after discounts."
-          >
-            <SoaTaxesFields taxes={taxes} />
-          </SoaSection>
+            <SoaSection
+              step={5}
+              title="Remarks (optional)"
+              description="Printed at the bottom, e.g. bank / GCash details and payment terms."
+            >
+              <SoaRemarksField />
+            </SoaSection>
+          </fieldset>
 
-          <SoaSection
-            title="Payments received"
-            description="Enter the date the customer actually paid. Payments are deducted from the total to get the balance due."
-          >
-            <SoaPaymentsFields
-              onRequestRemove={requestRemove}
-              defaultDate={todayInManila}
-              renderPaymentActions={
-                soaId && receipts
-                  ? (paymentId) => (
-                      <SoaReceiptButton
-                        soaId={soaId}
-                        paymentId={paymentId}
-                        info={receipts}
-                        isDirty={form.formState.isDirty}
-                      />
-                    )
-                  : undefined
-              }
-            />
-          </SoaSection>
-
-          <SoaSection
-            title="Installments (optional)"
-            description="Split the total into scheduled payments. Payments received are applied to the earliest installment first."
-          >
-            <SoaInstallmentsFields onRequestRemove={requestRemove} defaultDate={todayInManila} />
-          </SoaSection>
-
-          <SoaSection
-            title="Remarks"
-            description="e.g. bank / GCash details and payment terms. Printed at the bottom."
-          >
-            <SoaRemarksField />
-          </SoaSection>
-
-          <SoaSection title="Summary">
-            <SoaSummary />
-          </SoaSection>
-        </fieldset>
+          {/* Always in view on wide screens, so the balance updates beside what's typed. */}
+          <aside className="xl:sticky xl:top-6">
+            <SoaSection title="Summary">
+              <SoaSummary />
+            </SoaSection>
+          </aside>
+        </div>
 
         {removeDialog}
 

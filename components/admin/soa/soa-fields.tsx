@@ -7,7 +7,7 @@ import {
   type ControllerRenderProps,
 } from "react-hook-form";
 import { format, parseISO } from "date-fns";
-import { Trash2Icon } from "lucide-react";
+import { CalendarClockIcon, PlusIcon, Trash2Icon } from "lucide-react";
 
 import {
   PAYMENT_METHODS,
@@ -101,30 +101,51 @@ function useLiveTotals() {
   });
 }
 
-function RowHeader({
-  title,
-  onRemove,
-  removeLabel,
+/** Icon-only remove button at the end of a compact row. */
+function RemoveRowButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className="text-muted-foreground hover:text-destructive"
+    >
+      <Trash2Icon className="size-4" />
+    </Button>
+  );
+}
+
+/** A read-only peso figure lined up with the inputs beside it. */
+function AmountCell({
+  label,
+  value,
+  className,
 }: {
-  title: string;
-  onRemove: () => void;
-  removeLabel: string;
+  label: string;
+  value: string;
+  className?: string;
 }) {
   return (
-    <div className="flex items-center justify-between">
-      <span className="font-heading text-[16px] leading-[1.2] font-semibold">
-        {title}
-      </span>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        aria-label={removeLabel}
-        onClick={onRemove}
+    <div className="flex items-center justify-between gap-2 sm:flex-col sm:items-stretch">
+      <span className="text-sm font-medium sm:sr-only">{label}</span>
+      <span
+        className={`flex h-8 items-center justify-end text-sm font-medium tabular-nums ${className ?? ""}`}
       >
-        <Trash2Icon className="size-4" />
-        Remove
-      </Button>
+        {value}
+      </span>
+    </div>
+  );
+}
+
+/** A small heading inside a section, for a group of rows. */
+function SubHeading({ title, hint }: { title: string; hint?: string }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
     </div>
   );
 }
@@ -136,6 +157,11 @@ function ArrayError({ message }: { message?: string }) {
 // ---------------------------------------------------------------------------
 // Line items
 // ---------------------------------------------------------------------------
+
+// Description | Qty | Unit price | Amount | remove. On phones the
+// description takes its own line and the rest sit under it.
+const LINE_ITEM_GRID =
+  "grid grid-cols-[72px_minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_72px_140px_120px_auto]";
 
 export function SoaLineItemsFields({ onRequestRemove }: { onRequestRemove: RequestRemove }) {
   const form = useFormContext<SoaFormValues>();
@@ -159,42 +185,50 @@ export function SoaLineItemsFields({ onRequestRemove }: { onRequestRemove: Reque
 
   return (
     <div className="flex flex-col gap-3">
-      {items.fields.map((field, index) => (
-        <div
-          key={field.id}
-          className="flex flex-col gap-3 rounded-lg border border-input bg-muted/30 p-3"
-        >
-          <RowHeader
-            title={`Item ${index + 1}`}
-            removeLabel={`Remove item ${index + 1}`}
-            onRemove={() =>
-              onRequestRemove(
-                Boolean(form.getValues(`lineItems.${index}.description`)),
-                `Item ${index + 1}`,
-                () => items.remove(index)
-              )
-            }
-          />
-          <FormField
-            control={form.control}
-            name={`lineItems.${index}.description`}
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Description</FormLabel>
-                <FormControl>
-                  <Input {...field} type="text" placeholder="Boracay 3D2N package – Adult" />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-[110px_1fr_1fr]">
+      <div
+        aria-hidden="true"
+        className={`${LINE_ITEM_GRID} hidden border-b pb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase sm:grid`}
+      >
+        <span>Description</span>
+        <span>Qty</span>
+        <span>Unit price</span>
+        <span className="text-right">Amount</span>
+        <span className="w-8" />
+      </div>
+      <div className="flex flex-col divide-y">
+        {items.fields.map((field, index) => (
+          <div key={field.id} className={`${LINE_ITEM_GRID} py-2 first:pt-0`}>
+            <FormField
+              control={form.control}
+              name={`lineItems.${index}.description`}
+              render={({ field }) => (
+                <FormItem className="col-span-2 sm:col-span-1">
+                  <FormLabel className="sm:sr-only">Description</FormLabel>
+                  <FormControl>
+                    <Input {...field} type="text" placeholder="Boracay 3D2N package – Adult" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <div className="col-start-3 row-start-1 self-end sm:hidden">
+              <RemoveRowButton
+                label={`Remove item ${index + 1}`}
+                onClick={() =>
+                  onRequestRemove(
+                    Boolean(form.getValues(`lineItems.${index}.description`)),
+                    `Item ${index + 1}`,
+                    () => items.remove(index)
+                  )
+                }
+              />
+            </div>
             <FormField
               control={form.control}
               name={`lineItems.${index}.quantity`}
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Qty</FormLabel>
+                  <FormLabel className="sm:sr-only">Qty</FormLabel>
                   <FormControl>
                     <Input {...numberInputProps(field)} min={0} />
                   </FormControl>
@@ -206,8 +240,8 @@ export function SoaLineItemsFields({ onRequestRemove }: { onRequestRemove: Reque
               control={form.control}
               name={`lineItems.${index}.unitPrice`}
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Unit price</FormLabel>
+                <FormItem className="col-span-2 sm:col-span-1">
+                  <FormLabel className="sm:sr-only">Unit price</FormLabel>
                   <FormControl>
                     <Input {...numberInputProps(field)} min={0} prefix="₱" placeholder="0.00" />
                   </FormControl>
@@ -215,15 +249,24 @@ export function SoaLineItemsFields({ onRequestRemove }: { onRequestRemove: Reque
                 </FormItem>
               )}
             />
-            <div className="col-span-2 flex flex-col gap-2 sm:col-span-1">
-              <span className="text-sm font-medium">Amount</span>
-              <span className="flex h-8 items-center justify-end rounded-lg bg-muted px-2.5 text-sm font-medium tabular-nums">
-                {formatPeso(totals.lineAmounts[index] ?? 0)}
-              </span>
+            <div className="col-span-3 sm:col-span-1">
+              <AmountCell label="Amount" value={formatPeso(totals.lineAmounts[index] ?? 0)} />
+            </div>
+            <div className="hidden sm:block">
+              <RemoveRowButton
+                label={`Remove item ${index + 1}`}
+                onClick={() =>
+                  onRequestRemove(
+                    Boolean(form.getValues(`lineItems.${index}.description`)),
+                    `Item ${index + 1}`,
+                    () => items.remove(index)
+                  )
+                }
+              />
             </div>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
@@ -233,6 +276,7 @@ export function SoaLineItemsFields({ onRequestRemove }: { onRequestRemove: Reque
             items.append({ description: "", quantity: 1, unitPrice: BLANK_NUMBER })
           }
         >
+          <PlusIcon />
           Add line item
         </Button>
         <SoaPosterImportButton onImport={importFromPoster} />
@@ -252,14 +296,18 @@ export function SoaLineItemsFields({ onRequestRemove }: { onRequestRemove: Reque
 // ---------------------------------------------------------------------------
 
 const DISCOUNT_TYPE_ITEMS = [
-  { value: "amount", label: "Fixed amount (₱)" },
-  { value: "percent", label: "Percent of subtotal (%)" },
+  { value: "amount", label: "₱ off" },
+  { value: "percent", label: "% off subtotal" },
 ];
 
 function voucherOptionLabel(voucher: SoaVoucherOption): string {
   return `${voucher.title} – ${voucher.valueLabel}${voucher.code ? ` (${voucher.code})` : ""}`;
 }
 
+/**
+ * Discounts and vouchers as compact rows. With none added, only the two
+ * "Add" buttons show.
+ */
 export function SoaDiscountsFields({
   vouchers,
   onRequestRemove,
@@ -280,6 +328,17 @@ export function SoaDiscountsFields({
       Number(a.contactId === contactId && !!contactId)
   );
 
+  function add(source: "discount" | "voucher") {
+    discounts.append({
+      source,
+      label: "",
+      type: "amount",
+      value: BLANK_NUMBER,
+      voucherId: "",
+      voucherCode: "",
+    });
+  }
+
   return (
     <div className="flex flex-col gap-3">
       {discounts.fields.map((field, index) => {
@@ -292,23 +351,11 @@ export function SoaDiscountsFields({
         return (
           <div
             key={field.id}
-            className="flex flex-col gap-3 rounded-lg border border-input bg-muted/30 p-3"
+            className="flex flex-col gap-2 rounded-lg border border-input bg-muted/30 p-3"
           >
-            <RowHeader
-              title={title}
-              removeLabel={`Remove ${title}`}
-              onRemove={() =>
-                onRequestRemove(
-                  Boolean(form.getValues(`discounts.${index}.label`)),
-                  title,
-                  () => discounts.remove(index)
-                )
-              }
-            />
-
             {isVoucher && vouchers.length > 0 ? (
               <FormItem>
-                <FormLabel>Pick from Vouchers (optional)</FormLabel>
+                <FormLabel>Pick a saved voucher (optional)</FormLabel>
                 <Combobox
                   items={sortedVouchers}
                   value={selectedVoucher}
@@ -343,19 +390,19 @@ export function SoaDiscountsFields({
                 </Combobox>
                 {selectedVoucher ? (
                   <FormDescription>
-                    Voucher value: <span className="font-medium">{selectedVoucher.valueLabel}</span>.
-                    Enter the amount it takes off below.
+                    Worth <span className="font-medium">{selectedVoucher.valueLabel}</span>. Enter
+                    what it takes off below.
                   </FormDescription>
                 ) : null}
               </FormItem>
             ) : null}
 
-            <div className={isVoucher ? "grid gap-3 sm:grid-cols-[1fr_200px]" : "grid gap-3"}>
+            <div className="grid grid-cols-2 items-start gap-2 sm:grid-cols-[minmax(0,1fr)_140px_120px_110px_auto]">
               <FormField
                 control={form.control}
                 name={`discounts.${index}.label`}
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="col-span-2 sm:col-span-1">
                     <FormLabel>{isVoucher ? "Voucher name" : "Discount name"}</FormLabel>
                     <FormControl>
                       <Input
@@ -368,29 +415,11 @@ export function SoaDiscountsFields({
                   </FormItem>
                 )}
               />
-              {isVoucher ? (
-                <FormField
-                  control={form.control}
-                  name={`discounts.${index}.voucherCode`}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Code (optional)</FormLabel>
-                      <FormControl>
-                        <Input {...field} value={field.value ?? ""} type="text" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              ) : null}
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_1fr]">
               <FormField
                 control={form.control}
                 name={`discounts.${index}.type`}
                 render={({ field }) => (
-                  <FormItem className="col-span-2 sm:col-span-1">
+                  <FormItem>
                     <FormLabel>Type</FormLabel>
                     <Select
                       items={DISCOUNT_TYPE_ITEMS}
@@ -434,47 +463,52 @@ export function SoaDiscountsFields({
               />
               <div className="flex flex-col gap-2">
                 <span className="text-sm font-medium">Less</span>
-                <span className="flex h-8 items-center justify-end rounded-lg bg-muted px-2.5 text-sm font-medium text-destructive tabular-nums">
+                <span className="flex h-8 items-center justify-end text-sm font-medium text-destructive tabular-nums">
                   {formatPeso(-(totals.discountAmounts[index] ?? 0))}
                 </span>
               </div>
+              <div className="flex flex-col gap-2 justify-self-end">
+                <span className="text-sm font-medium" aria-hidden="true">
+                  &nbsp;
+                </span>
+                <RemoveRowButton
+                  label={`Remove ${title}`}
+                  onClick={() =>
+                    onRequestRemove(
+                      Boolean(form.getValues(`discounts.${index}.label`)),
+                      title,
+                      () => discounts.remove(index)
+                    )
+                  }
+                />
+              </div>
             </div>
+
+            {isVoucher ? (
+              <FormField
+                control={form.control}
+                name={`discounts.${index}.voucherCode`}
+                render={({ field }) => (
+                  <FormItem className="sm:max-w-60">
+                    <FormLabel>Code (optional)</FormLabel>
+                    <FormControl>
+                      <Input {...field} value={field.value ?? ""} type="text" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            ) : null}
           </div>
         );
       })}
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() =>
-            discounts.append({
-              source: "discount",
-              label: "",
-              type: "amount",
-              value: BLANK_NUMBER,
-              voucherId: "",
-              voucherCode: "",
-            })
-          }
-        >
+        <Button type="button" variant="outline" size="sm" onClick={() => add("discount")}>
+          <PlusIcon />
           Add discount
         </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() =>
-            discounts.append({
-              source: "voucher",
-              label: "",
-              type: "amount",
-              value: BLANK_NUMBER,
-              voucherId: "",
-              voucherCode: "",
-            })
-          }
-        >
+        <Button type="button" variant="outline" size="sm" onClick={() => add("voucher")}>
+          <PlusIcon />
           Add voucher
         </Button>
       </div>
@@ -509,23 +543,15 @@ export function SoaPaymentsFields({
 
   return (
     <div className="flex flex-col gap-3">
+      {payments.fields.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No payments yet.</p>
+      ) : null}
       {payments.fields.map((field, index) => (
         <div
           key={field.key}
-          className="flex flex-col gap-3 rounded-lg border border-input bg-muted/30 p-3"
+          className="flex flex-col gap-2 rounded-lg border border-input bg-muted/30 p-3"
         >
-          <RowHeader
-            title={`Payment ${index + 1}`}
-            removeLabel={`Remove payment ${index + 1}`}
-            onRemove={() =>
-              onRequestRemove(
-                Number.isFinite(form.getValues(`payments.${index}.amount`)),
-                `Payment ${index + 1}`,
-                () => payments.remove(index)
-              )
-            }
-          />
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-[160px_1fr]">
+          <div className="grid grid-cols-2 items-start gap-2 sm:grid-cols-[150px_140px_150px_minmax(0,1fr)_auto]">
             <FormField
               control={form.control}
               name={`payments.${index}.date`}
@@ -552,8 +578,6 @@ export function SoaPaymentsFields({
                 </FormItem>
               )}
             />
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-[160px_1fr]">
             <FormField
               control={form.control}
               name={`payments.${index}.method`}
@@ -595,13 +619,28 @@ export function SoaPaymentsFields({
                       {...field}
                       value={field.value ?? ""}
                       type="text"
-                      placeholder="GCash ref. no., bank ref., OR no."
+                      placeholder="GCash / bank ref."
                     />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
+            <div className="col-span-2 flex flex-col gap-2 justify-self-end sm:col-span-1">
+              <span className="hidden text-sm font-medium sm:block" aria-hidden="true">
+                &nbsp;
+              </span>
+              <RemoveRowButton
+                label={`Remove payment ${index + 1}`}
+                onClick={() =>
+                  onRequestRemove(
+                    Number.isFinite(form.getValues(`payments.${index}.amount`)),
+                    `Payment ${index + 1}`,
+                    () => payments.remove(index)
+                  )
+                }
+              />
+            </div>
           </div>
           <FormField
             control={form.control}
@@ -615,10 +654,9 @@ export function SoaPaymentsFields({
                     value={field.value ?? ""}
                     type="text"
                     maxLength={200}
-                    placeholder="e.g. Downpayment – Boracay 3D2N"
+                    placeholder="Printed on the receipt, e.g. Downpayment – Boracay 3D2N"
                   />
                 </FormControl>
-                <FormDescription>Printed on the Acknowledgement Receipt.</FormDescription>
                 <FormMessage />
               </FormItem>
             )}
@@ -642,6 +680,7 @@ export function SoaPaymentsFields({
           })
         }
       >
+        <PlusIcon />
         Add payment
       </Button>
     </div>
@@ -698,10 +737,7 @@ export function SoaTaxesFields({ taxes: available }: { taxes: SoaTaxOption[] }) 
         const current = available.find((a) => a.id === tax.taxId);
         const rateChanged = isOn && current && current.rate !== tax.rate;
         return (
-          <label
-            key={tax.taxId}
-            className="flex items-center gap-3 rounded-lg border border-input bg-muted/30 p-3 text-sm"
-          >
+          <label key={tax.taxId} className="flex items-center gap-3 text-sm">
             <Checkbox
               checked={isOn}
               onCheckedChange={(checked) => toggle(tax, checked === true)}
@@ -720,7 +756,7 @@ export function SoaTaxesFields({ taxes: available }: { taxes: SoaTaxOption[] }) 
                 </span>
               ) : null}
             </span>
-            <span className="shrink-0 tabular-nums">
+            <span className="shrink-0 tabular-nums text-muted-foreground">
               {isOn ? formatPeso(totals.taxAmounts[index] ?? 0) : "—"}
             </span>
           </label>
@@ -743,6 +779,10 @@ const INSTALLMENT_STATUS: Record<
   unpaid: { label: "Unpaid", variant: "outline" },
 };
 
+/**
+ * Optional payment schedule. Hidden behind one button until it's used, so
+ * a one-time payment SOA never sees it.
+ */
 export function SoaInstallmentsFields({
   onRequestRemove,
   defaultDate,
@@ -758,6 +798,7 @@ export function SoaInstallmentsFields({
 
   const totalCents = Math.round(totals.total * 100);
   const unscheduledCents = totalCents - sumCents(watched.map((i) => i.amount));
+  const hasSchedule = installments.fields.length > 0;
 
   /** A new row defaults to whatever of the total isn't scheduled yet. */
   function addInstallment() {
@@ -768,27 +809,102 @@ export function SoaInstallmentsFields({
     });
   }
 
+  if (!hasSchedule) {
+    return (
+      <div className="flex flex-col gap-1">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="self-start"
+          onClick={addInstallment}
+        >
+          <CalendarClockIcon />
+          Split into installments
+        </Button>
+        <ArrayError
+          message={
+            form.formState.errors.installments?.message ??
+            form.formState.errors.installments?.root?.message
+          }
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-3">
+      <SubHeading
+        title="Payment schedule"
+        hint="Must add up to the total. Payments are applied to the earliest installment first."
+      />
       {installments.fields.map((field, index) => {
         const status = progress[index]?.status ?? "unpaid";
         return (
           <div
             key={field.id}
-            className="flex flex-col gap-3 rounded-lg border border-input bg-muted/30 p-3"
+            className="grid grid-cols-2 items-start gap-2 rounded-lg border border-input bg-muted/30 p-3 sm:grid-cols-[150px_140px_minmax(0,1fr)_auto_auto]"
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2 font-heading text-[16px] leading-[1.2] font-semibold">
-                Installment {index + 1}
+            <FormField
+              control={form.control}
+              name={`installments.${index}.dueDate`}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Due date</FormLabel>
+                  <FormControl>
+                    <Input {...field} type="date" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name={`installments.${index}.amount`}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Amount</FormLabel>
+                  <FormControl>
+                    <Input {...numberInputProps(field)} min={0} prefix="₱" placeholder="0.00" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name={`installments.${index}.label`}
+              render={({ field }) => (
+                <FormItem className="col-span-2 sm:col-span-1">
+                  <FormLabel>Description (optional)</FormLabel>
+                  <FormControl>
+                    <Input
+                      {...field}
+                      value={field.value ?? ""}
+                      type="text"
+                      placeholder={index === 0 ? "Downpayment" : "2nd payment"}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <div className="flex flex-col gap-2">
+              <span className="hidden text-sm font-medium sm:block" aria-hidden="true">
+                &nbsp;
+              </span>
+              <span className="flex h-8 items-center">
                 <Badge variant={INSTALLMENT_STATUS[status].variant}>
                   {INSTALLMENT_STATUS[status].label}
                 </Badge>
               </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label={`Remove installment ${index + 1}`}
+            </div>
+            <div className="flex flex-col gap-2 justify-self-end">
+              <span className="hidden text-sm font-medium sm:block" aria-hidden="true">
+                &nbsp;
+              </span>
+              <RemoveRowButton
+                label={`Remove installment ${index + 1}`}
                 onClick={() =>
                   onRequestRemove(
                     Number.isFinite(form.getValues(`installments.${index}.amount`)),
@@ -796,62 +912,13 @@ export function SoaInstallmentsFields({
                     () => installments.remove(index)
                   )
                 }
-              >
-                <Trash2Icon className="size-4" />
-                Remove
-              </Button>
-            </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-[160px_1fr_1fr]">
-              <FormField
-                control={form.control}
-                name={`installments.${index}.dueDate`}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Due date</FormLabel>
-                    <FormControl>
-                      <Input {...field} type="date" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name={`installments.${index}.amount`}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Amount</FormLabel>
-                    <FormControl>
-                      <Input {...numberInputProps(field)} min={0} prefix="₱" placeholder="0.00" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name={`installments.${index}.label`}
-                render={({ field }) => (
-                  <FormItem className="col-span-2 sm:col-span-1">
-                    <FormLabel>Description (optional)</FormLabel>
-                    <FormControl>
-                      <Input
-                        {...field}
-                        value={field.value ?? ""}
-                        type="text"
-                        placeholder={index === 0 ? "Downpayment" : "2nd payment"}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
               />
             </div>
           </div>
         );
       })}
 
-      {installments.fields.length > 0 && unscheduledCents !== 0 ? (
+      {unscheduledCents !== 0 ? (
         <p className="text-sm text-destructive">
           {unscheduledCents > 0
             ? `${formatPeso(unscheduledCents / 100)} of the total isn't scheduled yet.`
@@ -873,6 +940,7 @@ export function SoaInstallmentsFields({
         className="self-start"
         onClick={addInstallment}
       >
+        <PlusIcon />
         Add installment
       </Button>
     </div>

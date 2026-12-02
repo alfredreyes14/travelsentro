@@ -77,19 +77,32 @@ export function StopSubmit({ children }: { children: React.ReactNode }) {
 export function SoaSection({
   title,
   description,
+  step,
   children,
 }: {
   title: string;
   description?: string;
+  /** Shows a numbered step badge so the form reads top to bottom. */
+  step?: number;
   children: React.ReactNode;
 }) {
   return (
-    <Card className="gap-4 p-5 sm:p-8">
-      <div className="flex flex-col gap-1">
-        <h2 className="font-heading text-[20px] leading-[1.2] font-semibold">{title}</h2>
-        {description ? (
-          <p className="text-sm text-muted-foreground">{description}</p>
+    <Card className="gap-4 p-5 sm:p-6">
+      <div className="flex items-start gap-3">
+        {step ? (
+          <span
+            aria-hidden="true"
+            className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground"
+          >
+            {step}
+          </span>
         ) : null}
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2 className="font-heading text-[18px] leading-[1.2] font-semibold">{title}</h2>
+          {description ? (
+            <p className="text-sm text-muted-foreground">{description}</p>
+          ) : null}
+        </div>
       </div>
       {children}
     </Card>
@@ -166,6 +179,7 @@ export function SoaBillToFields({
 
   return (
     <>
+      <div className={quotes.length > 0 ? "grid gap-4 lg:grid-cols-2" : "grid gap-4"}>
       <FormItem>
         <FormLabel>CRM contact (optional)</FormLabel>
         <div className="flex flex-col gap-2 sm:flex-row">
@@ -201,11 +215,7 @@ export function SoaBillToFields({
             </Button>
           ) : null}
         </div>
-        <FormDescription>
-          {canCreateContact
-            ? "Not in the CRM yet? Add them as a new contact, or save without one and link it later from the contact's page."
-            : "Not in the CRM yet? Save without a contact and link it later from the contact's page."}
-        </FormDescription>
+        <FormDescription>Picking a contact fills in the name and details below.</FormDescription>
       </FormItem>
 
       <StopSubmit>
@@ -253,11 +263,10 @@ export function SoaBillToFields({
               </ComboboxPositioner>
             </ComboboxPortal>
           </Combobox>
-          <FormDescription>
-            The quote this SOA bills for. Its number prints on the SOA.
-          </FormDescription>
+          <FormDescription>Its number prints on the SOA.</FormDescription>
         </FormItem>
       ) : null}
+      </div>
 
       <FormField
         control={form.control}
@@ -280,7 +289,7 @@ export function SoaBillToFields({
           <FormItem>
             <FormLabel>Address / contact details (optional)</FormLabel>
             <FormControl>
-              <Textarea {...field} value={field.value ?? ""} rows={3} />
+              <Textarea {...field} value={field.value ?? ""} rows={2} />
             </FormControl>
             <FormMessage />
           </FormItem>
