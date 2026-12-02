@@ -524,6 +524,8 @@ export function SoaActionBar({
   createLabel,
   emailDefaults,
   readOnly = false,
+  onPreview,
+  isPreviewing = false,
 }: {
   soaId?: string;
   isDirty: boolean;
@@ -532,6 +534,9 @@ export function SoaActionBar({
   emailDefaults?: SoaEmailDefaults;
   /** A deleted SOA: View and Download only. */
   readOnly?: boolean;
+  /** Opens the PDF of the unsaved form; shown while there's something unsaved. */
+  onPreview?: () => void;
+  isPreviewing?: boolean;
 }) {
   const [isSendOpen, setIsSendOpen] = useState(false);
   const canCreate = useCan("soa", "create");
@@ -544,7 +549,7 @@ export function SoaActionBar({
       {soaId ? (
         isDirty ? (
           <span className="mr-auto text-sm text-muted-foreground">
-            Save to view, download or email
+            Save to download or email
           </span>
         ) : (
           <>
@@ -576,6 +581,17 @@ export function SoaActionBar({
             ) : null}
           </>
         )
+      ) : null}
+      {onPreview && canSave && (!soaId || isDirty) ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          disabled={isPreviewing}
+          onClick={onPreview}
+        >
+          {isPreviewing ? "Opening..." : "Preview"}
+        </Button>
       ) : null}
       {canSave ? (
         <Button type="submit" size="lg" disabled={isSubmitting}>

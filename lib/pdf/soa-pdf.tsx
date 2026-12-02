@@ -47,6 +47,8 @@ export type SoaPdfData = {
   cancelled?: boolean;
   /** From the Payment Options page; printed while there's a balance. */
   paymentOptions?: PaymentOptionForPdf[];
+  /** Rendered from unsaved form values: marked so it can't pass for the real SOA. */
+  preview?: boolean;
 };
 
 /** "GCash · Ref 1234" -- how a payment's method and reference print. */
@@ -205,6 +207,14 @@ const styles = StyleSheet.create({
   colUnit: { width: COL.unit, textAlign: "right" },
   colAmount: { width: COL.amount, textAlign: "right" },
   qtyCell: { width: COL.qty, alignItems: "flex-end" },
+  previewMark: {
+    fontSize: 9,
+    fontFamily: "Helvetica-Bold",
+    color: "#dc2626",
+    textAlign: "right",
+    letterSpacing: 1,
+    marginBottom: 6,
+  },
   // Red tag after an exclusion staff marked optional.
   optionalTag: { color: "#dc2626", fontFamily: "Helvetica-Bold" },
   unitLabel: { fontSize: 8, fontFamily: "Helvetica-Oblique", color: MUTED },
@@ -311,7 +321,7 @@ const styles = StyleSheet.create({
 });
 
 export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: string }) {
-  const { soaNo, quoteNo, values, cancelled } = data;
+  const { soaNo, quoteNo, values, cancelled, preview } = data;
   const taxes = values.taxes ?? [];
   const totals = computeSoaTotals(values);
   const installments = values.installments ?? [];
@@ -363,6 +373,9 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
             <Text style={styles.docTitle}>
               {cancelled ? "STATEMENT OF ACCOUNT – CANCELLED" : "STATEMENT OF ACCOUNT"}
             </Text>
+            {preview ? (
+              <Text style={styles.previewMark}>PREVIEW – NOT SAVED</Text>
+            ) : null}
             <View style={styles.metaLine}>
               <Text style={styles.metaLabel}>SOA No.</Text>
               <Text style={styles.metaValue}>{soaNo}</Text>

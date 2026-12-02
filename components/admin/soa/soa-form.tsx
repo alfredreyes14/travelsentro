@@ -101,6 +101,45 @@ export function SoaForm({
 
   const { requestRemove, dialog: removeDialog } = useRemoveConfirmation("statement");
   const { applyQuote, dialog: quoteDialog } = useSoaQuotePrefill(form);
+  const [isPreviewing, setIsPreviewing] = useState(false);
+
+  /**
+   * Opens the PDF of the form as it is now, without saving. The tab is
+   * opened first (inside the click) so pop-up blockers allow it, then
+   * pointed at the PDF once it's ready.
+   */
+  async function preview() {
+    if (!(await form.trigger())) {
+      toast.error("Please fix the highlighted fields before previewing.");
+      return;
+    }
+    const tab = window.open("", "_blank");
+    setIsPreviewing(true);
+    try {
+      const response = await fetch("/admin/soa/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ soaId, values: form.getValues() }),
+      });
+      const isPdf = response.headers.get("Content-Type")?.includes("application/pdf");
+      if (!response.ok || !isPdf) {
+        const body = isPdf ? null : await response.json().catch(() => null);
+        throw new Error(body?.error ?? "Couldn't make the preview. Please try again.");
+      }
+      const url = URL.createObjectURL(await response.blob());
+      if (tab) tab.location.href = url;
+      else window.open(url, "_blank");
+      // Long enough for the tab to load it.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      tab?.close();
+      toast.error(
+        err instanceof Error ? err.message : "Couldn't make the preview. Please try again."
+      );
+    } finally {
+      setIsPreviewing(false);
+    }
+  }
 
   async function onSubmit(values: SoaFormValues) {
     setIsSubmitting(true);
@@ -238,6 +277,8 @@ export function SoaForm({
             createLabel="Create Statement"
             emailDefaults={emailDefaults}
             readOnly={readOnly}
+            onPreview={preview}
+            isPreviewing={isPreviewing}
           />
         </form>
       </Form>
