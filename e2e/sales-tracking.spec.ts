@@ -21,7 +21,8 @@ test("an SOA with VAT is confirmed, costed, receipted and shows on the dashboard
   await page.getByRole("option", { name: "Tour Package" }).click();
   await page.getByLabel("Departure (optional)").fill(departure);
   await page.getByLabel("Pax (optional)").fill("2");
-  await page.getByLabel("Description").first().fill("Coron 3D2N – Adult");
+  // Exact: the SOA itself also has a "Description (optional)" field.
+  await page.getByLabel("Description", { exact: true }).first().fill("Coron 3D2N – Adult");
   await page.getByLabel("Qty").first().fill("2");
   await page.getByLabel("Unit price").first().fill("10000");
   await page.getByRole("checkbox", { name: "Add VAT (12%)" }).click();
