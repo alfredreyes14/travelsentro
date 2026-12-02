@@ -7,13 +7,17 @@ import {
   type ControllerRenderProps,
 } from "react-hook-form";
 import { format, parseISO } from "date-fns";
-import { Trash2Icon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, Trash2Icon } from "lucide-react";
 
 import {
   PAYMENT_METHODS,
   PAYMENT_METHOD_LABELS,
+  SOA_LINE_KINDS,
+  SOA_LINE_KIND_LABELS,
   newPaymentId,
   type SoaFormValues,
+  type SoaLineItem,
+  type SoaLineKind,
   type SoaPayment,
   type SoaTax,
 } from "./soa-form-schema";
@@ -89,15 +93,16 @@ function numberInputProps(
 
 function useLiveTotals() {
   const { control } = useFormContext<SoaFormValues>();
-  const [lineItems, discounts, payments, taxes] = useWatch({
+  const [lineItems, discounts, payments, taxes, serviceCharge] = useWatch({
     control,
-    name: ["lineItems", "discounts", "payments", "taxes"],
+    name: ["lineItems", "discounts", "payments", "taxes", "serviceCharge"],
   });
   return computeSoaTotals({
     lineItems: lineItems ?? [],
     discounts: discounts ?? [],
     payments: payments ?? [],
     taxes: taxes ?? [],
+    serviceCharge,
   });
 }
 
@@ -137,17 +142,43 @@ function ArrayError({ message }: { message?: string }) {
 // Line items
 // ---------------------------------------------------------------------------
 
+const LINE_KIND_ITEMS = SOA_LINE_KINDS.map((kind) => ({
+  value: kind,
+  label: SOA_LINE_KIND_LABELS[kind],
+}));
+
+const LINE_PLACEHOLDERS: Record<SoaLineKind, string> = {
+  item: "Shanghai + Beijing Twin Cities – Adult",
+  heading: "INCLUSIONS:",
+  text: "*23 kg check-in baggage | 7 kg hand carry",
+  note: "Airline conversion rate: $1 = PHP 65 (as of 11/27/26) | Subject to change",
+};
+
+function newLine(kind: SoaLineKind): SoaLineItem {
+  return kind === "item"
+    ? { kind, description: "", quantity: 1, unitPrice: undefined, unitLabel: "" }
+    : { kind, description: "" };
+}
+
+/**
+ * The SOA's lines, in print order: priced items plus headings, text lines
+ * and small notes (e.g. an INCLUSIONS: heading with the inclusions under
+ * it). Only priced items add to the total.
+ */
 export function SoaLineItemsFields({ onRequestRemove }: { onRequestRemove: RequestRemove }) {
   const form = useFormContext<SoaFormValues>();
   const items = useFieldArray({ control: form.control, name: "lineItems" });
+  const watched = useWatch({ control: form.control, name: "lineItems" }) ?? [];
   const totals = useLiveTotals();
 
   /** Appends poster items; the untouched blank starter row is dropped first. */
   function importFromPoster(imported: SoaPosterLineItem[]) {
-    const rows = imported.map((item) => ({
+    const rows: SoaLineItem[] = imported.map((item) => ({
+      kind: "item",
       description: item.description,
       quantity: item.quantity,
-      unitPrice: item.unitPrice ?? BLANK_NUMBER,
+      unitPrice: item.unitPrice ?? undefined,
+      unitLabel: "",
     }));
     const current = form.getValues("lineItems");
     if (current.length === 1 && isBlankSoaLineItem(current[0])) {
@@ -157,83 +188,188 @@ export function SoaLineItemsFields({ onRequestRemove }: { onRequestRemove: Reque
     }
   }
 
+  /** Switching kind keeps the text; a new priced item starts at qty 1. */
+  function changeKind(index: number, kind: SoaLineKind) {
+    const current = form.getValues(`lineItems.${index}`);
+    const opts = { shouldDirty: true };
+    form.setValue(`lineItems.${index}.kind`, kind, opts);
+    if (kind === "item") {
+      if (current.quantity === undefined) form.setValue(`lineItems.${index}.quantity`, 1, opts);
+      if (current.unitLabel === undefined) form.setValue(`lineItems.${index}.unitLabel`, "", opts);
+    } else {
+      form.setValue(`lineItems.${index}.quantity`, undefined, opts);
+      form.setValue(`lineItems.${index}.unitPrice`, undefined, opts);
+      form.setValue(`lineItems.${index}.unitLabel`, undefined, opts);
+      form.clearErrors([`lineItems.${index}.quantity`, `lineItems.${index}.unitPrice`]);
+    }
+  }
+
+  // Priced items are numbered 1, 2, 3...; other lines aren't.
+  const itemNumbers = items.fields.map((_, index) =>
+    watched
+      .slice(0, index + 1)
+      .filter((line) => !line?.kind || line.kind === "item").length
+  );
+
   return (
     <div className="flex flex-col gap-3">
-      {items.fields.map((field, index) => (
-        <div
-          key={field.id}
-          className="flex flex-col gap-3 rounded-lg border border-input bg-muted/30 p-3"
-        >
-          <RowHeader
-            title={`Item ${index + 1}`}
-            removeLabel={`Remove item ${index + 1}`}
-            onRemove={() =>
-              onRequestRemove(
-                Boolean(form.getValues(`lineItems.${index}.description`)),
-                `Item ${index + 1}`,
-                () => items.remove(index)
-              )
-            }
-          />
-          <FormField
-            control={form.control}
-            name={`lineItems.${index}.description`}
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Description</FormLabel>
-                <FormControl>
-                  <Input {...field} type="text" placeholder="Boracay 3D2N package – Adult" />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-[110px_1fr_1fr]">
-            <FormField
-              control={form.control}
-              name={`lineItems.${index}.quantity`}
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Qty</FormLabel>
-                  <FormControl>
-                    <Input {...numberInputProps(field)} min={0} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name={`lineItems.${index}.unitPrice`}
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Unit price</FormLabel>
-                  <FormControl>
-                    <Input {...numberInputProps(field)} min={0} prefix="₱" placeholder="0.00" />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <div className="col-span-2 flex flex-col gap-2 sm:col-span-1">
-              <span className="text-sm font-medium">Amount</span>
-              <span className="flex h-8 items-center justify-end rounded-lg bg-muted px-2.5 text-sm font-medium tabular-nums">
-                {formatPeso(totals.lineAmounts[index] ?? 0)}
+      {items.fields.map((field, index) => {
+        const kind: SoaLineKind = watched[index]?.kind || "item";
+        const priced = kind === "item";
+        const title = priced ? `Item ${itemNumbers[index]}` : SOA_LINE_KIND_LABELS[kind];
+        return (
+          <div
+            key={field.id}
+            className="flex flex-col gap-3 rounded-lg border border-input bg-muted/30 p-3"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-heading text-[16px] leading-[1.2] font-semibold">
+                {title}
+              </span>
+              <span className="ml-auto flex items-center gap-1">
+                <Select
+                  items={LINE_KIND_ITEMS}
+                  value={kind}
+                  onValueChange={(value) => value && changeKind(index, value as SoaLineKind)}
+                >
+                  <SelectTrigger size="sm" aria-label={`Type of line ${index + 1}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {LINE_KIND_ITEMS.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Move line ${index + 1} up`}
+                  disabled={index === 0}
+                  onClick={() => items.move(index, index - 1)}
+                >
+                  <ArrowUpIcon className="size-4" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Move line ${index + 1} down`}
+                  disabled={index === items.fields.length - 1}
+                  onClick={() => items.move(index, index + 1)}
+                >
+                  <ArrowDownIcon className="size-4" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Remove line ${index + 1}`}
+                  onClick={() =>
+                    onRequestRemove(
+                      Boolean(form.getValues(`lineItems.${index}.description`)),
+                      title,
+                      () => items.remove(index)
+                    )
+                  }
+                >
+                  <Trash2Icon className="size-4" />
+                </Button>
               </span>
             </div>
+            <FormField
+              control={form.control}
+              name={`lineItems.${index}.description`}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className={priced ? undefined : "sr-only"}>
+                    {priced ? "Description" : SOA_LINE_KIND_LABELS[kind]}
+                  </FormLabel>
+                  <FormControl>
+                    <Input
+                      {...field}
+                      type="text"
+                      placeholder={LINE_PLACEHOLDERS[kind]}
+                      className={
+                        kind === "heading"
+                          ? "font-semibold"
+                          : kind === "note"
+                            ? "text-xs italic"
+                            : undefined
+                      }
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            {priced ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-[90px_1fr_1fr_1fr]">
+                <FormField
+                  control={form.control}
+                  name={`lineItems.${index}.quantity`}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Qty</FormLabel>
+                      <FormControl>
+                        <Input {...numberInputProps(field)} min={0} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name={`lineItems.${index}.unitLabel`}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Unit (optional)</FormLabel>
+                      <FormControl>
+                        <Input {...field} value={field.value ?? ""} type="text" placeholder="Adults" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name={`lineItems.${index}.unitPrice`}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Unit price</FormLabel>
+                      <FormControl>
+                        <Input {...numberInputProps(field)} min={0} prefix="₱" placeholder="0.00" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <div className="flex flex-col gap-2">
+                  <span className="text-sm font-medium">Amount</span>
+                  <span className="flex h-8 items-center justify-end rounded-lg bg-muted px-2.5 text-sm font-medium tabular-nums">
+                    {formatPeso(totals.lineAmounts[index] ?? 0)}
+                  </span>
+                </div>
+              </div>
+            ) : null}
           </div>
-        </div>
-      ))}
+        );
+      })}
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() =>
-            items.append({ description: "", quantity: 1, unitPrice: BLANK_NUMBER })
-          }
-        >
-          Add line item
+        <Button type="button" variant="secondary" size="sm" onClick={() => items.append(newLine("item"))}>
+          Add priced item
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => items.append(newLine("heading"))}>
+          Add heading
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => items.append(newLine("text"))}>
+          Add text line
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => items.append(newLine("note"))}>
+          Add small note
         </Button>
         <SoaPosterImportButton onImport={importFromPoster} />
       </div>
@@ -900,6 +1036,29 @@ function SummaryRow({
   );
 }
 
+/** A fixed amount added after taxes; blank = no service charge. */
+export function SoaServiceChargeField() {
+  const form = useFormContext<SoaFormValues>();
+  return (
+    <FormField
+      control={form.control}
+      name="serviceCharge"
+      render={({ field }) => (
+        <FormItem className="sm:max-w-xs">
+          <FormLabel>Service charge (optional)</FormLabel>
+          <FormControl>
+            <Input {...numberInputProps(field)} min={0} prefix="₱" placeholder="0.00" />
+          </FormControl>
+          <FormDescription>
+            A fixed amount added after taxes. It isn&apos;t taxed or discounted.
+          </FormDescription>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  );
+}
+
 export function SoaSummary() {
   const { control } = useFormContext<SoaFormValues>();
   const discounts = useWatch({ control, name: "discounts" }) ?? [];
@@ -942,6 +1101,9 @@ export function SoaSummary() {
             />
           ))}
         </>
+      ) : null}
+      {totals.serviceCharge > 0 ? (
+        <SummaryRow label="Service charge" value={formatPeso(totals.serviceCharge)} />
       ) : null}
       <SummaryRow
         label="Total amount"

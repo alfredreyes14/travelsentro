@@ -1,7 +1,9 @@
 import { z } from "zod";
 
 import { SERVICE_KEYS } from "@/lib/crm/services";
-import { computeSoaTotals, sumCents } from "@/lib/soa/totals";
+import { computeSoaTotals, isPricedLine, sumCents } from "@/lib/soa/totals";
+
+export { isPricedLine };
 
 /** Whole centavos only -- 1234.5 and 1234.56 pass, 1234.567 doesn't. */
 function hasAtMostTwoDecimals(value: number): boolean {
@@ -20,14 +22,48 @@ export type SoaDiscountSource = (typeof SOA_DISCOUNT_SOURCES)[number];
 export const SOA_DISCOUNT_TYPES = ["amount", "percent"] as const;
 export type SoaDiscountType = (typeof SOA_DISCOUNT_TYPES)[number];
 
-export const soaLineItemSchema = z.object({
-  description: z.string().trim().min(1, "Please describe this item"),
-  quantity: z
-    .number({ error: "Please enter a quantity" })
-    .positive("Quantity must be more than 0")
-    .refine(hasAtMostTwoDecimals, "Use at most 2 decimal places"),
-  unitPrice: money.min(0, "Price can't be negative"),
-});
+/**
+ * What a line on the SOA is:
+ * - item: a priced line (qty x unit price). Rows saved before kinds
+ *   existed have no kind and are items.
+ * - heading: a bold section title, e.g. "INCLUSIONS:".
+ * - text: a plain line with no price, e.g. "*23 kg check-in baggage".
+ * - note: a small print line, e.g. "Airline conversion rate: $1 = PHP 65".
+ * Only items are counted in the totals.
+ */
+export const SOA_LINE_KINDS = ["item", "heading", "text", "note"] as const;
+export type SoaLineKind = (typeof SOA_LINE_KINDS)[number];
+
+export const SOA_LINE_KIND_LABELS: Record<SoaLineKind, string> = {
+  item: "Priced item",
+  heading: "Section heading",
+  text: "Text line",
+  note: "Small note",
+};
+
+export const soaLineItemSchema = z
+  .object({
+    kind: z.enum(SOA_LINE_KINDS).optional(),
+    description: z.string().trim().min(1, "Please type this line"),
+    // Items only. Optional here so text lines can leave them blank.
+    quantity: z
+      .number({ error: "Please enter a quantity" })
+      .positive("Quantity must be more than 0")
+      .refine(hasAtMostTwoDecimals, "Use at most 2 decimal places")
+      .optional(),
+    unitPrice: money.min(0, "Price can't be negative").optional(),
+    // Printed under the quantity, e.g. "Adults".
+    unitLabel: z.string().trim().max(30, "Keep it under 30 characters").optional(),
+  })
+  .superRefine((item, ctx) => {
+    if (!isPricedLine(item)) return;
+    if (item.quantity === undefined) {
+      ctx.addIssue({ code: "custom", path: ["quantity"], message: "Please enter a quantity" });
+    }
+    if (item.unitPrice === undefined) {
+      ctx.addIssue({ code: "custom", path: ["unitPrice"], message: "Please enter an amount" });
+    }
+  });
 
 export const soaDiscountSchema = z
   .object({
@@ -108,6 +144,8 @@ const soaHeaderShape = {
   issueDate: isoDate,
   dueDate: z.union([isoDate, z.literal("")]).optional(),
   remarks: z.string().optional(),
+  // What the SOA is for, e.g. "Shanghai + Beijing Twin Cities".
+  description: z.string().trim().max(200, "Keep it under 200 characters").optional(),
   // Booking details (for sales reports; not printed except travel dates).
   serviceType: z.union([z.enum(SERVICE_KEYS), z.literal("")]).optional(),
   packageId: z.string().optional(),
@@ -142,8 +180,12 @@ const dueAfterIssue = {
 export const soaFormSchema = z
   .object({
     ...soaHeaderShape,
-    lineItems: z.array(soaLineItemSchema).min(1, "Add at least one line item"),
+    lineItems: z
+      .array(soaLineItemSchema)
+      .refine((items) => items.some(isPricedLine), "Add at least one priced item"),
     discounts: z.array(soaDiscountSchema),
+    // A fixed amount added after taxes (not taxed). Blank = none.
+    serviceCharge: money.min(0, "Can't be negative").optional(),
     payments: z.array(soaPaymentSchema),
     installments: z.array(soaInstallmentSchema),
     taxes: z.array(soaTaxSchema),
@@ -215,10 +257,12 @@ export function emptySoaValues(defaultTaxes: SoaTax[] = []): SoaFormValues {
     billToDetails: "",
     contactId: "",
     quoteId: "",
+    description: "",
     issueDate: todayInManila(),
     dueDate: "",
+    serviceCharge: undefined,
     // Blank, not 0, so there's nothing to delete before typing a price.
-    lineItems: [{ description: "", quantity: 1, unitPrice: undefined as unknown as number }],
+    lineItems: [{ kind: "item", description: "", quantity: 1, unitPrice: undefined, unitLabel: "" }],
     discounts: [],
     payments: [],
     installments: [],
@@ -234,6 +278,7 @@ export function emptyPreviousSoaValues(): PreviousSoaFormValues {
     billToDetails: "",
     contactId: "",
     quoteId: "",
+    description: "",
     issueDate: todayInManila(),
     dueDate: "",
     remarks: "",

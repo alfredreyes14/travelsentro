@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { requireModuleOrRedirect } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { quoteRowToFormValues } from "@/lib/quotes/quote-row";
+import { can } from "@/lib/auth/permissions";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/admin/page-header";
 import { PosterImportProvider } from "@/components/admin/poster-import-context";
 import { QuoteForm } from "@/components/admin/quote-form";
@@ -18,7 +21,8 @@ export default async function EditQuotePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireModuleOrRedirect("quotes");
+  const profile = await requireModuleOrRedirect("quotes");
+  const canCreateSoa = can(profile, "soa", "create");
 
   const { id } = await params;
   const supabase = await createClient();
@@ -42,7 +46,18 @@ export default async function EditQuotePage({
     // this page imports.
     <PosterImportProvider>
       <div className="flex flex-col gap-6">
-        <PageHeader title={`Quote ${quote.quote_no}`} description={quote.title} />
+        <PageHeader title={`Quote ${quote.quote_no}`} description={quote.title}>
+          {canCreateSoa ? (
+            <Button
+              variant="outline"
+              size="lg"
+              nativeButton={false}
+              render={<Link href={`/admin/soa/new?quoteId=${quote.id}`} />}
+            >
+              Create SOA from this quote
+            </Button>
+          ) : null}
+        </PageHeader>
 
         <QuoteForm
           quoteId={quote.id}

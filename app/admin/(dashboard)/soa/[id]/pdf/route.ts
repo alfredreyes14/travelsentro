@@ -6,6 +6,7 @@ import { fetchSoaForPdf, renderSoaPdf } from "@/lib/pdf/soa-pdf";
 import { statementToPrintValues } from "@/lib/soa/soa-row";
 import { presignDownload } from "@/lib/storage/r2-private";
 import { createClient } from "@/lib/supabase/server";
+import { loadActivePaymentOptions } from "@/lib/payment-options/load";
 import { logError } from "@/lib/log";
 import { logActivity } from "@/lib/privacy/activity";
 
@@ -53,6 +54,8 @@ export async function GET(
   // Same logo as the public site header.
   const logoSrc = new URL("/logo.png", request.url).toString();
 
+  const paymentOptions = await loadActivePaymentOptions(supabase);
+
   let buffer: Buffer;
   try {
     buffer = await renderSoaPdf(
@@ -61,6 +64,7 @@ export async function GET(
         quoteNo: soa.quoteNo,
         values: statementToPrintValues(soa),
         cancelled: soa.status === "cancelled",
+        paymentOptions,
       },
       logoSrc
     );

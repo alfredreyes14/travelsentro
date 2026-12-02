@@ -8,6 +8,7 @@ import {
   GlobeIcon,
   HandshakeIcon,
   LayoutDashboardIcon,
+  LandmarkIcon,
   PercentIcon,
   LayoutTemplateIcon,
   MailCheckIcon,
@@ -93,6 +94,7 @@ export const ADMIN_NAV: NavSection[] = [
     entries: [
       { href: "/admin/users", label: "Users", icon: UsersIcon, show: (p) => isAdmin(p) },
       { href: "/admin/taxes", label: "Taxes", icon: PercentIcon, show: (p) => isAdmin(p) },
+      { href: "/admin/payment-options", label: "Payment Options", icon: LandmarkIcon, show: (p) => isAdmin(p) },
       { href: "/admin/activity", label: "Activity Log", icon: HistoryIcon, show: (p) => isAdmin(p) },
       { href: "/admin/follow-ups", label: "Follow-up Log", icon: MailCheckIcon, show: (p) => isAdmin(p) },
       { href: "/admin/data-cleanup", label: "Data Clean-up", icon: BrushCleaningIcon, show: (p) => isAdmin(p) },

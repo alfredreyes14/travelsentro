@@ -1125,6 +1125,53 @@ export type Database = {
         };
         Relationships: [];
       };
+      payment_options: {
+        Row: {
+          account_name: string | null;
+          account_number: string | null;
+          created_at: string;
+          details: string | null;
+          id: string;
+          is_active: boolean;
+          name: string;
+          sort_order: number;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          account_name?: string | null;
+          account_number?: string | null;
+          created_at?: string;
+          details?: string | null;
+          id?: string;
+          is_active?: boolean;
+          name: string;
+          sort_order?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          account_name?: string | null;
+          account_number?: string | null;
+          created_at?: string;
+          details?: string | null;
+          id?: string;
+          is_active?: boolean;
+          name?: string;
+          sort_order?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "payment_options_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       privacy_settings: {
         Row: {
           id: boolean;
@@ -1406,6 +1453,8 @@ export type Database = {
           payments: NonNullable<Json>;
           quote_id: string | null;
           remarks: string | null;
+          description: string | null;
+          service_charge: number;
           service_type: string | null;
           soa_no: string;
           status: string;
@@ -1449,6 +1498,8 @@ export type Database = {
           payments?: NonNullable<Json>;
           quote_id?: string | null;
           remarks?: string | null;
+          description?: string | null;
+          service_charge?: number;
           service_type?: string | null;
           soa_no?: string;
           status?: string;
@@ -1492,6 +1543,8 @@ export type Database = {
           payments?: NonNullable<Json>;
           quote_id?: string | null;
           remarks?: string | null;
+          description?: string | null;
+          service_charge?: number;
           service_type?: string | null;
           soa_no?: string;
           status?: string;
