@@ -64,10 +64,15 @@ export const MODULES = [
   },
   {
     key: "soa",
-    label: "Statements (SOA)",
+    label: "Statements (SOA) & Receipts",
     href: "/admin/soa",
     actions: ["read", "create", "update", "delete"],
-    help: { update: "Also confirming, cancelling, and emailing statements and receipts" },
+    help: {
+      read: "See statements and Acknowledgement Receipts",
+      create: "Create statements and receipts",
+      update: "Also confirming, cancelling and emailing statements and receipts, and moving receipts between statements",
+      delete: "Delete and restore statements and receipts (they are kept on record, never removed for good)",
+    },
   },
   {
     key: "costs",

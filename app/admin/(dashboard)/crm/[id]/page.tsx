@@ -338,11 +338,13 @@ export default async function CrmContactPage({
           "id, soa_no, kind, status, original_no, issue_date, total_amount, balance, next_due_date, statement_emails(id, sent_to, subject, status, sent_by_name, created_at)"
         )
         .eq("contact_id", id)
+        .is("deleted_at", null)
         .order("issue_date", { ascending: false }),
       supabase
         .from("statements")
         .select("id, soa_no, original_no, bill_to_name, total_amount")
         .is("contact_id", null)
+        .is("deleted_at", null)
         .order("issue_date", { ascending: false }),
     ]);
     if (linkedResult.error) {
@@ -463,10 +465,15 @@ export default async function CrmContactPage({
   let deleteCustomer: { quotes: number; statements: number; keptSales: number } | undefined;
   if (isAdmin(profile)) {
     // Kept as sales records: confirmed, confirmed once then cancelled, or
-    // with a receipt (20261202140000_keep_cancelled_sales_on_erase.sql).
+    // with an active receipt; the rest are anonymized and soft-deleted
+    // (20261206120000_soft_delete_soa_receipts.sql).
     const [quoteCount, statementRows] = await Promise.all([
       supabase.from("quotes").select("id", { count: "exact", head: true }).eq("contact_id", id),
-      supabase.from("statements").select("status, confirmed_at, statement_receipts(id)").eq("contact_id", id),
+      supabase
+        .from("statements")
+        .select("status, confirmed_at, receipts(id, deleted_at)")
+        .eq("contact_id", id)
+        .is("deleted_at", null),
     ]);
     if (quoteCount.error || statementRows.error) {
       logError("Failed to count linked quotes and statements", quoteCount.error ?? statementRows.error);
@@ -474,10 +481,10 @@ export default async function CrmContactPage({
     const rows = (statementRows.data ?? []) as {
       status: string;
       confirmed_at: string | null;
-      statement_receipts: unknown[] | null;
+      receipts: { id: string; deleted_at: string | null }[] | null;
     }[];
     const kept = rows.filter(
-      (s) => s.status === "confirmed" || s.confirmed_at || (s.statement_receipts ?? []).length > 0
+      (s) => s.status === "confirmed" || s.confirmed_at || (s.receipts ?? []).some((r) => r.deleted_at === null)
     ).length;
     deleteCustomer = {
       quotes: quoteCount.count ?? 0,

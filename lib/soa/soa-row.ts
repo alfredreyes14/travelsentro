@@ -2,22 +2,28 @@ import { z } from "zod";
 
 import {
   soaDiscountSchema,
+  SOA_LINE_SECTIONS,
   soaInstallmentSchema,
-  soaLineItemSchema,
-  soaPaymentSchema,
   soaTaxSchema,
   type PreviousSoaFormValues,
-  type SoaPayment,
+  type SoaLineItem,
+  type SoaLineSection,
   type SoaFormValues,
   type SoaKind,
+  type SoaPayment,
+  type SoaPrintValues,
 } from "@/components/admin/soa/soa-form-schema";
 import { toServiceKeys } from "@/lib/crm/services";
-import { computeNextDueDate, computeSoaTotals, sumCents } from "@/lib/soa/totals";
+import { computeSoaTotals } from "@/lib/soa/totals";
 import type { Tables, TablesInsert } from "@/types/database";
 
 type StatementRow = Tables<"statements">;
 
-/** Columns the SOA forms own -- everything except id/soa_no/kind/file/audit. */
+/**
+ * Columns the SOA forms own -- everything except id/soa_no/kind/file/audit.
+ * amount_paid and next_due_date aren't here: the database works them out
+ * from the SOA's Acknowledgement Receipts (statements_set_paid trigger).
+ */
 export type SoaRowPatch = Pick<
   TablesInsert<"statements">,
   | "bill_to_name"
@@ -28,13 +34,10 @@ export type SoaRowPatch = Pick<
   | "due_date"
   | "line_items"
   | "discounts"
-  | "payments"
   | "installments"
   | "remarks"
   | "original_no"
   | "total_amount"
-  | "amount_paid"
-  | "next_due_date"
   | "taxes"
   | "subtotal_amount"
   | "discount_amount"
@@ -44,6 +47,8 @@ export type SoaRowPatch = Pick<
   | "travel_start"
   | "travel_end"
   | "pax"
+  | "description"
+  | "service_charge"
 >;
 
 export type SoaContentRow = Pick<
@@ -56,7 +61,6 @@ export type SoaContentRow = Pick<
   | "due_date"
   | "line_items"
   | "discounts"
-  | "payments"
   | "installments"
   | "remarks"
   | "taxes"
@@ -65,6 +69,8 @@ export type SoaContentRow = Pick<
   | "travel_start"
   | "travel_end"
   | "pax"
+  | "description"
+  | "service_charge"
 >;
 
 export type PreviousSoaContentRow = Pick<
@@ -78,13 +84,30 @@ export type PreviousSoaContentRow = Pick<
   | "remarks"
   | "original_no"
   | "total_amount"
-  | "payments"
   | "service_type"
   | "package_id"
   | "travel_start"
   | "travel_end"
   | "pax"
+  | "description"
 >;
+
+/**
+ * Stored lines, including the older shapes: plain priced items (no section
+ * or kind, from before sections), and the headings / text lines briefly
+ * offered before this. Read loosely here and turned into the current shape
+ * by storedLinesToValues -- the form schema checks the result.
+ */
+const storedLineSchema = z.object({
+  section: z.enum(SOA_LINE_SECTIONS).optional(),
+  kind: z.enum(["item", "note", "heading", "text"]).optional(),
+  description: z.string(),
+  priced: z.boolean().optional(),
+  quantity: z.number().optional(),
+  unitPrice: z.number().optional(),
+  unitLabel: z.string().optional(),
+  optional: z.boolean().optional(),
+});
 
 /**
  * Re-validates jsonb on the way OUT of the database with the same item
@@ -92,14 +115,11 @@ export type PreviousSoaContentRow = Pick<
  * loudly rather than print an SOA with missing lines (same as quotes).
  */
 const storedSchema = z.object({
-  lineItems: z.array(soaLineItemSchema),
+  lineItems: z.array(storedLineSchema),
   discounts: z.array(soaDiscountSchema),
-  payments: z.array(soaPaymentSchema),
   installments: z.array(soaInstallmentSchema),
   taxes: z.array(soaTaxSchema),
 });
-
-const storedPaymentsSchema = z.array(soaPaymentSchema);
 
 const blankToNull = (value: string | undefined) => value?.trim() || null;
 
@@ -115,6 +135,7 @@ function headerToRow(values: {
   issueDate: string;
   dueDate?: string;
   remarks?: string;
+  description?: string;
   serviceType?: string;
   packageId?: string;
   travelStart?: string;
@@ -134,6 +155,7 @@ function headerToRow(values: {
     issue_date: values.issueDate,
     due_date: values.dueDate || null,
     remarks: blankToNull(values.remarks),
+    description: blankToNull(values.description),
   };
 }
 
@@ -146,6 +168,7 @@ function headerToValues(row: SoaContentRow | PreviousSoaContentRow) {
     issueDate: row.issue_date,
     dueDate: row.due_date ?? "",
     remarks: row.remarks ?? "",
+    description: row.description ?? "",
     serviceType: toServiceKeys(row.service_type ? [row.service_type] : [])[0] ?? ("" as const),
     packageId: row.package_id ?? "",
     travelStart: row.travel_start ?? "",
@@ -154,72 +177,118 @@ function headerToValues(row: SoaContentRow | PreviousSoaContentRow) {
   };
 }
 
-/**
- * Payments as stored: ids kept (a receipt points at one), one made for any
- * row without, blank method/reference/purpose left out.
- */
-export function paymentsToRow(payments: SoaPayment[]) {
-  return payments.map((payment) => ({
-    id: payment.id || crypto.randomUUID(),
-    date: payment.date,
-    amount: payment.amount,
-    ...(payment.method ? { method: payment.method } : {}),
-    ...(payment.reference?.trim() ? { reference: payment.reference.trim() } : {}),
-    ...(payment.purpose?.trim() ? { purpose: payment.purpose.trim() } : {}),
-  }));
-}
-
-function paymentsToValues(stored: SoaPayment[]): SoaPayment[] {
-  return stored.map((payment) => ({
-    id: payment.id ?? "",
-    date: payment.date,
-    amount: payment.amount,
-    method: payment.method ?? "",
-    reference: payment.reference ?? "",
-    purpose: payment.purpose ?? "",
-  }));
-}
-
 /** Installments are stored in due-date order, which is how they print. */
 function sortInstallments<T extends { dueDate: string }>(installments: T[]): T[] {
   return [...installments].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 }
 
 /**
- * A generated SOA's row. total_amount/amount_paid/next_due_date are
- * computed here from the validated rows -- the browser never supplies them.
+ * Line items as stored. A priced line keeps qty/price (and its unit label
+ * when set); an unpriced line or small note keeps only its text.
+ */
+function lineItemsToRow(items: SoaLineItem[]) {
+  return items.map((item) => {
+    const base = {
+      section: item.section,
+      description: item.description.trim(),
+      // Only exclusions can be tagged optional; kept only when on.
+      ...(item.section === "exclusion" && item.kind !== "note" && item.optional
+        ? { optional: true }
+        : {}),
+    };
+    if (item.kind === "note") return { ...base, kind: "note" as const };
+    if (!item.priced) return { ...base, priced: false };
+    return {
+      ...base,
+      priced: true,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      ...(item.unitLabel?.trim() ? { unitLabel: item.unitLabel.trim() } : {}),
+    };
+  });
+}
+
+/**
+ * Older rows -> sections: lines without a section follow the last heading
+ * ("EXCLUSIONS:" switches to exclusions), starting in inclusions. Those
+ * headings are dropped (the PDF prints its own); any other heading and every
+ * text line becomes an unpriced line, so no text is lost.
+ */
+export function storedLinesToValues(
+  stored: Array<z.infer<typeof storedLineSchema>>
+): SoaLineItem[] {
+  let section: SoaLineSection = "inclusion";
+  const lines: SoaLineItem[] = [];
+  for (const item of stored) {
+    if (item.section) section = item.section;
+    if (item.kind === "heading") {
+      if (/exclu/i.test(item.description)) {
+        section = "exclusion";
+        continue;
+      }
+      if (/inclu/i.test(item.description)) {
+        section = "inclusion";
+        continue;
+      }
+    }
+    const lineSection = item.section ?? section;
+    const optional = lineSection === "exclusion" && item.optional ? { optional: true } : {};
+    if (item.kind === "note") {
+      lines.push({ section: lineSection, kind: "note", description: item.description, priced: false });
+    } else if (item.kind === "heading" || item.kind === "text" || item.priced === false) {
+      lines.push({
+        section: lineSection,
+        kind: "item",
+        description: item.description,
+        priced: false,
+        ...optional,
+      });
+    } else {
+      lines.push({
+        section: lineSection,
+        kind: "item",
+        description: item.description,
+        priced: true,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        unitLabel: item.unitLabel ?? "",
+        ...optional,
+      });
+    }
+  }
+  return lines;
+}
+
+/**
+ * A generated SOA's row. The amounts are computed here from the validated
+ * rows -- the browser never supplies them.
+ *
+ * subtotal_amount includes the service charge, so the stored parts still
+ * add up (total = subtotal - discounts + taxes) and reports that show
+ * subtotal - discounts = net sales stay right. service_charge is also kept
+ * on its own for printing.
  */
 export function soaValuesToRow(values: SoaFormValues): SoaRowPatch {
   const totals = computeSoaTotals(values);
   return {
     ...headerToRow(values),
     original_no: null,
-    subtotal_amount: totals.subtotal,
+    service_charge: totals.serviceCharge,
+    subtotal_amount: totals.subtotal + totals.serviceCharge,
     discount_amount: totals.totalDiscount,
     tax_amount: totals.totalTax,
     total_amount: totals.total,
-    amount_paid: totals.totalPaid,
     taxes: values.taxes.map((tax) => ({
       taxId: tax.taxId,
       name: tax.name.trim(),
       rate: tax.rate,
     })),
-    next_due_date: computeNextDueDate({
-      installments: values.installments,
-      dueDate: values.dueDate,
-      balance: totals.balance,
-      totalPaid: totals.totalPaid,
-    }),
     installments: sortInstallments(values.installments).map((installment) => ({
       dueDate: installment.dueDate,
       amount: installment.amount,
       ...(installment.label?.trim() ? { label: installment.label.trim() } : {}),
     })),
-    line_items: values.lineItems.map((item) => ({
-      description: item.description.trim(),
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-    })),
+    line_items: lineItemsToRow(values.lineItems),
     discounts: values.discounts.map((discount) => ({
       source: discount.source,
       label: discount.label.trim(),
@@ -236,25 +305,21 @@ export function soaValuesToRow(values: SoaFormValues): SoaRowPatch {
           }
         : {}),
     })),
-    payments: paymentsToRow(values.payments),
   };
 }
 
 /** A previous SOA's row: amounts as typed, no line items. */
 export function previousSoaValuesToRow(values: PreviousSoaFormValues): SoaRowPatch {
-  const paid = sumCents(values.payments.map((p) => p.amount)) / 100;
   return {
     ...headerToRow(values),
     original_no: blankToNull(values.originalNo),
+    service_charge: 0,
     subtotal_amount: values.totalAmount,
     discount_amount: 0,
     tax_amount: 0,
     total_amount: values.totalAmount,
-    amount_paid: paid,
-    next_due_date: values.totalAmount > paid ? values.dueDate || null : null,
     line_items: [],
     discounts: [],
-    payments: paymentsToRow(values.payments),
     installments: [],
     taxes: [],
   };
@@ -265,20 +330,19 @@ export function soaRowToFormValues(row: SoaContentRow): SoaFormValues {
   const stored = storedSchema.parse({
     lineItems: row.line_items,
     discounts: row.discounts,
-    payments: row.payments,
     installments: row.installments,
     taxes: row.taxes,
   });
 
   return {
     ...headerToValues(row),
-    lineItems: stored.lineItems,
+    lineItems: storedLinesToValues(stored.lineItems),
+    serviceCharge: Number(row.service_charge) > 0 ? Number(row.service_charge) : undefined,
     discounts: stored.discounts.map((discount) => ({
       ...discount,
       voucherId: discount.voucherId ?? "",
       voucherCode: discount.voucherCode ?? "",
     })),
-    payments: paymentsToValues(stored.payments),
     installments: stored.installments.map((installment) => ({
       ...installment,
       label: installment.label ?? "",
@@ -294,7 +358,6 @@ export function previousSoaRowToFormValues(
     ...headerToValues(row),
     originalNo: row.original_no ?? "",
     totalAmount: Number(row.total_amount),
-    payments: paymentsToValues(storedPaymentsSchema.parse(row.payments)),
   };
 }
 
@@ -304,13 +367,17 @@ export function previousSoaRowToFormValues(
  * its payments.
  */
 export function previousSoaToPrintValues(
-  row: PreviousSoaContentRow
-): SoaFormValues {
+  row: PreviousSoaContentRow,
+  payments: SoaPayment[]
+): SoaPrintValues {
   const values = previousSoaRowToFormValues(row);
   return {
     ...headerToValues(row),
     lineItems: [
       {
+        section: "inclusion",
+        kind: "item",
+        priced: true,
         description: values.originalNo
           ? `Statement of Account ${values.originalNo}`
           : "Statement of Account",
@@ -319,15 +386,18 @@ export function previousSoaToPrintValues(
       },
     ],
     discounts: [],
-    payments: values.payments,
+    payments,
     installments: [],
     taxes: [],
   };
 }
 
-/** The values the PDF prints for any statement row. */
-export function statementToPrintValues(row: StatementRow): SoaFormValues {
+/** The values the PDF prints for any statement row, with its ARs. */
+export function statementToPrintValues(
+  row: StatementRow,
+  payments: SoaPayment[]
+): SoaPrintValues {
   return toSoaKind(row.kind) === "previous"
-    ? previousSoaToPrintValues(row)
-    : soaRowToFormValues(row);
+    ? previousSoaToPrintValues(row, payments)
+    : { ...soaRowToFormValues(row), payments };
 }

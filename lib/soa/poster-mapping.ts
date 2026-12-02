@@ -1,58 +1,56 @@
 import type { SoaLineItem } from "@/components/admin/soa/soa-form-schema";
 import type { PosterExtraction } from "@/lib/packages/poster-prompt";
 
-/**
- * A line item read from a flyer. unitPrice is null when the admin must
- * type it: the package price the flyer didn't print, or an exclusion
- * (billed only if the agency collects it -- otherwise the admin deletes it).
- */
-export type SoaPosterLineItem = {
-  description: string;
-  quantity: number;
-  unitPrice: number | null;
-};
-
-export const SOA_INCLUSION_PREFIX = "Inclusion: ";
-export const SOA_EXCLUSION_PREFIX = "Exclusion: ";
-
 function clean(text: string | null | undefined): string {
   return (text ?? "").trim();
 }
 
 /**
- * Flyer -> SOA line items: the package at its per-pax price, each
- * inclusion at ₱0 (covered by the package), each exclusion with a blank
- * price. Pure: no I/O. Returns [] when the flyer yields nothing usable.
+ * Flyer -> SOA line items: the package at its per-pax price as a priced
+ * inclusion (price left blank when the flyer doesn't print one), each
+ * inclusion as an unpriced inclusion, and each exclusion as an exclusion
+ * not added to the total. Pure: no I/O. Returns [] when the flyer yields
+ * nothing usable.
  */
-export function mapPosterToSoaLineItems(raw: PosterExtraction): SoaPosterLineItem[] {
+export function mapPosterToSoaLineItems(raw: PosterExtraction): SoaLineItem[] {
   const inclusions = raw.inclusions.map(clean).filter(Boolean);
   const exclusions = raw.exclusions.map(clean).filter(Boolean);
-  const name = clean(raw.name);
-  const duration = clean(raw.durationLabel);
+  const description = posterDescription(raw);
   const price =
     raw.pricePerPax !== null && Number.isFinite(raw.pricePerPax) && raw.pricePerPax >= 0
       ? Math.round(raw.pricePerPax * 100) / 100
-      : null;
+      : undefined;
 
-  const items: SoaPosterLineItem[] = [];
+  const items: SoaLineItem[] = [];
 
-  if (name || price !== null || inclusions.length || exclusions.length) {
-    const base = name || "Tour package";
-    const description =
-      duration && !base.toLowerCase().includes(duration.toLowerCase())
-        ? `${base} (${duration})`
-        : base;
-    items.push({ description, quantity: 1, unitPrice: price });
+  if (description || price !== undefined || inclusions.length || exclusions.length) {
+    items.push({
+      section: "inclusion",
+      kind: "item",
+      description: description || "Tour package",
+      priced: true,
+      quantity: 1,
+      unitPrice: price,
+      unitLabel: "",
+    });
   }
-
   for (const text of inclusions) {
-    items.push({ description: `${SOA_INCLUSION_PREFIX}${text}`, quantity: 1, unitPrice: 0 });
+    items.push({ section: "inclusion", kind: "item", description: text, priced: false });
   }
   for (const text of exclusions) {
-    items.push({ description: `${SOA_EXCLUSION_PREFIX}${text}`, quantity: 1, unitPrice: null });
+    items.push({ section: "exclusion", kind: "item", description: text, priced: false });
   }
-
   return items;
+}
+
+/** "Boracay Escape (3D2N)" -- the flyer's title with its duration, or "". */
+export function posterDescription(raw: PosterExtraction): string {
+  const name = clean(raw.name);
+  const duration = clean(raw.durationLabel);
+  if (!name) return "";
+  return duration && !name.toLowerCase().includes(duration.toLowerCase())
+    ? `${name} (${duration})`
+    : name;
 }
 
 /** A row the admin hasn't touched: the blank starter row of a new SOA. */

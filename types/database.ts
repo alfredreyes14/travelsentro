@@ -1125,6 +1125,53 @@ export type Database = {
         };
         Relationships: [];
       };
+      payment_options: {
+        Row: {
+          account_name: string | null;
+          account_number: string | null;
+          created_at: string;
+          details: string | null;
+          id: string;
+          is_active: boolean;
+          name: string;
+          sort_order: number;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          account_name?: string | null;
+          account_number?: string | null;
+          created_at?: string;
+          details?: string | null;
+          id?: string;
+          is_active?: boolean;
+          name: string;
+          sort_order?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          account_name?: string | null;
+          account_number?: string | null;
+          created_at?: string;
+          details?: string | null;
+          id?: string;
+          is_active?: boolean;
+          name?: string;
+          sort_order?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "payment_options_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       privacy_settings: {
         Row: {
           id: boolean;
@@ -1270,6 +1317,69 @@ export type Database = {
           },
         ];
       };
+      receipts: {
+        Row: {
+          amount: number;
+          created_at: string;
+          created_by: string | null;
+          deleted_at: string | null;
+          deleted_by: string | null;
+          id: string;
+          method: string | null;
+          purpose: string | null;
+          receipt_date: string;
+          receipt_no: string;
+          reference: string | null;
+          statement_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          amount: number;
+          created_at?: string;
+          created_by?: string | null;
+          deleted_at?: string | null;
+          deleted_by?: string | null;
+          id?: string;
+          method?: string | null;
+          purpose?: string | null;
+          receipt_date?: string;
+          receipt_no?: string;
+          reference?: string | null;
+          statement_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          amount?: number;
+          created_at?: string;
+          created_by?: string | null;
+          deleted_at?: string | null;
+          deleted_by?: string | null;
+          id?: string;
+          method?: string | null;
+          purpose?: string | null;
+          receipt_date?: string;
+          receipt_no?: string;
+          reference?: string | null;
+          statement_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "receipts_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "receipts_statement_id_fkey";
+            columns: ["statement_id"];
+            isOneToOne: false;
+            referencedRelation: "statements";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       statement_costs: {
         Row: {
           lines: NonNullable<Json>;
@@ -1354,7 +1464,7 @@ export type Database = {
             foreignKeyName: "statement_emails_receipt_id_fkey";
             columns: ["receipt_id"];
             isOneToOne: false;
-            referencedRelation: "statement_receipts";
+            referencedRelation: "receipts";
             referencedColumns: ["id"];
           },
           {
@@ -1387,6 +1497,8 @@ export type Database = {
           contact_id: string | null;
           created_at: string;
           created_by: string | null;
+          deleted_at: string | null;
+          deleted_by: string | null;
           discount_amount: number;
           discounts: NonNullable<Json>;
           due_date: string | null;
@@ -1403,9 +1515,10 @@ export type Database = {
           original_no: string | null;
           package_id: string | null;
           pax: number | null;
-          payments: NonNullable<Json>;
           quote_id: string | null;
           remarks: string | null;
+          description: string | null;
+          service_charge: number;
           service_type: string | null;
           soa_no: string;
           status: string;
@@ -1430,6 +1543,8 @@ export type Database = {
           contact_id?: string | null;
           created_at?: string;
           created_by?: string | null;
+          deleted_at?: string | null;
+          deleted_by?: string | null;
           discount_amount?: number;
           discounts?: NonNullable<Json>;
           due_date?: string | null;
@@ -1446,9 +1561,10 @@ export type Database = {
           original_no?: string | null;
           package_id?: string | null;
           pax?: number | null;
-          payments?: NonNullable<Json>;
           quote_id?: string | null;
           remarks?: string | null;
+          description?: string | null;
+          service_charge?: number;
           service_type?: string | null;
           soa_no?: string;
           status?: string;
@@ -1473,6 +1589,8 @@ export type Database = {
           contact_id?: string | null;
           created_at?: string;
           created_by?: string | null;
+          deleted_at?: string | null;
+          deleted_by?: string | null;
           discount_amount?: number;
           discounts?: NonNullable<Json>;
           due_date?: string | null;
@@ -1489,9 +1607,10 @@ export type Database = {
           original_no?: string | null;
           package_id?: string | null;
           pax?: number | null;
-          payments?: NonNullable<Json>;
           quote_id?: string | null;
           remarks?: string | null;
+          description?: string | null;
+          service_charge?: number;
           service_type?: string | null;
           soa_no?: string;
           status?: string;
@@ -1530,48 +1649,6 @@ export type Database = {
             columns: ["quote_id"];
             isOneToOne: false;
             referencedRelation: "quotes";
-            referencedColumns: ["id"];
-          },
-        ];
-      };
-      statement_receipts: {
-        Row: {
-          created_at: string;
-          created_by: string | null;
-          id: string;
-          payment_id: string;
-          receipt_no: string;
-          statement_id: string;
-        };
-        Insert: {
-          created_at?: string;
-          created_by?: string | null;
-          id?: string;
-          payment_id: string;
-          receipt_no?: string;
-          statement_id: string;
-        };
-        Update: {
-          created_at?: string;
-          created_by?: string | null;
-          id?: string;
-          payment_id?: string;
-          receipt_no?: string;
-          statement_id?: string;
-        };
-        Relationships: [
-          {
-            foreignKeyName: "statement_receipts_created_by_fkey";
-            columns: ["created_by"];
-            isOneToOne: false;
-            referencedRelation: "profiles";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "statement_receipts_statement_id_fkey";
-            columns: ["statement_id"];
-            isOneToOne: false;
-            referencedRelation: "statements";
             referencedColumns: ["id"];
           },
         ];

@@ -58,6 +58,7 @@ type SoaHeaderValues = {
   issueDate: string;
   dueDate?: string;
   remarks?: string;
+  description?: string;
   serviceType?: ServiceKey | "";
   packageId?: string;
   travelStart?: string;
@@ -77,32 +78,19 @@ export function StopSubmit({ children }: { children: React.ReactNode }) {
 export function SoaSection({
   title,
   description,
-  step,
   children,
 }: {
   title: string;
   description?: string;
-  /** Shows a numbered step badge so the form reads top to bottom. */
-  step?: number;
   children: React.ReactNode;
 }) {
   return (
-    <Card className="gap-4 p-5 sm:p-6">
-      <div className="flex items-start gap-3">
-        {step ? (
-          <span
-            aria-hidden="true"
-            className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground"
-          >
-            {step}
-          </span>
+    <Card className="gap-4 p-5 sm:p-8">
+      <div className="flex flex-col gap-1">
+        <h2 className="font-heading text-[20px] leading-[1.2] font-semibold">{title}</h2>
+        {description ? (
+          <p className="text-sm text-muted-foreground">{description}</p>
         ) : null}
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="font-heading text-[18px] leading-[1.2] font-semibold">{title}</h2>
-          {description ? (
-            <p className="text-sm text-muted-foreground">{description}</p>
-          ) : null}
-        </div>
       </div>
       {children}
     </Card>
@@ -128,11 +116,14 @@ export function SoaBillToFields({
   quotes,
   existingTags,
   canCreateContact,
+  onQuoteLinked,
 }: {
   contacts: SoaContactOption[];
   quotes: SoaQuoteOption[];
   existingTags: string[];
   canCreateContact: boolean;
+  /** Called after a quote is picked, to fill in the rest of the SOA from it. */
+  onQuoteLinked?: (quoteId: string) => void;
 }) {
   const form = useFormContext<SoaHeaderValues>();
   const [contacts, setContacts] = useState(initialContacts);
@@ -161,6 +152,7 @@ export function SoaBillToFields({
     if (!form.getValues("billToName") && quote.customerName) {
       form.setValue("billToName", quote.customerName, opts);
     }
+    onQuoteLinked?.(quote.id);
   }
 
   function selectContact(contact: SoaContactOption | null) {
@@ -179,7 +171,6 @@ export function SoaBillToFields({
 
   return (
     <>
-      <div className={quotes.length > 0 ? "grid gap-4 lg:grid-cols-2" : "grid gap-4"}>
       <FormItem>
         <FormLabel>CRM contact (optional)</FormLabel>
         <div className="flex flex-col gap-2 sm:flex-row">
@@ -215,7 +206,11 @@ export function SoaBillToFields({
             </Button>
           ) : null}
         </div>
-        <FormDescription>Picking a contact fills in the name and details below.</FormDescription>
+        <FormDescription>
+          {canCreateContact
+            ? "Not in the CRM yet? Add them as a new contact, or save without one and link it later from the contact's page."
+            : "Not in the CRM yet? Save without a contact and link it later from the contact's page."}
+        </FormDescription>
       </FormItem>
 
       <StopSubmit>
@@ -263,10 +258,34 @@ export function SoaBillToFields({
               </ComboboxPositioner>
             </ComboboxPortal>
           </Combobox>
-          <FormDescription>Its number prints on the SOA.</FormDescription>
+          <FormDescription>
+            The quote this SOA bills for. Its number prints on the SOA.
+            {onQuoteLinked
+              ? " Picking a quote fills in the description, travel dates, package and line items from it."
+              : ""}
+          </FormDescription>
         </FormItem>
       ) : null}
-      </div>
+
+      <FormField
+        control={form.control}
+        name="description"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>Description (optional)</FormLabel>
+            <FormControl>
+              <Input
+                {...field}
+                value={field.value ?? ""}
+                type="text"
+                placeholder="Shanghai + Beijing Twin Cities"
+              />
+            </FormControl>
+            <FormDescription>What this SOA is for. Printed at the top.</FormDescription>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
 
       <FormField
         control={form.control}
@@ -289,7 +308,7 @@ export function SoaBillToFields({
           <FormItem>
             <FormLabel>Address / contact details (optional)</FormLabel>
             <FormControl>
-              <Textarea {...field} value={field.value ?? ""} rows={2} />
+              <Textarea {...field} value={field.value ?? ""} rows={3} />
             </FormControl>
             <FormMessage />
           </FormItem>
@@ -504,17 +523,25 @@ export function SoaActionBar({
   isSubmitting,
   createLabel,
   emailDefaults,
+  readOnly = false,
+  onPreview,
+  isPreviewing = false,
 }: {
   soaId?: string;
   isDirty: boolean;
   isSubmitting: boolean;
   createLabel: string;
   emailDefaults?: SoaEmailDefaults;
+  /** A deleted SOA: View and Download only. */
+  readOnly?: boolean;
+  /** Opens the PDF of the unsaved form; shown while there's something unsaved. */
+  onPreview?: () => void;
+  isPreviewing?: boolean;
 }) {
   const [isSendOpen, setIsSendOpen] = useState(false);
   const canCreate = useCan("soa", "create");
-  const canUpdate = useCan("soa", "update");
-  const canSave = soaId ? canUpdate : canCreate;
+  const canUpdate = useCan("soa", "update") && !readOnly;
+  const canSave = (soaId ? canUpdate : canCreate) && !readOnly;
   const pdfHref = soaId ? `/admin/soa/${soaId}/pdf` : "";
 
   return (
@@ -522,7 +549,7 @@ export function SoaActionBar({
       {soaId ? (
         isDirty ? (
           <span className="mr-auto text-sm text-muted-foreground">
-            Save to view, download or email
+            Save to download or email
           </span>
         ) : (
           <>
@@ -554,6 +581,17 @@ export function SoaActionBar({
             ) : null}
           </>
         )
+      ) : null}
+      {onPreview && canSave && (!soaId || isDirty) ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          disabled={isPreviewing}
+          onClick={onPreview}
+        >
+          {isPreviewing ? "Opening..." : "Preview"}
+        </Button>
       ) : null}
       {canSave ? (
         <Button type="submit" size="lg" disabled={isSubmitting}>

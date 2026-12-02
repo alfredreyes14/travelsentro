@@ -5,6 +5,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { toClientType, type ClientType } from "@/lib/crm/stage";
 import type { Database } from "@/types/database";
 import { logError } from "@/lib/log";
+import { loadActivePaymentOptions } from "@/lib/payment-options/load";
+import type { PaymentOptionForPdf } from "@/lib/payment-options/schema";
 
 export type SoaContactOption = {
   id: string;
@@ -58,6 +60,7 @@ export async function loadSoaFormOptions(
   quotes: SoaQuoteOption[];
   packages: SoaPackageOption[];
   taxes: SoaTaxOption[];
+  paymentOptions: PaymentOptionForPdf[];
   existingTags: string[];
 }> {
   const [
@@ -67,6 +70,7 @@ export async function loadSoaFormOptions(
     quotesResult,
     packagesResult,
     taxesResult,
+    paymentOptions,
   ] = await Promise.all([
     supabase.from("contacts").select("id, name, email, phone, client_type").order("name"),
     supabase
@@ -86,6 +90,7 @@ export async function loadSoaFormOptions(
       .eq("is_active", true)
       .order("sort_order")
       .order("name"),
+    loadActivePaymentOptions(supabase),
   ]);
 
   if (contactsResult.error) logError("Failed to load contacts", contactsResult.error);
@@ -95,6 +100,7 @@ export async function loadSoaFormOptions(
   if (taxesResult.error) logError("Failed to load taxes", taxesResult.error);
 
   return {
+    paymentOptions,
     contacts: (contactsResult.data ?? []).map((row) => ({
       id: row.id,
       name: row.name,
