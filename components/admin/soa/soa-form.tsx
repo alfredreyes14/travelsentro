@@ -26,6 +26,7 @@ import {
 import { SoaReceiptsSection } from "./soa-receipts-section";
 import type { LinkableReceipt } from "@/lib/receipts/receipt-options";
 import { useSoaQuotePrefill } from "./soa-quote-prefill";
+import { SoaPosterImportCard } from "./soa-poster-import";
 import type { PaymentOptionForPdf } from "@/lib/payment-options/schema";
 import {
   SoaActionBar,
@@ -141,6 +142,8 @@ export function SoaForm({
           noValidate
         >
           <fieldset disabled={!canSave} className="contents">
+            {canSave ? <SoaPosterImportCard /> : null}
+
             <SoaSection title="Bill to">
               <SoaBillToFields
                 contacts={contacts}
@@ -159,10 +162,17 @@ export function SoaForm({
             </SoaSection>
 
             <SoaSection
-              title="Line items"
-              description="Priced items add to the total. Headings, text lines and small notes print in the table without a price — e.g. an INCLUSIONS: heading with the inclusions under it."
+              title="Inclusions"
+              description="What the package covers. Give a line a price (e.g. Adult 1 × ₱51,935) and it adds to the total; lines without a price just print."
             >
-              <SoaLineItemsFields onRequestRemove={requestRemove} />
+              <SoaLineItemsFields section="inclusion" onRequestRemove={requestRemove} />
+            </SoaSection>
+
+            <SoaSection
+              title="Exclusions"
+              description="What the package doesn't cover. They print without a price unless you switch on “Add to total” for one the customer pays through you (e.g. travel tax)."
+            >
+              <SoaLineItemsFields section="exclusion" onRequestRemove={requestRemove} />
             </SoaSection>
 
             <SoaSection

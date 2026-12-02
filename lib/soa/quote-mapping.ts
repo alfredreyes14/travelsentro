@@ -34,13 +34,12 @@ const clean = (text: string | null | undefined) => (text ?? "").trim();
 /**
  * Quote -> SOA fields. Pure: no I/O.
  *
- * Line items follow a billing statement's layout:
- *   INCLUSIONS:            (heading)
- *   <title> – package      pax x price per pax   (priced, unit "Pax")
- *   Additional fee ...     pax x fee             (only if the one travel date has a fee)
- *   *<each inclusion>      (text)
- *   EXCLUSIONS:            (heading)
- *   *<each exclusion>      (text -- add a price by switching it to a priced item)
+ * Line items:
+ *   Inclusions: <title> – package price, pax x price per pax (priced,
+ *               unit "Pax"); an additional-fee line when the one travel
+ *               date has a fee; then each inclusion, unpriced.
+ *   Exclusions: each exclusion, not added to the total (staff switch on
+ *               "Add to total" for the ones the agency collects).
  *
  * Travel dates fill in only when the quote has exactly one date range;
  * with several, staff pick the customer's dates themselves. The quote's
@@ -60,30 +59,33 @@ export function mapQuoteToSoa(quote: QuoteForSoa, pax?: number): SoaQuotePrefill
   const inclusions = quote.inclusions.map((i) => clean(i.label)).filter(Boolean);
   const exclusions = quote.exclusions.map((i) => clean(i.label)).filter(Boolean);
 
-  const lineItems: SoaLineItem[] = [];
-  if (inclusions.length > 0) {
-    lineItems.push({ kind: "heading", description: "INCLUSIONS:" });
-  }
-  lineItems.push({
-    kind: "item",
-    description: `${description} – package price`,
-    quantity,
-    unitPrice: quote.pricePerPax,
-    unitLabel: "Pax",
-  });
+  const lineItems: SoaLineItem[] = [
+    {
+      section: "inclusion",
+      kind: "item",
+      description: `${description} – package price`,
+      priced: true,
+      quantity,
+      unitPrice: quote.pricePerPax,
+      unitLabel: "Pax",
+    },
+  ];
   if (onlyDate?.additionalFee) {
     lineItems.push({
+      section: "inclusion",
       kind: "item",
       description: "Additional fee for the travel dates",
+      priced: true,
       quantity,
       unitPrice: onlyDate.additionalFee,
       unitLabel: "Pax",
     });
   }
-  for (const text of inclusions) lineItems.push({ kind: "text", description: `*${text}` });
-  if (exclusions.length > 0) {
-    lineItems.push({ kind: "heading", description: "EXCLUSIONS:" });
-    for (const text of exclusions) lineItems.push({ kind: "text", description: `*${text}` });
+  for (const text of inclusions) {
+    lineItems.push({ section: "inclusion", kind: "item", description: text, priced: false });
+  }
+  for (const text of exclusions) {
+    lineItems.push({ section: "exclusion", kind: "item", description: text, priced: false });
   }
 
   return {

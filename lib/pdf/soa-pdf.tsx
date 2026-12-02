@@ -11,7 +11,9 @@ import {
 
 import {
   PAYMENT_METHOD_LABELS,
+  SOA_LINE_SECTIONS,
   type PaymentMethod,
+  type SoaLineSection,
   type SoaPayment,
   type SoaPrintValues,
 } from "@/components/admin/soa/soa-form-schema";
@@ -27,6 +29,7 @@ import {
   computeSoaTotals,
   discountLabel,
   formatAmount,
+  isPricedLine,
   taxLabel,
   type InstallmentStatus,
 } from "@/lib/soa/totals";
@@ -122,6 +125,11 @@ function Lines({ text, style }: { text: string; style: (typeof styles)[keyof typ
 function formatQuantity(quantity: number): string {
   return quantity.toLocaleString("en-PH", { maximumFractionDigits: 2 });
 }
+
+const SECTION_HEADINGS: Record<SoaLineSection, string> = {
+  inclusion: "INCLUSIONS:",
+  exclusion: "EXCLUSIONS:",
+};
 
 const NAVY = "#021f4a";
 const ORANGE = "#f49314";
@@ -330,6 +338,18 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
       : balanceDueDate
         ? `BALANCE DUE ${formatShortDate(balanceDueDate)}`
         : "BALANCE DUE";
+  // Lines grouped under INCLUSIONS: / EXCLUSIONS:, each in the order entered.
+  const sections = SOA_LINE_SECTIONS.map((section) => ({
+    section,
+    lines: values.lineItems
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => item.section === section),
+  })).filter(({ lines }) => lines.length > 0);
+  // A plain list of charges (e.g. a previous SOA, or one saved before
+  // sections existed) prints without the headings, as it always did.
+  const showHeadings = !values.lineItems.every(
+    (item) => item.section === "inclusion" && isPricedLine(item)
+  );
   const paymentOptions = totals.balance > 0 ? (data.paymentOptions ?? []) : [];
 
   return (
@@ -403,35 +423,37 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
           <Text style={styles.colUnit}>UNIT PRICE</Text>
           <Text style={styles.colAmount}>AMOUNT</Text>
         </View>
-        {values.lineItems.map((item, index) => {
-          if (item.kind === "heading") {
-            return (
-              <View key={index} style={styles.headingRow} wrap={false} minPresenceAhead={30}>
-                <Text style={styles.headingText}>{item.description}</Text>
+        {sections.map(({ section, lines }) => (
+          <View key={section}>
+            {showHeadings ? (
+              <View style={styles.headingRow} wrap={false} minPresenceAhead={30}>
+                <Text style={styles.headingText}>{SECTION_HEADINGS[section]}</Text>
               </View>
-            );
-          }
-          if (item.kind === "text" || item.kind === "note") {
-            return (
-              <View key={index} style={styles.textRow} wrap={false}>
-                <Text style={item.kind === "note" ? styles.noteCell : styles.textCell}>
-                  {item.description}
-                </Text>
-              </View>
-            );
-          }
-          return (
-            <View key={index} style={styles.tableRow} wrap={false}>
-              <Text style={styles.colDesc}>{item.description}</Text>
-              <View style={styles.qtyCell}>
-                <Text>{formatQuantity(item.quantity ?? 0)}</Text>
-                {item.unitLabel ? <Text style={styles.unitLabel}>{item.unitLabel}</Text> : null}
-              </View>
-              <Text style={styles.colUnit}>{formatAmount(item.unitPrice ?? 0)}</Text>
-              <Text style={styles.colAmount}>{formatAmount(totals.lineAmounts[index])}</Text>
-            </View>
-          );
-        })}
+            ) : null}
+            {lines.map(({ item, index }) => {
+              if (item.kind === "note" || !isPricedLine(item)) {
+                return (
+                  <View key={index} style={styles.textRow} wrap={false}>
+                    <Text style={item.kind === "note" ? styles.noteCell : styles.textCell}>
+                      {item.description}
+                    </Text>
+                  </View>
+                );
+              }
+              return (
+                <View key={index} style={styles.tableRow} wrap={false}>
+                  <Text style={styles.colDesc}>{item.description}</Text>
+                  <View style={styles.qtyCell}>
+                    <Text>{formatQuantity(item.quantity ?? 0)}</Text>
+                    {item.unitLabel ? <Text style={styles.unitLabel}>{item.unitLabel}</Text> : null}
+                  </View>
+                  <Text style={styles.colUnit}>{formatAmount(item.unitPrice ?? 0)}</Text>
+                  <Text style={styles.colAmount}>{formatAmount(totals.lineAmounts[index])}</Text>
+                </View>
+              );
+            })}
+          </View>
+        ))}
 
         <View style={styles.summary} wrap={false}>
           {hasAdjustments ? (

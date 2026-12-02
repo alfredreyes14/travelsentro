@@ -119,10 +119,10 @@ function checkSchemaRules(): void {
   const bad = [
     ["no line items", { ...SAMPLE, lineItems: [] }],
     ["percent over 100", { ...SAMPLE, discounts: [{ source: "discount", label: "x", type: "percent", value: 120 }] }],
-    ["3 decimal places", { ...SAMPLE, lineItems: [{ description: "x", quantity: 1, unitPrice: 1.005 }] }],
+    ["3 decimal places", { ...SAMPLE, lineItems: [{ section: "inclusion" as const, kind: "item" as const, priced: true, description: "x", quantity: 1, unitPrice: 1.005 }] }],
     ["due before issue", { ...SAMPLE, dueDate: "2026-11-01" }],
     ["blank bill-to", { ...SAMPLE, billToName: "  " }],
-    ["zero quantity", { ...SAMPLE, lineItems: [{ description: "x", quantity: 0, unitPrice: 1 }] }],
+    ["zero quantity", { ...SAMPLE, lineItems: [{ section: "inclusion" as const, kind: "item" as const, priced: true, description: "x", quantity: 0, unitPrice: 1 }] }],
   ] as const;
   const accepted = bad.filter(([, v]) => soaFormSchema.safeParse(v).success).map(([n]) => n);
   record(
@@ -211,7 +211,7 @@ function checkTaxes(): void {
   // Subtotal 2,000; 10% discount = 200; taxable 1,800; VAT 12% = 216.
   const values = {
     ...SAMPLE,
-    lineItems: [{ description: "Tour", quantity: 2, unitPrice: 1000 }],
+    lineItems: [{ section: "inclusion" as const, kind: "item" as const, priced: true, description: "Tour", quantity: 2, unitPrice: 1000 }],
     discounts: [{ source: "discount" as const, label: "Promo", type: "percent" as const, value: 10 }],
     taxes: [{ taxId: "vat", name: "VAT", rate: 12 }],
   };
@@ -433,17 +433,17 @@ function checkPosterMapping(): void {
     exclusions: ["Travel tax"],
   });
   const expected = JSON.stringify([
-    { description: "Boracay Escape (3D2N)", quantity: 1, unitPrice: 5999 },
-    { description: "Inclusion: Roundtrip airfare", quantity: 1, unitPrice: 0 },
-    { description: "Inclusion: 2 nights hotel", quantity: 1, unitPrice: 0 },
-    { description: "Exclusion: Travel tax", quantity: 1, unitPrice: null },
+    { section: "inclusion", kind: "item", description: "Boracay Escape (3D2N)", priced: true, quantity: 1, unitPrice: 5999, unitLabel: "" },
+    { section: "inclusion", kind: "item", description: "Roundtrip airfare", priced: false },
+    { section: "inclusion", kind: "item", description: "2 nights hotel", priced: false },
+    { section: "exclusion", kind: "item", description: "Travel tax", priced: false },
   ]);
   record("poster -> line items", JSON.stringify(items) === expected, JSON.stringify(items));
 
   const noPrice = mapPosterToSoaLineItems({ ...EMPTY_POSTER, name: "Siargao 4D3N", durationLabel: "4D3N" });
   record(
     "poster without price leaves it blank; duration not repeated",
-    noPrice.length === 1 && noPrice[0].description === "Siargao 4D3N" && noPrice[0].unitPrice === null,
+    noPrice.length === 1 && noPrice[0].description === "Siargao 4D3N" && noPrice[0].unitPrice === undefined,
     JSON.stringify(noPrice)
   );
 

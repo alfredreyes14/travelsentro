@@ -13,10 +13,17 @@ import { join } from "node:path";
 import {
   soaFormSchema,
   type SoaFormValues,
+  type SoaLineItem,
+  type SoaLineSection,
   type SoaPayment,
 } from "../components/admin/soa/soa-form-schema";
 import { computeSoaTotals } from "../lib/soa/totals";
-import { soaRowToFormValues, soaValuesToRow, type SoaContentRow } from "../lib/soa/soa-row";
+import {
+  soaRowToFormValues,
+  soaValuesToRow,
+  storedLinesToValues,
+  type SoaContentRow,
+} from "../lib/soa/soa-row";
 import { mapQuoteToSoa, type QuoteForSoa } from "../lib/soa/quote-mapping";
 import { renderSoaPdf } from "../lib/pdf/soa-pdf";
 
@@ -24,6 +31,28 @@ type CheckResult = { name: string; pass: boolean; detail: string };
 const results: CheckResult[] = [];
 const record = (name: string, pass: boolean, detail: string) =>
   results.push({ name, pass, detail });
+
+/** A line in a section: priced when qty and price are given. */
+function line(
+  section: SoaLineSection,
+  description: string,
+  quantity?: number,
+  unitPrice?: number,
+  unitLabel = ""
+): SoaLineItem {
+  return quantity === undefined
+    ? { section, kind: "item", description, priced: false }
+    : { section, kind: "item", description, priced: true, quantity, unitPrice, unitLabel };
+}
+const inc = (d: string, q?: number, p?: number, u?: string) => line("inclusion", d, q, p, u);
+// An exclusion with a qty/price is one switched to "Add to total".
+const exc = (d: string, q?: number, p?: number, u?: string) => line("exclusion", d, q, p, u);
+const note = (section: SoaLineSection, description: string): SoaLineItem => ({
+  section,
+  kind: "note",
+  description,
+  priced: false,
+});
 
 /** The Shanghai + Beijing billing statement, as entered in the SOA maker. */
 export const BILLING_SAMPLE: SoaFormValues = {
@@ -40,27 +69,25 @@ export const BILLING_SAMPLE: SoaFormValues = {
   travelEnd: "2026-12-17",
   pax: 3,
   lineItems: [
-    { kind: "heading", description: "INCLUSIONS:" },
-    { kind: "item", description: "Shanghai + Beijing Twin Cities – Adult", quantity: 1, unitPrice: 51935, unitLabel: "Adults" },
-    { kind: "text", description: "*Economic airfare via Philippine Airlines" },
-    { kind: "text", description: "*23 kg check-in baggage | 7 kg hand carry" },
-    { kind: "text", description: "*5 nights room accommodation based on twin sharing" },
-    { kind: "text", description: "*Daily hotel breakfast" },
-    { kind: "text", description: "*Bullet train from Shanghai to Beijing" },
-    { kind: "item", description: "Child with bed", quantity: 1, unitPrice: 62335, unitLabel: "" },
-    { kind: "item", description: "Child without bed", quantity: 1, unitPrice: 56485, unitLabel: "" },
-    { kind: "note", description: "*Compulsory shopping tour (Chinese Tea Museum, Jade Store, Foot Massage, jewelry)" },
-    { kind: "heading", description: "EXCLUSIONS:" },
-    { kind: "text", description: "*Personal expenses (telephone calls, etc.)" },
-    { kind: "item", description: "*Philippine Travel Tax", quantity: 3, unitPrice: 1620, unitLabel: "" },
-    { kind: "item", description: "*Group visa", quantity: 3, unitPrice: 3250, unitLabel: "" },
-    { kind: "item", description: "*Tips for Driver/Guide: 60/PAX", quantity: 3, unitPrice: 3900, unitLabel: "" },
-    { kind: "text", description: "*Travel Insurance (Optional)" },
-    { kind: "item", description: "*Optional tours: Disneyland Whole Day Ticket = $120 / PERSON", quantity: 3, unitPrice: 7800, unitLabel: "" },
-    { kind: "item", description: "*Fuel surcharge: USD 22/PAX (subject to change)", quantity: 3, unitPrice: 1430, unitLabel: "" },
-    { kind: "text", description: "*Single supplement: USD 190/PAX" },
-    { kind: "text", description: "*Anything not mentioned in the above inclusions." },
-    { kind: "note", description: "Airline conversion rate: $1 = PHP 65 (as of 11/27/26) | Subject to change" },
+    inc("Shanghai + Beijing Twin Cities – Adult", 1, 51935, "Adults"),
+    inc("*Economic airfare via Philippine Airlines"),
+    inc("*23 kg check-in baggage | 7 kg hand carry"),
+    inc("*5 nights room accommodation based on twin sharing"),
+    inc("*Daily hotel breakfast"),
+    inc("*Bullet train from Shanghai to Beijing"),
+    inc("Child with bed", 1, 62335),
+    inc("Child without bed", 1, 56485),
+    note("inclusion", "*Compulsory shopping tour (Chinese Tea Museum, Jade Store, Foot Massage, jewelry)"),
+    exc("*Personal expenses (telephone calls, etc.)"),
+    exc("*Philippine Travel Tax", 3, 1620),
+    exc("*Group visa", 3, 3250),
+    exc("*Tips for Driver/Guide: 60/PAX", 3, 3900),
+    exc("*Travel Insurance (Optional)"),
+    exc("*Optional tours: Disneyland Whole Day Ticket = $120 / PERSON", 3, 7800),
+    exc("*Fuel surcharge: USD 22/PAX (subject to change)", 3, 1430),
+    exc("*Single supplement: USD 190/PAX"),
+    exc("*Anything not mentioned in the above inclusions."),
+    note("exclusion", "Airline conversion rate: $1 = PHP 65 (as of 11/27/26) | Subject to change"),
   ],
   discounts: [{ source: "discount", label: "Special Discount", type: "amount", value: 13000, voucherId: "", voucherCode: "" }],
   serviceCharge: undefined,
@@ -91,8 +118,9 @@ function checkSampleTotals(): void {
     JSON.stringify({ subtotal: t.subtotal, discount: t.totalDiscount, paid: t.totalPaid, balance: t.balance })
   );
   record(
-    "headings, text lines and notes count as 0",
-    t.lineAmounts[0] === 0 && t.lineAmounts[2] === 0 && t.lineAmounts[9] === 0 && t.lineAmounts[1] === 51935,
+    "unpriced inclusions, exclusions not added, and notes count as 0",
+    t.lineAmounts[0] === 51935 && t.lineAmounts[1] === 0 && t.lineAmounts[8] === 0 &&
+      t.lineAmounts[9] === 0 && t.lineAmounts[10] === 4860,
     JSON.stringify(t.lineAmounts)
   );
   record("sample passes the form schema", soaFormSchema.safeParse(BILLING_SAMPLE).success, "checked");
@@ -101,22 +129,20 @@ function checkSampleTotals(): void {
 function checkLineRules(): void {
   const base = BILLING_SAMPLE;
   const bad = [
-    ["only text lines", { ...base, lineItems: [{ kind: "text", description: "x" }] }],
-    ["priced item with no price", { ...base, lineItems: [{ kind: "item", description: "x", quantity: 1 }] }],
-    ["priced item with no qty", { ...base, lineItems: [{ kind: "item", description: "x", unitPrice: 5 }] }],
-    ["blank heading", { ...base, lineItems: [...base.lineItems, { kind: "heading", description: " " }] }],
+    ["no line with a price", { ...base, lineItems: [inc("x"), exc("y"), note("inclusion", "z")] }],
+    ["priced line with no price", { ...base, lineItems: [{ ...inc("x", 1, 1), unitPrice: undefined }] }],
+    ["priced line with no qty", { ...base, lineItems: [{ ...inc("x", 1, 5), quantity: undefined }] }],
+    ["blank note", { ...base, lineItems: [...base.lineItems, note("exclusion", " ")] }],
+    ["no section", { ...base, lineItems: [{ kind: "item", description: "x", priced: true, quantity: 1, unitPrice: 1 }] }],
     ["negative service charge", { ...base, serviceCharge: -1 }],
   ] as const;
   const accepted = bad.filter(([, v]) => soaFormSchema.safeParse(v).success).map(([n]) => n);
-  // A line saved before kinds existed (no kind) is still a priced item.
-  const legacy = soaFormSchema.safeParse({
-    ...base,
-    lineItems: [{ description: "Tour", quantity: 2, unitPrice: 1000 }],
-  });
+  // Only an exclusion added to the total counts.
+  const onlyExclusion = computeSoaTotals({ lineItems: [exc("Visa"), exc("Tax", 2, 100)], discounts: [] });
   record(
-    "schema: text lines need no price, priced items do, old rows still parse",
-    accepted.length === 0 && legacy.success && computeSoaTotals(legacy.data!).subtotal === 2000,
-    accepted.length ? `accepted: ${accepted.join(", ")}` : "all rejected, legacy accepted"
+    "schema: a price is needed somewhere; priced lines need qty and price",
+    accepted.length === 0 && onlyExclusion.subtotal === 200,
+    accepted.length ? `accepted: ${accepted.join(", ")}` : "all rejected"
   );
 }
 
@@ -126,16 +152,44 @@ function checkRoundTrip(): void {
   const back = soaRowToFormValues(stored);
   const storedLines = stored.line_items as Array<Record<string, unknown>>;
   record(
-    "line kinds, unit labels and description survive the row round trip",
-    back.lineItems.length === BILLING_SAMPLE.lineItems.length &&
-      back.lineItems.every((l, i) => (l.kind ?? "item") === (BILLING_SAMPLE.lineItems[i].kind ?? "item")) &&
-      back.lineItems[1].unitLabel === "Adults" &&
+    "sections, prices, unit labels and notes survive the row round trip",
+    JSON.stringify(back.lineItems) === JSON.stringify(BILLING_SAMPLE.lineItems) &&
       back.description === "Shanghai + Beijing Twin Cities" &&
-      // Text lines are stored without qty/price; items without a kind.
-      JSON.stringify(storedLines[0]) === '{"kind":"heading","description":"INCLUSIONS:"}' &&
-      !("kind" in storedLines[1]) &&
+      // Unpriced lines are stored without qty/price.
+      JSON.stringify(storedLines[1]) ===
+        '{"section":"inclusion","description":"*Economic airfare via Philippine Airlines","priced":false}' &&
       soaFormSchema.safeParse(back).success,
     JSON.stringify(storedLines.slice(0, 2))
+  );
+}
+
+function checkOlderRows(): void {
+  // Saved before sections: plain items, and the headings / text lines
+  // offered briefly before this.
+  const lines = storedLinesToValues([
+    { kind: "heading", description: "INCLUSIONS:" },
+    { description: "Tour – Adult", quantity: 2, unitPrice: 1000 },
+    { kind: "text", description: "Hotel" },
+    { kind: "heading", description: "Day tours" },
+    { kind: "heading", description: "EXCLUSIONS:" },
+    { kind: "item", description: "Travel tax", quantity: 2, unitPrice: 1620 },
+    { kind: "note", description: "Rates subject to change" },
+  ]);
+  const shape = lines.map((l) => `${l.section}:${l.kind}:${l.priced}:${l.description}`);
+  const expected = [
+    "inclusion:item:true:Tour – Adult",
+    "inclusion:item:false:Hotel",
+    "inclusion:item:false:Day tours",
+    "exclusion:item:true:Travel tax",
+    "exclusion:note:false:Rates subject to change",
+  ];
+  const plain = storedLinesToValues([{ description: "Tour", quantity: 2, unitPrice: 1000 }]);
+  record(
+    "older rows: headings set the section, text becomes unpriced, plain items stay priced",
+    JSON.stringify(shape) === JSON.stringify(expected) &&
+      computeSoaTotals({ lineItems: lines, discounts: [] }).subtotal === 2000 + 3240 &&
+      plain[0].section === "inclusion" && plain[0].priced === true,
+    JSON.stringify(shape)
   );
 }
 
@@ -182,7 +236,7 @@ const QUOTE: QuoteForSoa = {
 
 function checkQuoteMapping(): void {
   const p = mapQuoteToSoa(QUOTE, 3);
-  const kinds = p.lineItems.map((l) => l.kind).join(",");
+  const layout = p.lineItems.map((l) => `${l.section}:${l.priced}`).join(",");
   record(
     "quote -> SOA: description, dates, package, line layout",
     p.description === "Shanghai + Beijing Twin Cities (6D5N)" &&
@@ -192,10 +246,10 @@ function checkQuoteMapping(): void {
       p.serviceType === "tour_package" &&
       p.billToName === "Ricarose Dionisio" &&
       p.remarks === "Rates subject to change." &&
-      kinds === "heading,item,item,text,heading,text" &&
-      p.lineItems[1].quantity === 3 &&
-      p.lineItems[1].unitPrice === 51935 &&
-      p.lineItems[2].unitPrice === 2000,
+      layout === "inclusion:true,inclusion:true,inclusion:false,exclusion:false" &&
+      p.lineItems[0].quantity === 3 &&
+      p.lineItems[0].unitPrice === 51935 &&
+      p.lineItems[1].unitPrice === 2000,
     JSON.stringify(p)
   );
   const many = mapQuoteToSoa({
@@ -248,6 +302,7 @@ async function main(): Promise<void> {
   checkSampleTotals();
   checkLineRules();
   checkRoundTrip();
+  checkOlderRows();
   checkServiceCharge();
   checkQuoteMapping();
   const outIndex = process.argv.indexOf("--out");

@@ -23,29 +23,34 @@ export const SOA_DISCOUNT_TYPES = ["amount", "percent"] as const;
 export type SoaDiscountType = (typeof SOA_DISCOUNT_TYPES)[number];
 
 /**
- * What a line on the SOA is:
- * - item: a priced line (qty x unit price). Rows saved before kinds
- *   existed have no kind and are items.
- * - heading: a bold section title, e.g. "INCLUSIONS:".
- * - text: a plain line with no price, e.g. "*23 kg check-in baggage".
- * - note: a small print line, e.g. "Airline conversion rate: $1 = PHP 65".
- * Only items are counted in the totals.
+ * Every line on an SOA sits in one of two sections, which print as
+ * INCLUSIONS: and EXCLUSIONS:.
+ * - Inclusions: a price is optional. A priced inclusion (e.g. "Adult" 1 x
+ *   51,935) counts toward the total; one without a price is a plain line
+ *   (e.g. "Daily hotel breakfast").
+ * - Exclusions: not counted unless "Add to total" is on (e.g. travel tax
+ *   collected by the agency), then they carry qty x unit price like an item.
+ * `priced` is that switch for both sections. A line can instead be a small
+ * note (kind "note"): small print with no price, e.g. a conversion rate.
  */
-export const SOA_LINE_KINDS = ["item", "heading", "text", "note"] as const;
-export type SoaLineKind = (typeof SOA_LINE_KINDS)[number];
+export const SOA_LINE_SECTIONS = ["inclusion", "exclusion"] as const;
+export type SoaLineSection = (typeof SOA_LINE_SECTIONS)[number];
 
-export const SOA_LINE_KIND_LABELS: Record<SoaLineKind, string> = {
-  item: "Priced item",
-  heading: "Section heading",
-  text: "Text line",
-  note: "Small note",
+export const SOA_LINE_SECTION_LABELS: Record<SoaLineSection, string> = {
+  inclusion: "Inclusions",
+  exclusion: "Exclusions",
 };
+
+export const SOA_LINE_KINDS = ["item", "note"] as const;
+export type SoaLineKind = (typeof SOA_LINE_KINDS)[number];
 
 export const soaLineItemSchema = z
   .object({
-    kind: z.enum(SOA_LINE_KINDS).optional(),
+    section: z.enum(SOA_LINE_SECTIONS),
+    kind: z.enum(SOA_LINE_KINDS),
     description: z.string().trim().min(1, "Please type this line"),
-    // Items only. Optional here so text lines can leave them blank.
+    priced: z.boolean(),
+    // Priced lines only. Optional here so unpriced lines can leave them blank.
     quantity: z
       .number({ error: "Please enter a quantity" })
       .positive("Quantity must be more than 0")
@@ -64,6 +69,14 @@ export const soaLineItemSchema = z
       ctx.addIssue({ code: "custom", path: ["unitPrice"], message: "Please enter an amount" });
     }
   });
+
+/** A fresh line for a section: an inclusion starts priced, an exclusion doesn't. */
+export function newSoaLine(section: SoaLineSection, kind: SoaLineKind = "item"): SoaLineItem {
+  if (kind === "note") return { section, kind, description: "", priced: false };
+  return section === "inclusion"
+    ? { section, kind, description: "", priced: true, quantity: 1, unitPrice: undefined, unitLabel: "" }
+    : { section, kind, description: "", priced: false };
+}
 
 export const soaDiscountSchema = z
   .object({
@@ -185,7 +198,7 @@ export const soaFormSchema = z
     ...soaHeaderShape,
     lineItems: z
       .array(soaLineItemSchema)
-      .refine((items) => items.some(isPricedLine), "Add at least one priced item"),
+      .refine((items) => items.some(isPricedLine), "Add at least one line with a price"),
     discounts: z.array(soaDiscountSchema),
     // A fixed amount added after taxes (not taxed). Blank = none.
     serviceCharge: money.min(0, "Can't be negative").optional(),
@@ -258,7 +271,7 @@ export function emptySoaValues(defaultTaxes: SoaTax[] = []): SoaFormValues {
     dueDate: "",
     serviceCharge: undefined,
     // Blank, not 0, so there's nothing to delete before typing a price.
-    lineItems: [{ kind: "item", description: "", quantity: 1, unitPrice: undefined, unitLabel: "" }],
+    lineItems: [newSoaLine("inclusion")],
     discounts: [],
     installments: [],
     taxes: defaultTaxes,

@@ -2,12 +2,12 @@ import { z } from "zod";
 
 import {
   soaDiscountSchema,
-  isPricedLine,
+  SOA_LINE_SECTIONS,
   soaInstallmentSchema,
-  soaLineItemSchema,
   soaTaxSchema,
   type PreviousSoaFormValues,
   type SoaLineItem,
+  type SoaLineSection,
   type SoaFormValues,
   type SoaKind,
   type SoaPayment,
@@ -93,12 +93,28 @@ export type PreviousSoaContentRow = Pick<
 >;
 
 /**
+ * Stored lines, including the older shapes: plain priced items (no section
+ * or kind, from before sections), and the headings / text lines briefly
+ * offered before this. Read loosely here and turned into the current shape
+ * by storedLinesToValues -- the form schema checks the result.
+ */
+const storedLineSchema = z.object({
+  section: z.enum(SOA_LINE_SECTIONS).optional(),
+  kind: z.enum(["item", "note", "heading", "text"]).optional(),
+  description: z.string(),
+  priced: z.boolean().optional(),
+  quantity: z.number().optional(),
+  unitPrice: z.number().optional(),
+  unitLabel: z.string().optional(),
+});
+
+/**
  * Re-validates jsonb on the way OUT of the database with the same item
  * schemas the form writes with -- a row that no longer matches must fail
  * loudly rather than print an SOA with missing lines (same as quotes).
  */
 const storedSchema = z.object({
-  lineItems: z.array(soaLineItemSchema),
+  lineItems: z.array(storedLineSchema),
   discounts: z.array(soaDiscountSchema),
   installments: z.array(soaInstallmentSchema),
   taxes: z.array(soaTaxSchema),
@@ -166,35 +182,65 @@ function sortInstallments<T extends { dueDate: string }>(installments: T[]): T[]
 }
 
 /**
- * Line items as stored: a priced item keeps qty/price (and its unit label
- * when set); headings, text lines and notes keep only their kind and text.
- * An item is stored without a kind, as rows were before kinds existed.
+ * Line items as stored. A priced line keeps qty/price (and its unit label
+ * when set); an unpriced line or small note keeps only its text.
  */
 function lineItemsToRow(items: SoaLineItem[]) {
-  return items.map((item) =>
-    isPricedLine(item)
-      ? {
-          description: item.description.trim(),
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          ...(item.unitLabel?.trim() ? { unitLabel: item.unitLabel.trim() } : {}),
-        }
-      : { kind: item.kind, description: item.description.trim() }
-  );
+  return items.map((item) => {
+    const base = { section: item.section, description: item.description.trim() };
+    if (item.kind === "note") return { ...base, kind: "note" as const };
+    if (!item.priced) return { ...base, priced: false };
+    return {
+      ...base,
+      priced: true,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      ...(item.unitLabel?.trim() ? { unitLabel: item.unitLabel.trim() } : {}),
+    };
+  });
 }
 
-function lineItemsToValues(stored: SoaLineItem[]): SoaLineItem[] {
-  return stored.map((item) =>
-    isPricedLine(item)
-      ? {
-          kind: "item",
-          description: item.description,
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          unitLabel: item.unitLabel ?? "",
-        }
-      : { kind: item.kind, description: item.description }
-  );
+/**
+ * Older rows -> sections: lines without a section follow the last heading
+ * ("EXCLUSIONS:" switches to exclusions), starting in inclusions. Those
+ * headings are dropped (the PDF prints its own); any other heading and every
+ * text line becomes an unpriced line, so no text is lost.
+ */
+export function storedLinesToValues(
+  stored: Array<z.infer<typeof storedLineSchema>>
+): SoaLineItem[] {
+  let section: SoaLineSection = "inclusion";
+  const lines: SoaLineItem[] = [];
+  for (const item of stored) {
+    if (item.section) section = item.section;
+    if (item.kind === "heading") {
+      if (/exclu/i.test(item.description)) {
+        section = "exclusion";
+        continue;
+      }
+      if (/inclu/i.test(item.description)) {
+        section = "inclusion";
+        continue;
+      }
+    }
+    const lineSection = item.section ?? section;
+    if (item.kind === "note") {
+      lines.push({ section: lineSection, kind: "note", description: item.description, priced: false });
+    } else if (item.kind === "heading" || item.kind === "text" || item.priced === false) {
+      lines.push({ section: lineSection, kind: "item", description: item.description, priced: false });
+    } else {
+      lines.push({
+        section: lineSection,
+        kind: "item",
+        description: item.description,
+        priced: true,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        unitLabel: item.unitLabel ?? "",
+      });
+    }
+  }
+  return lines;
 }
 
 /**
@@ -274,7 +320,7 @@ export function soaRowToFormValues(row: SoaContentRow): SoaFormValues {
 
   return {
     ...headerToValues(row),
-    lineItems: lineItemsToValues(stored.lineItems),
+    lineItems: storedLinesToValues(stored.lineItems),
     serviceCharge: Number(row.service_charge) > 0 ? Number(row.service_charge) : undefined,
     discounts: stored.discounts.map((discount) => ({
       ...discount,
@@ -313,6 +359,9 @@ export function previousSoaToPrintValues(
     ...headerToValues(row),
     lineItems: [
       {
+        section: "inclusion",
+        kind: "item",
+        priced: true,
         description: values.originalNo
           ? `Statement of Account ${values.originalNo}`
           : "Statement of Account",

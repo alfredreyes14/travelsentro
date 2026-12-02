@@ -9,9 +9,9 @@ export const SAMPLE: SoaFormValues = {
   issueDate: "2026-11-06",
   dueDate: "2026-11-20",
   lineItems: [
-    { description: "Coron 3D2N package – Adult", quantity: 2, unitPrice: 8999.5 },
-    { description: "Coron 3D2N package – Child", quantity: 1, unitPrice: 6500 },
-    { description: "Travel insurance", quantity: 3, unitPrice: 450 },
+    { section: "inclusion", kind: "item", priced: true, description: "Coron 3D2N package – Adult", quantity: 2, unitPrice: 8999.5 },
+    { section: "inclusion", kind: "item", priced: true, description: "Coron 3D2N package – Child", quantity: 1, unitPrice: 6500 },
+    { section: "inclusion", kind: "item", priced: true, description: "Travel insurance", quantity: 3, unitPrice: 450 },
   ],
   discounts: [
     { source: "discount", label: "Early bird", type: "percent", value: 10 },

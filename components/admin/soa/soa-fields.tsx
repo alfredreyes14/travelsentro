@@ -11,11 +11,9 @@ import { format, parseISO } from "date-fns";
 import { ArrowDownIcon, ArrowUpIcon, Trash2Icon } from "lucide-react";
 
 import {
-  SOA_LINE_KINDS,
-  SOA_LINE_KIND_LABELS,
+  newSoaLine,
   type SoaFormValues,
-  type SoaLineItem,
-  type SoaLineKind,
+  type SoaLineSection,
   type SoaPayment,
   type SoaTax,
 } from "./soa-form-schema";
@@ -32,8 +30,7 @@ import {
 } from "@/lib/soa/totals";
 import type { SoaTaxOption, SoaVoucherOption } from "@/lib/soa/soa-options";
 import { Checkbox } from "@/components/ui/checkbox";
-import { isBlankSoaLineItem, type SoaPosterLineItem } from "@/lib/soa/poster-mapping";
-import { SoaPosterImportButton } from "./soa-poster-import-button";
+import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -149,63 +146,53 @@ function ArrayError({ message }: { message?: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// Line items
+// Line items: inclusions and exclusions
 // ---------------------------------------------------------------------------
 
-const LINE_KIND_ITEMS = SOA_LINE_KINDS.map((kind) => ({
-  value: kind,
-  label: SOA_LINE_KIND_LABELS[kind],
-}));
+const DESCRIPTION_PLACEHOLDERS: Record<SoaLineSection, string> = {
+  inclusion: "Adult / Daily hotel breakfast",
+  exclusion: "Philippine travel tax",
+};
+const NOTE_PLACEHOLDER = "Airline conversion rate: $1 = PHP 65 (as of 11/27/26)";
 
-const LINE_PLACEHOLDERS: Record<SoaLineKind, string> = {
-  item: "Shanghai + Beijing Twin Cities – Adult",
-  heading: "INCLUSIONS:",
-  text: "*23 kg check-in baggage | 7 kg hand carry",
-  note: "Airline conversion rate: $1 = PHP 65 (as of 11/27/26) | Subject to change",
+/** What the price switch is called in each section. */
+const PRICED_LABELS: Record<SoaLineSection, string> = {
+  inclusion: "Has a price",
+  exclusion: "Add to total",
 };
 
-function newLine(kind: SoaLineKind): SoaLineItem {
-  return kind === "item"
-    ? { kind, description: "", quantity: 1, unitPrice: undefined, unitLabel: "" }
-    : { kind, description: "" };
-}
-
 /**
- * The SOA's lines, in print order: priced items plus headings, text lines
- * and small notes (e.g. an INCLUSIONS: heading with the inclusions under
- * it). Only priced items add to the total.
+ * One section's lines (all share one `lineItems` array; each line says
+ * which section it's in). Inclusions may carry a price; exclusions count
+ * only when "Add to total" is on. Small notes print as small print.
  */
-export function SoaLineItemsFields({ onRequestRemove }: { onRequestRemove: RequestRemove }) {
+export function SoaLineItemsFields({
+  section,
+  onRequestRemove,
+}: {
+  section: SoaLineSection;
+  onRequestRemove: RequestRemove;
+}) {
   const form = useFormContext<SoaFormValues>();
   const items = useFieldArray({ control: form.control, name: "lineItems" });
   const watched = useWatch({ control: form.control, name: "lineItems" }) ?? [];
   const totals = useLiveTotals();
 
-  /** Appends poster items; the untouched blank starter row is dropped first. */
-  function importFromPoster(imported: SoaPosterLineItem[]) {
-    const rows: SoaLineItem[] = imported.map((item) => ({
-      kind: "item",
-      description: item.description,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice ?? undefined,
-      unitLabel: "",
-    }));
-    const current = form.getValues("lineItems");
-    if (current.length === 1 && isBlankSoaLineItem(current[0])) {
-      items.replace(rows);
-    } else {
-      items.append(rows, { shouldFocus: false });
-    }
-  }
+  // Indexes into the shared array, in order, for this section's lines.
+  const indexes = items.fields
+    .map((_, index) => index)
+    .filter((index) => (watched[index]?.section ?? "inclusion") === section);
 
-  /** Switching kind keeps the text; a new priced item starts at qty 1. */
-  function changeKind(index: number, kind: SoaLineKind) {
-    const current = form.getValues(`lineItems.${index}`);
+  function setPriced(index: number, priced: boolean) {
     const opts = { shouldDirty: true };
-    form.setValue(`lineItems.${index}.kind`, kind, opts);
-    if (kind === "item") {
-      if (current.quantity === undefined) form.setValue(`lineItems.${index}.quantity`, 1, opts);
-      if (current.unitLabel === undefined) form.setValue(`lineItems.${index}.unitLabel`, "", opts);
+    form.setValue(`lineItems.${index}.priced`, priced, opts);
+    if (priced) {
+      if (form.getValues(`lineItems.${index}.quantity`) === undefined) {
+        form.setValue(`lineItems.${index}.quantity`, 1, opts);
+      }
+      if (form.getValues(`lineItems.${index}.unitLabel`) === undefined) {
+        form.setValue(`lineItems.${index}.unitLabel`, "", opts);
+      }
     } else {
       form.setValue(`lineItems.${index}.quantity`, undefined, opts);
       form.setValue(`lineItems.${index}.unitPrice`, undefined, opts);
@@ -214,52 +201,65 @@ export function SoaLineItemsFields({ onRequestRemove }: { onRequestRemove: Reque
     }
   }
 
-  // Priced items are numbered 1, 2, 3...; other lines aren't.
-  const itemNumbers = items.fields.map((_, index) =>
-    watched
-      .slice(0, index + 1)
-      .filter((line) => !line?.kind || line.kind === "item").length
-  );
+  const noun = section === "inclusion" ? "inclusion" : "exclusion";
 
   return (
-    <div className="flex flex-col gap-3">
-      {items.fields.map((field, index) => {
-        const kind: SoaLineKind = watched[index]?.kind || "item";
-        const priced = kind === "item";
-        const title = priced ? `Item ${itemNumbers[index]}` : SOA_LINE_KIND_LABELS[kind];
+    <div className="flex flex-col gap-2">
+      {indexes.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No {noun}s yet.</p>
+      ) : null}
+      {indexes.map((index, position) => {
+        const field = items.fields[index];
+        const line = watched[index];
+        const isNote = line?.kind === "note";
+        const priced = !isNote && line?.priced === true;
+        const title = isNote ? "Small note" : `${noun[0].toUpperCase()}${noun.slice(1)} ${position + 1}`;
         return (
           <div
             key={field.id}
             className="flex flex-col gap-3 rounded-lg border border-input bg-muted/30 p-3"
           >
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-heading text-[16px] leading-[1.2] font-semibold">
-                {title}
-              </span>
-              <span className="ml-auto flex items-center gap-1">
-                <Select
-                  items={LINE_KIND_ITEMS}
-                  value={kind}
-                  onValueChange={(value) => value && changeKind(index, value as SoaLineKind)}
-                >
-                  <SelectTrigger size="sm" aria-label={`Type of line ${index + 1}`}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {LINE_KIND_ITEMS.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+              <FormField
+                control={form.control}
+                name={`lineItems.${index}.description`}
+                render={({ field: input }) => (
+                  <FormItem className="flex-1">
+                    <FormLabel className="sr-only">{isNote ? "Small note" : "Description"}</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...input}
+                        type="text"
+                        placeholder={isNote ? NOTE_PLACEHOLDER : DESCRIPTION_PLACEHOLDERS[section]}
+                        className={isNote ? "text-xs italic" : undefined}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <div className="flex items-center gap-1 sm:h-8">
+                {isNote ? (
+                  <Badge variant="outline" className="mr-2">
+                    Small note
+                  </Badge>
+                ) : (
+                  <label className="mr-2 flex items-center gap-2 text-sm whitespace-nowrap">
+                    <Switch
+                      checked={priced}
+                      onCheckedChange={(checked) => setPriced(index, checked)}
+                      aria-label={`${PRICED_LABELS[section]}: ${title}`}
+                    />
+                    {PRICED_LABELS[section]}
+                  </label>
+                )}
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  aria-label={`Move line ${index + 1} up`}
-                  disabled={index === 0}
-                  onClick={() => items.move(index, index - 1)}
+                  aria-label={`Move ${title} up`}
+                  disabled={position === 0}
+                  onClick={() => items.swap(index, indexes[position - 1])}
                 >
                   <ArrowUpIcon className="size-4" />
                 </Button>
@@ -267,9 +267,9 @@ export function SoaLineItemsFields({ onRequestRemove }: { onRequestRemove: Reque
                   type="button"
                   variant="ghost"
                   size="sm"
-                  aria-label={`Move line ${index + 1} down`}
-                  disabled={index === items.fields.length - 1}
-                  onClick={() => items.move(index, index + 1)}
+                  aria-label={`Move ${title} down`}
+                  disabled={position === indexes.length - 1}
+                  onClick={() => items.swap(index, indexes[position + 1])}
                 >
                   <ArrowDownIcon className="size-4" />
                 </Button>
@@ -277,7 +277,7 @@ export function SoaLineItemsFields({ onRequestRemove }: { onRequestRemove: Reque
                   type="button"
                   variant="ghost"
                   size="sm"
-                  aria-label={`Remove line ${index + 1}`}
+                  aria-label={`Remove ${title}`}
                   onClick={() =>
                     onRequestRemove(
                       Boolean(form.getValues(`lineItems.${index}.description`)),
@@ -288,44 +288,18 @@ export function SoaLineItemsFields({ onRequestRemove }: { onRequestRemove: Reque
                 >
                   <Trash2Icon className="size-4" />
                 </Button>
-              </span>
+              </div>
             </div>
-            <FormField
-              control={form.control}
-              name={`lineItems.${index}.description`}
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className={priced ? undefined : "sr-only"}>
-                    {priced ? "Description" : SOA_LINE_KIND_LABELS[kind]}
-                  </FormLabel>
-                  <FormControl>
-                    <Input
-                      {...field}
-                      type="text"
-                      placeholder={LINE_PLACEHOLDERS[kind]}
-                      className={
-                        kind === "heading"
-                          ? "font-semibold"
-                          : kind === "note"
-                            ? "text-xs italic"
-                            : undefined
-                      }
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
             {priced ? (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-[90px_1fr_1fr_1fr]">
                 <FormField
                   control={form.control}
                   name={`lineItems.${index}.quantity`}
-                  render={({ field }) => (
+                  render={({ field: input }) => (
                     <FormItem>
                       <FormLabel>Qty</FormLabel>
                       <FormControl>
-                        <Input {...numberInputProps(field)} min={0} />
+                        <Input {...numberInputProps(input)} min={0} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -334,11 +308,11 @@ export function SoaLineItemsFields({ onRequestRemove }: { onRequestRemove: Reque
                 <FormField
                   control={form.control}
                   name={`lineItems.${index}.unitLabel`}
-                  render={({ field }) => (
+                  render={({ field: input }) => (
                     <FormItem>
                       <FormLabel>Unit (optional)</FormLabel>
                       <FormControl>
-                        <Input {...field} value={field.value ?? ""} type="text" placeholder="Adults" />
+                        <Input {...input} value={input.value ?? ""} type="text" placeholder="Adults" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -347,11 +321,11 @@ export function SoaLineItemsFields({ onRequestRemove }: { onRequestRemove: Reque
                 <FormField
                   control={form.control}
                   name={`lineItems.${index}.unitPrice`}
-                  render={({ field }) => (
+                  render={({ field: input }) => (
                     <FormItem>
                       <FormLabel>Unit price</FormLabel>
                       <FormControl>
-                        <Input {...numberInputProps(field)} min={0} prefix="₱" placeholder="0.00" />
+                        <Input {...numberInputProps(input)} min={0} prefix="₱" placeholder="0.00" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -369,26 +343,31 @@ export function SoaLineItemsFields({ onRequestRemove }: { onRequestRemove: Reque
         );
       })}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="secondary" size="sm" onClick={() => items.append(newLine("item"))}>
-          Add priced item
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => items.append(newSoaLine(section))}
+        >
+          Add {noun}
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => items.append(newLine("heading"))}>
-          Add heading
-        </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => items.append(newLine("text"))}>
-          Add text line
-        </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => items.append(newLine("note"))}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => items.append(newSoaLine(section, "note"))}
+        >
           Add small note
         </Button>
-        <SoaPosterImportButton onImport={importFromPoster} />
       </div>
-      <ArrayError
-        message={
-          form.formState.errors.lineItems?.message ??
-          form.formState.errors.lineItems?.root?.message
-        }
-      />
+      {section === "inclusion" ? (
+        <ArrayError
+          message={
+            form.formState.errors.lineItems?.message ??
+            form.formState.errors.lineItems?.root?.message
+          }
+        />
+      ) : null}
     </div>
   );
 }

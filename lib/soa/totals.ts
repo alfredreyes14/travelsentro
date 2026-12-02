@@ -11,8 +11,8 @@ import type {
  * in whole centavos to avoid floating-point drift, then converted back.
  *
  * Rules:
- * - A line's amount is quantity x unit price. Headings, text lines and
- *   notes have no price and count as 0.
+ * - A line's amount is quantity x unit price. Unpriced inclusions,
+ *   exclusions not added to the total, and small notes count as 0.
  * - A percent discount is a percent of the subtotal (not of the running
  *   total), so the order of discounts doesn't change their amounts.
  * - Discounts never take the total below zero: once the subtotal is used
@@ -41,11 +41,13 @@ export type SoaTotals = {
 };
 
 /**
- * A line that has a price. Headings, text lines and notes don't; a line
- * with no kind (saved before kinds existed) is a priced item.
+ * A line that counts toward the total: an item (not a small note) with its
+ * price switched on -- a priced inclusion, or an exclusion added to the
+ * total. Rows saved before sections existed have neither field and are
+ * priced items.
  */
-export function isPricedLine(item: { kind?: string }): boolean {
-  return !item.kind || item.kind === "item";
+export function isPricedLine(item: { kind?: string; priced?: boolean }): boolean {
+  return (!item.kind || item.kind === "item") && item.priced !== false;
 }
 
 const toCents = (value: number) => Math.round(value * 100);
