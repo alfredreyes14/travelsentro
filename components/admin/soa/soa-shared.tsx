@@ -523,17 +523,20 @@ export function SoaActionBar({
   isSubmitting,
   createLabel,
   emailDefaults,
+  readOnly = false,
 }: {
   soaId?: string;
   isDirty: boolean;
   isSubmitting: boolean;
   createLabel: string;
   emailDefaults?: SoaEmailDefaults;
+  /** A deleted SOA: View and Download only. */
+  readOnly?: boolean;
 }) {
   const [isSendOpen, setIsSendOpen] = useState(false);
   const canCreate = useCan("soa", "create");
-  const canUpdate = useCan("soa", "update");
-  const canSave = soaId ? canUpdate : canCreate;
+  const canUpdate = useCan("soa", "update") && !readOnly;
+  const canSave = (soaId ? canUpdate : canCreate) && !readOnly;
   const pdfHref = soaId ? `/admin/soa/${soaId}/pdf` : "";
 
   return (

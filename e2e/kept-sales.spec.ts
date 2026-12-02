@@ -21,15 +21,14 @@ type SaleOptions = {
   name: string;
   status?: "issued" | "confirmed";
   total?: number;
-  payments?: { id: string; date: string; amount: number; method?: string; reference?: string; purpose?: string }[];
+  /** Acknowledgement Receipts on the statement (the receipts table). */
+  receipts?: { date: string; amount: number; method?: string; reference?: string; purpose?: string }[];
   file?: string;
   quoteId?: string;
 };
 
 async function addStatement(o: SaleOptions) {
   const total = o.total ?? 1000;
-  const payments = o.payments ?? [];
-  const paid = payments.reduce((sum, p) => sum + p.amount, 0);
   const { data, error } = await db()
     .from("statements")
     .insert({
@@ -40,8 +39,6 @@ async function addStatement(o: SaleOptions) {
       issue_date: MONTH.day,
       subtotal_amount: total,
       total_amount: total,
-      payments,
-      amount_paid: paid,
       status: o.status ?? "confirmed",
       quote_id: o.quoteId ?? null,
       ...(o.file
@@ -51,13 +48,24 @@ async function addStatement(o: SaleOptions) {
     .select("id")
     .single();
   if (error) throw error;
+  for (const r of o.receipts ?? []) {
+    const { error: receiptError } = await db().from("receipts").insert({
+      statement_id: data.id,
+      receipt_date: r.date,
+      amount: r.amount,
+      method: r.method ?? null,
+      reference: r.reference ?? null,
+      purpose: r.purpose ?? null,
+    });
+    if (receiptError) throw receiptError;
+  }
   return data.id as string;
 }
 
 async function statement(id: string) {
   const { data } = await db()
     .from("statements")
-    .select("contact_id, bill_to_name, bill_to_details, remarks, original_no, status, total_amount, amount_paid, balance, payments, file_storage_key, quote_id")
+    .select("contact_id, bill_to_name, bill_to_details, remarks, original_no, status, total_amount, amount_paid, balance, file_storage_key, quote_id, deleted_at")
     .eq("id", id)
     .maybeSingle();
   return data;
@@ -92,15 +100,15 @@ test("the sales dashboard shows the same totals after the customer is deleted", 
   expect(await totalBilled(page)).toBe(before);
 });
 
-test("a kept sale keeps amounts, payments and receipts, but loses names, numbers and payment references", async ({ page }) => {
+test("a kept sale keeps amounts and receipts, but loses names, numbers and receipt references", async ({ page }) => {
   const lead = await seedLead({ name: unique("E2E Receipt Buyer") });
   const id = await addStatement({
     contactId: lead.id,
     name: lead.name,
     total: 1000,
-    payments: [{ id: "p1", date: MONTH.day, amount: 400, method: "Bank transfer", reference: "BDO-REF-998877", purpose: `Downpayment for ${lead.name}` }],
+    receipts: [{ date: MONTH.day, amount: 400, method: "bank_transfer", reference: "BDO-REF-998877", purpose: `Downpayment for ${lead.name}` }],
   });
-  const { data: receipt } = await db().from("statement_receipts").insert({ statement_id: id, payment_id: "p1" }).select("receipt_no").single();
+  const { data: before } = await db().from("receipts").select("receipt_no").eq("statement_id", id);
 
   await deleteCustomer(page, lead.id, lead.name);
   await page.waitForURL(/\/admin\/crm$/);
@@ -116,11 +124,22 @@ test("a kept sale keeps amounts, payments and receipts, but loses names, numbers
     amount_paid: 400,
     balance: 600,
   });
-  expect(kept?.payments).toEqual([{ id: "p1", date: MONTH.day, amount: 400, method: "Bank transfer" }]);
   expect(JSON.stringify(kept)).not.toContain(lead.name);
   expect(JSON.stringify(kept)).not.toContain("0917");
-  const { data: receipts } = await db().from("statement_receipts").select("receipt_no").eq("statement_id", id);
-  expect(receipts).toEqual([{ receipt_no: receipt!.receipt_no }]);
+  const { data: receipts } = await db()
+    .from("receipts")
+    .select("receipt_no, receipt_date, amount, method, reference, purpose")
+    .eq("statement_id", id);
+  expect(receipts).toEqual([
+    {
+      receipt_no: before![0].receipt_no,
+      receipt_date: MONTH.day,
+      amount: 400,
+      method: "bank_transfer",
+      reference: null,
+      purpose: null,
+    },
+  ]);
 });
 
 test("a kept sale's attached file is deleted from storage, and its original number cleared", async ({ page }) => {
@@ -154,7 +173,7 @@ test("a quote linked to a kept sale is deleted without breaking the sale", async
   expect(count).toBe(0);
 });
 
-test("only unconfirmed or never-confirmed cancelled SOAs: nothing is kept, and the dialog says nothing is kept", async ({ page }) => {
+test("only unconfirmed or never-confirmed cancelled SOAs: none kept as sales; they are anonymized and soft-deleted, never removed", async ({ page }) => {
   const lead = await seedLead({ name: unique("E2E No Sale") });
   const issued = await addStatement({ contactId: lead.id, name: lead.name, status: "issued" });
   const cancelled = await addStatement({ contactId: lead.id, name: lead.name, status: "issued" });
@@ -169,8 +188,11 @@ test("only unconfirmed or never-confirmed cancelled SOAs: nothing is kept, and t
   await dialog.getByRole("button", { name: "Delete customer" }).click();
   await page.waitForURL(/\/admin\/crm$/);
 
-  expect(await statement(issued)).toBeNull();
-  expect(await statement(cancelled)).toBeNull();
+  for (const id of [issued, cancelled]) {
+    const row = await statement(id);
+    expect(row).toMatchObject({ bill_to_name: "Erased customer", contact_id: null, remarks: null });
+    expect(row!.deleted_at).not.toBeNull();
+  }
 });
 
 test("the kept sale still opens on the Statements pages, as 'Erased customer'", async ({ page }) => {

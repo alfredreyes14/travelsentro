@@ -10,11 +10,11 @@ function hasAtMostTwoDecimals(value: number): boolean {
   return Math.abs(Math.round(value * 100) - value * 100) < 1e-6;
 }
 
-const money = z
+export const money = z
   .number({ error: "Please enter an amount" })
   .refine(hasAtMostTwoDecimals, "Use at most 2 decimal places");
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Please pick a date");
+export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Please pick a date");
 
 export const SOA_DISCOUNT_SOURCES = ["discount", "voucher"] as const;
 export type SoaDiscountSource = (typeof SOA_DISCOUNT_SOURCES)[number];
@@ -81,7 +81,7 @@ export const soaDiscountSchema = z
     path: ["value"],
   });
 
-/** How a payment was made. "" = not recorded (payments before tracking). */
+/** How a payment was made. "" = not recorded. */
 export const PAYMENT_METHODS = [
   "cash",
   "gcash",
@@ -103,18 +103,21 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   other: "Other",
 };
 
-export const soaPaymentSchema = z.object({
-  // Stable id so a receipt stays tied to its payment. New rows get one in
-  // the browser; the save fills in any that are missing.
-  id: z.string().optional(),
-  date: isoDate,
-  amount: money.positive("Must be more than 0"),
-  method: z.union([z.enum(PAYMENT_METHODS), z.literal("")]).optional(),
-  reference: z.string().optional(),
-  // What the payment is for, printed on its Acknowledgement Receipt
-  // (e.g. "Downpayment – Boracay 3D2N").
-  purpose: z.string().max(200, "Keep it under 200 characters").optional(),
-});
+/**
+ * A payment received on an SOA. Payments are Acknowledgement Receipts
+ * (the receipts table): made in the Receipts module and linked to one SOA,
+ * never typed into the SOA itself.
+ */
+export type SoaPayment = {
+  receiptId: string;
+  receiptNo: string;
+  date: string;
+  amount: number;
+  method?: PaymentMethod | "";
+  reference?: string;
+  /** What the payment is for (e.g. "Downpayment – Boracay 3D2N"). */
+  purpose?: string;
+};
 
 /**
  * A tax ticked on this SOA, with the rate copied in when it was added --
@@ -186,7 +189,6 @@ export const soaFormSchema = z
     discounts: z.array(soaDiscountSchema),
     // A fixed amount added after taxes (not taxed). Blank = none.
     serviceCharge: money.min(0, "Can't be negative").optional(),
-    payments: z.array(soaPaymentSchema),
     installments: z.array(soaInstallmentSchema),
     taxes: z.array(soaTaxSchema),
   })
@@ -213,18 +215,19 @@ export const previousSoaFormSchema = z
     ...soaHeaderShape,
     originalNo: z.string().optional(),
     totalAmount: money.min(0, "Amount can't be negative"),
-    payments: z.array(soaPaymentSchema),
   })
   .refine(dueAfterIssue.check, dueAfterIssue.params)
   .refine(travelEndAfterStart.check, travelEndAfterStart.params);
 
 export type SoaLineItem = z.infer<typeof soaLineItemSchema>;
 export type SoaDiscount = z.infer<typeof soaDiscountSchema>;
-export type SoaPayment = z.infer<typeof soaPaymentSchema>;
 export type SoaInstallment = z.infer<typeof soaInstallmentSchema>;
 export type SoaTax = z.infer<typeof soaTaxSchema>;
 export type SoaFormValues = z.infer<typeof soaFormSchema>;
 export type PreviousSoaFormValues = z.infer<typeof previousSoaFormSchema>;
+
+/** What an SOA prints: its form values plus the ARs linked to it. */
+export type SoaPrintValues = SoaFormValues & { payments: SoaPayment[] };
 
 export const SOA_KINDS = ["generated", "previous"] as const;
 export type SoaKind = (typeof SOA_KINDS)[number];
@@ -232,13 +235,6 @@ export type SoaKind = (typeof SOA_KINDS)[number];
 /** Today in Manila as YYYY-MM-DD (en-CA formats dates that way). */
 export function todayInManila(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
-}
-
-/** A fresh payment row's id; the save fills in any that are missing. */
-export function newPaymentId(): string {
-  return typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : "";
 }
 
 const emptyBookingValues = {
@@ -264,7 +260,6 @@ export function emptySoaValues(defaultTaxes: SoaTax[] = []): SoaFormValues {
     // Blank, not 0, so there's nothing to delete before typing a price.
     lineItems: [{ kind: "item", description: "", quantity: 1, unitPrice: undefined, unitLabel: "" }],
     discounts: [],
-    payments: [],
     installments: [],
     taxes: defaultTaxes,
     remarks: "",
@@ -284,6 +279,5 @@ export function emptyPreviousSoaValues(): PreviousSoaFormValues {
     remarks: "",
     originalNo: "",
     totalAmount: undefined as unknown as number,
-    payments: [],
   };
 }

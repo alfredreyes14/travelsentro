@@ -33,7 +33,7 @@ export async function buildSoaAttachment(
     {
       soaNo: soa.soa_no,
       quoteNo: soa.quoteNo,
-      values: statementToPrintValues(soa),
+      values: statementToPrintValues(soa, soa.payments),
       cancelled: soa.status === "cancelled",
       paymentOptions,
     },

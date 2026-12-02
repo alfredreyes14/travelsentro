@@ -10,7 +10,11 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { soaFormSchema, type SoaFormValues } from "../components/admin/soa/soa-form-schema";
+import {
+  soaFormSchema,
+  type SoaFormValues,
+  type SoaPayment,
+} from "../components/admin/soa/soa-form-schema";
 import { computeSoaTotals } from "../lib/soa/totals";
 import { soaRowToFormValues, soaValuesToRow, type SoaContentRow } from "../lib/soa/soa-row";
 import { mapQuoteToSoa, type QuoteForSoa } from "../lib/soa/quote-mapping";
@@ -60,19 +64,29 @@ export const BILLING_SAMPLE: SoaFormValues = {
   ],
   discounts: [{ source: "discount", label: "Special Discount", type: "amount", value: 13000, voucherId: "", voucherCode: "" }],
   serviceCharge: undefined,
-  payments: [
-    { id: "p-1", date: "2026-11-28", amount: 50000, method: "bank_transfer", reference: "", purpose: "Downpayment" },
-  ],
   installments: [],
   taxes: [],
   remarks: "",
 };
 
+/** The downpayment, as the AR linked to the SOA. */
+export const BILLING_SAMPLE_ARS: SoaPayment[] = [
+  {
+    receiptId: "r-1",
+    receiptNo: "2026-000001",
+    date: "2026-11-28",
+    amount: 50000,
+    method: "bank_transfer",
+    reference: "",
+    purpose: "Downpayment",
+  },
+];
+
 function checkSampleTotals(): void {
-  const t = computeSoaTotals(BILLING_SAMPLE);
+  const t = computeSoaTotals({ ...BILLING_SAMPLE, payments: BILLING_SAMPLE_ARS });
   // Same figures as the printed statement.
   record(
-    "sample: subtotal 224,755 - discount 13,000 - downpayment 50,000 = 161,755",
+    "sample: subtotal 224,755 - discount 13,000 - downpayment AR 50,000 = 161,755",
     t.subtotal === 224755 && t.totalDiscount === 13000 && t.totalPaid === 50000 && t.balance === 161755,
     JSON.stringify({ subtotal: t.subtotal, discount: t.totalDiscount, paid: t.totalPaid, balance: t.balance })
   );
@@ -214,7 +228,7 @@ async function checkPdf(outPath: string | undefined): Promise<void> {
     {
       soaNo: "SOA-023348",
       quoteNo: "TSQ-000101",
-      values: BILLING_SAMPLE,
+      values: { ...BILLING_SAMPLE, payments: BILLING_SAMPLE_ARS },
       paymentOptions: [
         { name: "BDO", accountName: "TravelSentro Travel and Tours", accountNumber: "0012-3456-7890", details: "Savings · BGC branch" },
         { name: "GCash", accountName: "TravelSentro", accountNumber: "0920 535 1673", details: "Send proof of payment on Messenger." },

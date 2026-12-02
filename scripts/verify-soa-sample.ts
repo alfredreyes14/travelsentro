@@ -1,5 +1,5 @@
 /** A filled-in SOA used by verify-soa.ts. */
-import type { SoaFormValues } from "../components/admin/soa/soa-form-schema";
+import type { SoaFormValues, SoaPayment } from "../components/admin/soa/soa-form-schema";
 
 export const SAMPLE: SoaFormValues = {
   billToName: "Maria Santos",
@@ -24,10 +24,12 @@ export const SAMPLE: SoaFormValues = {
       voucherCode: "HTL-2026-001",
     },
   ],
-  payments: [
-    { date: "2026-11-01", amount: 10000 },
-  ],
   installments: [],
   taxes: [],
   remarks: "BDO Savings 0012-3456-7890 (TravelSentro Travel and Tours)\nGCash 0917 000 0000\nPlease send proof of payment on Messenger.",
 };
+
+/** SAMPLE's Acknowledgement Receipts (payments live in the receipts table). */
+export const SAMPLE_PAYMENTS: SoaPayment[] = [
+  { receiptId: "r-1", receiptNo: "2026-000001", date: "2026-11-01", amount: 10000, method: "gcash" },
+];

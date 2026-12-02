@@ -82,7 +82,7 @@ export default async function NewSoaPage({
         description={
           isPrevious
             ? "Record an SOA issued before this system so its amount is on file. Attach the original if you have it."
-            : "Add line items, discounts, vouchers and payments — the totals update as you type."
+            : "Add line items, discounts and vouchers — the totals update as you type. Payments are recorded as receipts once the statement is created."
         }
       />
 

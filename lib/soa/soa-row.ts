@@ -5,21 +5,25 @@ import {
   isPricedLine,
   soaInstallmentSchema,
   soaLineItemSchema,
-  soaPaymentSchema,
   soaTaxSchema,
   type PreviousSoaFormValues,
   type SoaLineItem,
-  type SoaPayment,
   type SoaFormValues,
   type SoaKind,
+  type SoaPayment,
+  type SoaPrintValues,
 } from "@/components/admin/soa/soa-form-schema";
 import { toServiceKeys } from "@/lib/crm/services";
-import { computeNextDueDate, computeSoaTotals, sumCents } from "@/lib/soa/totals";
+import { computeSoaTotals } from "@/lib/soa/totals";
 import type { Tables, TablesInsert } from "@/types/database";
 
 type StatementRow = Tables<"statements">;
 
-/** Columns the SOA forms own -- everything except id/soa_no/kind/file/audit. */
+/**
+ * Columns the SOA forms own -- everything except id/soa_no/kind/file/audit.
+ * amount_paid and next_due_date aren't here: the database works them out
+ * from the SOA's Acknowledgement Receipts (statements_set_paid trigger).
+ */
 export type SoaRowPatch = Pick<
   TablesInsert<"statements">,
   | "bill_to_name"
@@ -30,13 +34,10 @@ export type SoaRowPatch = Pick<
   | "due_date"
   | "line_items"
   | "discounts"
-  | "payments"
   | "installments"
   | "remarks"
   | "original_no"
   | "total_amount"
-  | "amount_paid"
-  | "next_due_date"
   | "taxes"
   | "subtotal_amount"
   | "discount_amount"
@@ -60,7 +61,6 @@ export type SoaContentRow = Pick<
   | "due_date"
   | "line_items"
   | "discounts"
-  | "payments"
   | "installments"
   | "remarks"
   | "taxes"
@@ -84,7 +84,6 @@ export type PreviousSoaContentRow = Pick<
   | "remarks"
   | "original_no"
   | "total_amount"
-  | "payments"
   | "service_type"
   | "package_id"
   | "travel_start"
@@ -101,12 +100,9 @@ export type PreviousSoaContentRow = Pick<
 const storedSchema = z.object({
   lineItems: z.array(soaLineItemSchema),
   discounts: z.array(soaDiscountSchema),
-  payments: z.array(soaPaymentSchema),
   installments: z.array(soaInstallmentSchema),
   taxes: z.array(soaTaxSchema),
 });
-
-const storedPaymentsSchema = z.array(soaPaymentSchema);
 
 const blankToNull = (value: string | undefined) => value?.trim() || null;
 
@@ -164,32 +160,6 @@ function headerToValues(row: SoaContentRow | PreviousSoaContentRow) {
   };
 }
 
-/**
- * Payments as stored: ids kept (a receipt points at one), one made for any
- * row without, blank method/reference/purpose left out.
- */
-export function paymentsToRow(payments: SoaPayment[]) {
-  return payments.map((payment) => ({
-    id: payment.id || crypto.randomUUID(),
-    date: payment.date,
-    amount: payment.amount,
-    ...(payment.method ? { method: payment.method } : {}),
-    ...(payment.reference?.trim() ? { reference: payment.reference.trim() } : {}),
-    ...(payment.purpose?.trim() ? { purpose: payment.purpose.trim() } : {}),
-  }));
-}
-
-function paymentsToValues(stored: SoaPayment[]): SoaPayment[] {
-  return stored.map((payment) => ({
-    id: payment.id ?? "",
-    date: payment.date,
-    amount: payment.amount,
-    method: payment.method ?? "",
-    reference: payment.reference ?? "",
-    purpose: payment.purpose ?? "",
-  }));
-}
-
 /** Installments are stored in due-date order, which is how they print. */
 function sortInstallments<T extends { dueDate: string }>(installments: T[]): T[] {
   return [...installments].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
@@ -228,8 +198,8 @@ function lineItemsToValues(stored: SoaLineItem[]): SoaLineItem[] {
 }
 
 /**
- * A generated SOA's row. total_amount/amount_paid/next_due_date are
- * computed here from the validated rows -- the browser never supplies them.
+ * A generated SOA's row. The amounts are computed here from the validated
+ * rows -- the browser never supplies them.
  *
  * subtotal_amount includes the service charge, so the stored parts still
  * add up (total = subtotal - discounts + taxes) and reports that show
@@ -246,18 +216,11 @@ export function soaValuesToRow(values: SoaFormValues): SoaRowPatch {
     discount_amount: totals.totalDiscount,
     tax_amount: totals.totalTax,
     total_amount: totals.total,
-    amount_paid: totals.totalPaid,
     taxes: values.taxes.map((tax) => ({
       taxId: tax.taxId,
       name: tax.name.trim(),
       rate: tax.rate,
     })),
-    next_due_date: computeNextDueDate({
-      installments: values.installments,
-      dueDate: values.dueDate,
-      balance: totals.balance,
-      totalPaid: totals.totalPaid,
-    }),
     installments: sortInstallments(values.installments).map((installment) => ({
       dueDate: installment.dueDate,
       amount: installment.amount,
@@ -280,13 +243,11 @@ export function soaValuesToRow(values: SoaFormValues): SoaRowPatch {
           }
         : {}),
     })),
-    payments: paymentsToRow(values.payments),
   };
 }
 
 /** A previous SOA's row: amounts as typed, no line items. */
 export function previousSoaValuesToRow(values: PreviousSoaFormValues): SoaRowPatch {
-  const paid = sumCents(values.payments.map((p) => p.amount)) / 100;
   return {
     ...headerToRow(values),
     original_no: blankToNull(values.originalNo),
@@ -295,11 +256,8 @@ export function previousSoaValuesToRow(values: PreviousSoaFormValues): SoaRowPat
     discount_amount: 0,
     tax_amount: 0,
     total_amount: values.totalAmount,
-    amount_paid: paid,
-    next_due_date: values.totalAmount > paid ? values.dueDate || null : null,
     line_items: [],
     discounts: [],
-    payments: paymentsToRow(values.payments),
     installments: [],
     taxes: [],
   };
@@ -310,7 +268,6 @@ export function soaRowToFormValues(row: SoaContentRow): SoaFormValues {
   const stored = storedSchema.parse({
     lineItems: row.line_items,
     discounts: row.discounts,
-    payments: row.payments,
     installments: row.installments,
     taxes: row.taxes,
   });
@@ -324,7 +281,6 @@ export function soaRowToFormValues(row: SoaContentRow): SoaFormValues {
       voucherId: discount.voucherId ?? "",
       voucherCode: discount.voucherCode ?? "",
     })),
-    payments: paymentsToValues(stored.payments),
     installments: stored.installments.map((installment) => ({
       ...installment,
       label: installment.label ?? "",
@@ -340,7 +296,6 @@ export function previousSoaRowToFormValues(
     ...headerToValues(row),
     originalNo: row.original_no ?? "",
     totalAmount: Number(row.total_amount),
-    payments: paymentsToValues(storedPaymentsSchema.parse(row.payments)),
   };
 }
 
@@ -350,8 +305,9 @@ export function previousSoaRowToFormValues(
  * its payments.
  */
 export function previousSoaToPrintValues(
-  row: PreviousSoaContentRow
-): SoaFormValues {
+  row: PreviousSoaContentRow,
+  payments: SoaPayment[]
+): SoaPrintValues {
   const values = previousSoaRowToFormValues(row);
   return {
     ...headerToValues(row),
@@ -365,15 +321,18 @@ export function previousSoaToPrintValues(
       },
     ],
     discounts: [],
-    payments: values.payments,
+    payments,
     installments: [],
     taxes: [],
   };
 }
 
-/** The values the PDF prints for any statement row. */
-export function statementToPrintValues(row: StatementRow): SoaFormValues {
+/** The values the PDF prints for any statement row, with its ARs. */
+export function statementToPrintValues(
+  row: StatementRow,
+  payments: SoaPayment[]
+): SoaPrintValues {
   return toSoaKind(row.kind) === "previous"
-    ? previousSoaToPrintValues(row)
-    : soaRowToFormValues(row);
+    ? previousSoaToPrintValues(row, payments)
+    : { ...soaRowToFormValues(row), payments };
 }

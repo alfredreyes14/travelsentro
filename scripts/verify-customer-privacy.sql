@@ -85,7 +85,7 @@ exception when insufficient_privilege then raise notice 'ok: erase_contact_as is
 end $$;
 
 -- ---------------------------------------------------------------------------
--- Erase: everything goes, quotes and statements included
+-- Erase: everything goes, quotes included; statements are anonymized
 -- ---------------------------------------------------------------------------
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
 create temp table erase_result as
@@ -101,7 +101,11 @@ select pg_temp.check((select count(*) from contact_logs where contact_id = '0000
 select pg_temp.check((select count(*) from contact_documents where contact_id = '00000000-0000-0000-0000-00000000e001') = 0, 'document rows removed');
 select pg_temp.check((select count(*) from messenger_threads where psid = 'psid-erase') = 0, 'Messenger chat row removed');
 select pg_temp.check((select count(*) from quotes where id = '00000000-0000-0000-0000-00000000e201') = 0, 'quote deleted');
-select pg_temp.check((select count(*) from statements where id = '00000000-0000-0000-0000-00000000e301') = 0, 'statement deleted');
+select pg_temp.check(
+  (select deleted_at is not null and contact_id is null and bill_to_name = 'Erased customer'
+     and original_no is null and file_storage_key is null
+   from statements where id = '00000000-0000-0000-0000-00000000e301'),
+  'statement anonymized and soft-deleted, never removed (20261208120000)');
 select pg_temp.check((select count(*) from statement_emails where statement_id = '00000000-0000-0000-0000-00000000e301') = 0, 'statement email history deleted');
 select pg_temp.check((select count(*) from vouchers where title = 'Voucher' and contact_id is null) = 1, 'voucher unlinked, not blocking');
 select pg_temp.check(
@@ -246,8 +250,9 @@ insert into statements (id, contact_id, bill_to_name, issue_date, status) values
 -- a514: confirmed, then cancelled (confirmed_at stays). a515: cancelled
 -- without ever being confirmed. a513: never confirmed, but has a receipt.
 update statements set status = 'cancelled' where id = '00000000-0000-0000-0000-00000000a514';
-insert into statement_receipts (statement_id, payment_id) values ('00000000-0000-0000-0000-00000000a513', 'p1');
-insert into statement_receipts (statement_id, payment_id) values ('00000000-0000-0000-0000-00000000a514', 'p1');
+insert into receipts (statement_id, receipt_date, amount, reference, purpose) values
+  ('00000000-0000-0000-0000-00000000a513', current_date, 100, 'GCash 0917 ref', 'Downpayment for Sale Customer'),
+  ('00000000-0000-0000-0000-00000000a514', current_date, 200, null, null);
 insert into statement_emails (statement_id, sent_to, subject, status)
   values ('00000000-0000-0000-0000-00000000a511', 'sale@privacy.test', 'Your SOA', 'sent');
 
@@ -255,9 +260,13 @@ create temp table sale_erase as
   select erase_contact_as('00000000-0000-0000-0000-00000000a501', null, 'test', 'delete_lead') as r;
 
 select pg_temp.check(
-  (select array_agg(id::text order by id) from statements where id::text like '00000000-0000-0000-0000-00000000a51_')
+  (select array_agg(id::text order by id) from statements
+   where id::text like '00000000-0000-0000-0000-00000000a51_' and deleted_at is null)
     = array['00000000-0000-0000-0000-00000000a511', '00000000-0000-0000-0000-00000000a513', '00000000-0000-0000-0000-00000000a514'],
-  'kept: confirmed, confirmed-then-cancelled and receipted; deleted: never-confirmed issued and cancelled');
+  'kept: confirmed, confirmed-then-cancelled and receipted; soft-deleted: never-confirmed issued and cancelled');
+select pg_temp.check(
+  (select count(*) from statements where id::text like '00000000-0000-0000-0000-00000000a51_') = 5,
+  'no statement is removed for good');
 select pg_temp.check(
   (select bool_and(bill_to_name = 'Erased customer' and contact_id is null)
    from statements where id::text like '00000000-0000-0000-0000-00000000a51_'),
@@ -266,9 +275,16 @@ select pg_temp.check(
   (select status = 'cancelled' and confirmed_at is not null from statements where id = '00000000-0000-0000-0000-00000000a514'),
   'the cancelled sale keeps its history');
 select pg_temp.check(
-  (select count(*) from statement_receipts where statement_id in
+  (select count(*) from receipts where statement_id in
      ('00000000-0000-0000-0000-00000000a513', '00000000-0000-0000-0000-00000000a514')) = 2,
-  'receipt numbers kept, so the AR numbering has no gaps');
+  'receipts kept, so the AR numbering has no gaps');
+select pg_temp.check(
+  (select bool_and(reference is null and purpose is null and amount > 0) from receipts
+   where statement_id in ('00000000-0000-0000-0000-00000000a513', '00000000-0000-0000-0000-00000000a514')),
+  'kept receipts keep their amounts but lose the reference and "for" note');
+select pg_temp.check(
+  (select amount_paid = 100 from statements where id = '00000000-0000-0000-0000-00000000a513'),
+  'a kept SOA''s paid amount still comes from its receipts');
 select pg_temp.check(
   (select contact_id is null and bill_to_name = 'Erased customer' and bill_to_details is null and remarks is null
      and original_no is null and file_storage_key is null and status = 'confirmed'

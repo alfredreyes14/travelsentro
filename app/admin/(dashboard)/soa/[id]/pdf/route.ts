@@ -62,7 +62,7 @@ export async function GET(
       {
         soaNo: soa.soa_no,
         quoteNo: soa.quoteNo,
-        values: statementToPrintValues(soa),
+        values: statementToPrintValues(soa, soa.payments),
         cancelled: soa.status === "cancelled",
         paymentOptions,
       },

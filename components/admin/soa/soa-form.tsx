@@ -12,19 +12,21 @@ import {
   soaFormSchema,
   todayInManila,
   type SoaFormValues,
+  type SoaPayment,
 } from "./soa-form-schema";
 import {
   SoaDiscountsFields,
   SoaInstallmentsFields,
   SoaLineItemsFields,
-  SoaPaymentsFields,
+  SoaPaymentsProvider,
   SoaServiceChargeField,
   SoaSummary,
   SoaTaxesFields,
 } from "./soa-fields";
+import { SoaReceiptsSection } from "./soa-receipts-section";
+import type { LinkableReceipt } from "@/lib/receipts/receipt-options";
 import { useSoaQuotePrefill } from "./soa-quote-prefill";
 import type { PaymentOptionForPdf } from "@/lib/payment-options/schema";
-import { SoaReceiptButton, type SoaReceiptInfo } from "./soa-receipt-button";
 import {
   SoaActionBar,
   SoaBillToFields,
@@ -63,7 +65,9 @@ export function SoaForm({
   existingTags,
   canCreateContact,
   emailDefaults,
-  receipts,
+  readOnly = false,
+  payments = [],
+  linkableReceipts = [],
   paymentOptions,
 }: {
   soaId?: string;
@@ -76,11 +80,16 @@ export function SoaForm({
   existingTags: string[];
   canCreateContact: boolean;
   emailDefaults?: SoaEmailDefaults;
-  receipts?: SoaReceiptInfo;
+  /** A deleted SOA: shown, not changed (restore it first). */
+  readOnly?: boolean;
+  /** The SOA's Acknowledgement Receipts, as saved. */
+  payments?: SoaPayment[];
+  /** Receipts on other SOAs that can be linked (moved) here. */
+  linkableReceipts?: LinkableReceipt[];
   /** The payment options set on the Payment Options page; printed on the SOA. */
   paymentOptions: PaymentOptionForPdf[];
 }) {
-  const canSave = useCan("soa", soaId ? "update" : "create");
+  const canSave = useCan("soa", soaId ? "update" : "create") && !readOnly;
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -122,114 +131,107 @@ export function SoaForm({
   }
 
   return (
-    <Form {...form}>
-      <form
-        onSubmit={form.handleSubmit(onSubmit, () =>
-          toast.error("Please fix the highlighted fields before saving.")
-        )}
-        className="flex flex-col gap-6"
-        noValidate
-      >
-        <fieldset disabled={!canSave} className="contents">
-          <SoaSection title="Bill to">
-            <SoaBillToFields
-              contacts={contacts}
-              quotes={quotes}
-              existingTags={existingTags}
-              canCreateContact={canCreateContact}
-              onQuoteLinked={applyQuote}
-            />
-          </SoaSection>
+    <SoaPaymentsProvider value={payments}>
+      <Form {...form}>
+        <form
+          onSubmit={form.handleSubmit(onSubmit, () =>
+            toast.error("Please fix the highlighted fields before saving.")
+          )}
+          className="flex flex-col gap-6"
+          noValidate
+        >
+          <fieldset disabled={!canSave} className="contents">
+            <SoaSection title="Bill to">
+              <SoaBillToFields
+                contacts={contacts}
+                quotes={quotes}
+                existingTags={existingTags}
+                canCreateContact={canCreateContact}
+                onQuoteLinked={applyQuote}
+              />
+            </SoaSection>
 
-          <SoaSection
-            title="Booking details"
-            description="For the sales dashboard. Travel dates also print on the SOA."
-          >
-            <SoaBookingFields packages={packages} />
-          </SoaSection>
+            <SoaSection
+              title="Booking details"
+              description="For the sales dashboard. Travel dates also print on the SOA."
+            >
+              <SoaBookingFields packages={packages} />
+            </SoaSection>
 
-          <SoaSection
-            title="Line items"
-            description="Priced items add to the total. Headings, text lines and small notes print in the table without a price — e.g. an INCLUSIONS: heading with the inclusions under it."
-          >
-            <SoaLineItemsFields onRequestRemove={requestRemove} />
-          </SoaSection>
+            <SoaSection
+              title="Line items"
+              description="Priced items add to the total. Headings, text lines and small notes print in the table without a price — e.g. an INCLUSIONS: heading with the inclusions under it."
+            >
+              <SoaLineItemsFields onRequestRemove={requestRemove} />
+            </SoaSection>
 
-          <SoaSection
-            title="Discounts & vouchers"
-            description="Percent discounts are taken from the subtotal. Discounts never bring the total below ₱0."
-          >
-            <SoaDiscountsFields vouchers={vouchers} onRequestRemove={requestRemove} />
-          </SoaSection>
+            <SoaSection
+              title="Discounts & vouchers"
+              description="Percent discounts are taken from the subtotal. Discounts never bring the total below ₱0."
+            >
+              <SoaDiscountsFields vouchers={vouchers} onRequestRemove={requestRemove} />
+            </SoaSection>
 
-          <SoaSection
-            title="Taxes & service charge"
-            description="Prices are tax-exclusive: a ticked tax is added on top of the amount after discounts."
-          >
-            <SoaTaxesFields taxes={taxes} />
-            <SoaServiceChargeField />
-          </SoaSection>
+            <SoaSection
+              title="Taxes & service charge"
+              description="Prices are tax-exclusive: a ticked tax is added on top of the amount after discounts."
+            >
+              <SoaTaxesFields taxes={taxes} />
+              <SoaServiceChargeField />
+            </SoaSection>
 
-          <SoaSection
-            title="Payments received"
-            description="Enter the date the customer actually paid. Payments are deducted from the total to get the balance due."
-          >
-            <SoaPaymentsFields
-              onRequestRemove={requestRemove}
-              defaultDate={todayInManila}
-              renderPaymentActions={
-                soaId && receipts
-                  ? (paymentId) => (
-                      <SoaReceiptButton
-                        soaId={soaId}
-                        paymentId={paymentId}
-                        info={receipts}
-                        isDirty={form.formState.isDirty}
-                      />
-                    )
-                  : undefined
-              }
-            />
-          </SoaSection>
+            <SoaSection
+              title="Payments (Acknowledgement Receipts)"
+              description="Downpayments and partial payments are recorded as receipts in the Receipts module. They are deducted from the total to get the balance due."
+            >
+              <SoaReceiptsSection
+                soaId={soaId}
+                payments={payments}
+                linkable={linkableReceipts}
+                readOnly={readOnly}
+              />
+            </SoaSection>
 
-          <SoaSection
-            title="Installments (optional)"
-            description="Split the total into scheduled payments. Payments received are applied to the earliest installment first."
-          >
-            <SoaInstallmentsFields onRequestRemove={requestRemove} defaultDate={todayInManila} />
-          </SoaSection>
+            <SoaSection
+              title="Installments (optional)"
+              description="Split the total into scheduled payments. Receipts are applied to the earliest installment first."
+            >
+              <SoaInstallmentsFields onRequestRemove={requestRemove} defaultDate={todayInManila} />
+            </SoaSection>
 
-          <SoaSection
-            title="Remarks"
-            description="e.g. payment terms. Printed at the bottom. Bank / e-wallet details print on their own from Payment Options."
-          >
-            <SoaRemarksField />
-          </SoaSection>
+            <SoaSection
+              title="Remarks"
+              description="e.g. payment terms. Printed at the bottom. Bank / e-wallet details print on their own from Payment Options."
+            >
+              <SoaRemarksField />
+            </SoaSection>
 
-          <SoaSection
-            title="Payment options"
-            description="Printed on the SOA while it has a balance. Set by an Admin on the Payment Options settings page."
-          >
-            <SoaPaymentOptionsPreview options={paymentOptions} />
-          </SoaSection>
+            <SoaSection
+              title="Payment options"
+              description="Printed on the SOA while it has a balance. Set by an Admin on the Payment Options settings page."
+            >
+              <SoaPaymentOptionsPreview options={paymentOptions} />
+            </SoaSection>
 
-          <SoaSection title="Summary">
-            <SoaSummary />
-          </SoaSection>
-        </fieldset>
+            <SoaSection title="Summary">
+              <SoaSummary />
+            </SoaSection>
+          </fieldset>
 
-        {removeDialog}
-        {quoteDialog}
+          {removeDialog}
+          {quoteDialog}
 
-        <SoaActionBar
-          soaId={soaId}
-          isDirty={form.formState.isDirty}
-          isSubmitting={isSubmitting}
-          createLabel="Create Statement"
-          emailDefaults={emailDefaults}
-        />
-      </form>
-    </Form>
+          <SoaActionBar
+            soaId={soaId}
+            isDirty={form.formState.isDirty}
+            isSubmitting={isSubmitting}
+            createLabel="Create Statement"
+            emailDefaults={emailDefaults}
+            readOnly={readOnly}
+          />
+        </form>
+      </Form>
+    </SoaPaymentsProvider>
   );
 }
 
