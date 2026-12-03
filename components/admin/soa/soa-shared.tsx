@@ -7,6 +7,7 @@ import { PlusIcon } from "lucide-react";
 import { ContactAddDialog } from "@/components/admin/contact-add-dialog";
 import { FormActionBar } from "@/components/admin/form-action-bar";
 import { SoaSendDialog } from "./soa-send-dialog";
+import { wholeNumberInputProps } from "./whole-number-input";
 import { contactLabel } from "@/lib/crm/contact-label";
 import { CLIENT_TYPE_LABELS } from "@/lib/crm/stage";
 import type {
@@ -462,21 +463,7 @@ export function SoaBookingFields({ packages }: { packages: SoaPackageOption[] })
             <FormItem className="col-span-2 sm:col-span-1">
               <FormLabel>Pax (optional)</FormLabel>
               <FormControl>
-                <Input
-                  name={field.name}
-                  ref={field.ref}
-                  onBlur={field.onBlur}
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  step={1}
-                  value={typeof field.value === "number" && Number.isFinite(field.value) ? field.value : ""}
-                  onChange={(event) =>
-                    field.onChange(
-                      event.target.value === "" ? undefined : event.target.valueAsNumber
-                    )
-                  }
-                />
+                <Input {...wholeNumberInputProps(field)} />
               </FormControl>
               <FormMessage />
             </FormItem>
