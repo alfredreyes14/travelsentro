@@ -16,9 +16,15 @@ import { PageHeader } from "@/components/admin/page-header";
 import { PreviousSoaForm } from "@/components/admin/soa/previous-soa-form";
 import { SoaForm } from "@/components/admin/soa/soa-form";
 import type { SoaEmailDefaults } from "@/components/admin/soa/soa-shared";
-import type { SoaReceiptInfo } from "@/components/admin/soa/soa-receipt-button";
+import { loadLinkableReceipts } from "@/lib/receipts/receipt-options";
+import {
+  RECEIPT_PAYMENT_COLUMNS,
+  receiptToPayment,
+  sortPayments,
+} from "@/lib/receipts/receipt-row";
 import { SoaStatusCard } from "@/components/admin/soa/soa-status-card";
 import { SoaCostsCard } from "@/components/admin/soa/soa-costs-card";
+import { DeletedNotice } from "@/components/admin/soa/deleted-notice";
 import { costLineSchema } from "@/lib/soa/costs";
 import { toSoaStatus } from "@/lib/soa/status";
 import { z } from "zod";
@@ -45,16 +51,27 @@ export default async function EditSoaPage({
   const supabase = await createClient();
 
   const canSeeCosts = can(profile, "costs", "read");
+  const canLinkReceipts = can(profile, "soa", "update");
 
-  const [soaResult, options, emailsResult, receiptsResult, costsResult] = await Promise.all([
-    supabase.from("statements").select("*").eq("id", id).maybeSingle(),
+  const [soaResult, options, emailsResult, receiptsResult, linkableReceipts, costsResult] =
+    await Promise.all([
+    supabase
+      .from("statements")
+      .select("*, deleter:profiles!statements_deleted_by_fkey(name, email)")
+      .eq("id", id)
+      .maybeSingle(),
     loadSoaFormOptions(supabase),
     supabase
       .from("statement_emails")
-      .select("id, sent_to, status, sent_by_name, created_at, kind, receipt_id")
+      .select("id, sent_to, status, sent_by_name, created_at, kind, receipts(receipt_no)")
       .eq("statement_id", id)
       .order("created_at", { ascending: false }),
-    supabase.from("statement_receipts").select("id, payment_id, receipt_no").eq("statement_id", id),
+    supabase
+      .from("receipts")
+      .select(RECEIPT_PAYMENT_COLUMNS)
+      .eq("statement_id", id)
+      .is("deleted_at", null),
+    canLinkReceipts ? loadLinkableReceipts(supabase, id) : Promise.resolve([]),
     canSeeCosts
       ? supabase.from("statement_costs").select("lines").eq("statement_id", id).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
@@ -66,7 +83,10 @@ export default async function EditSoaPage({
   if (receiptsResult.error) logError("Failed to load SOA receipts", receiptsResult.error);
   if (costsResult.error) logError("Failed to load SOA costs", costsResult.error);
 
-  const soa = soaResult.data;
+  const { deleter, ...soa } = soaResult.data as typeof soaResult.data & {
+    deleter: { name: string | null; email: string } | null;
+  };
+  const isDeleted = soa.deleted_at !== null;
   const kind = toSoaKind(soa.kind);
   const canCreateContact = can(profile, "leads", "create");
   const linkedContact = options.contacts.find((c) => c.id === soa.contact_id) ?? null;
@@ -78,32 +98,20 @@ export default async function EditSoaPage({
     billToName: soa.bill_to_name,
     contactEmail: linkedContact?.email ?? null,
   };
-  const emails = emailsResult.data ?? [];
-  const receiptRows = receiptsResult.data ?? [];
-  const receiptNoById = new Map(receiptRows.map((r) => [r.id, r.receipt_no]));
+  // The embedded receipt is a to-one join; normalize whatever shape comes back.
+  const emails = (emailsResult.data ?? []).map((email) => {
+    const receipt = email.receipts as unknown as
+      | { receipt_no: string }
+      | Array<{ receipt_no: string }>
+      | null;
+    const receiptNo = (Array.isArray(receipt) ? receipt[0] : receipt)?.receipt_no ?? null;
+    return { ...email, receiptNo };
+  });
+  const payments = sortPayments((receiptsResult.data ?? []).map(receiptToPayment));
 
   // Throws on malformed stored jsonb -> the admin error boundary, never a half-filled form.
   const previousValues = kind === "previous" ? previousSoaRowToFormValues(soa) : null;
   const generatedValues = kind === "generated" ? soaRowToFormValues(soa) : null;
-  const savedPayments = (previousValues ?? generatedValues)?.payments ?? [];
-
-  const receipts: SoaReceiptInfo = {
-    savedPaymentIds: savedPayments.map((p) => p.id ?? "").filter(Boolean),
-    sent: Object.fromEntries(
-      receiptRows.map((receipt) => {
-        const lastSent = emails.find((e) => e.receipt_id === receipt.id && e.status === "sent");
-        return [
-          receipt.payment_id,
-          {
-            receiptNo: receipt.receipt_no,
-            lastSentAt: lastSent ? format(new Date(lastSent.created_at), "MMM d, yyyy") : null,
-          },
-        ];
-      })
-    ),
-    billToName: soa.bill_to_name,
-    contactEmail: linkedContact?.email ?? null,
-  };
 
   const storedCostLines = z.array(costLineSchema).safeParse(costsResult.data?.lines ?? []);
   const costLines = storedCostLines.success ? storedCostLines.data : [];
@@ -114,13 +122,15 @@ export default async function EditSoaPage({
 
   const shared = {
     soaId: soa.id,
+    readOnly: isDeleted,
     contacts: options.contacts,
     quotes: options.quotes,
     packages: options.packages,
     existingTags: options.existingTags,
     canCreateContact,
     emailDefaults,
-    receipts,
+    payments,
+    linkableReceipts,
   };
 
   return (
@@ -153,13 +163,25 @@ export default async function EditSoaPage({
         </div>
       </PageHeader>
 
-      <SoaStatusCard
-        soaId={soa.id}
-        status={status}
-        confirmedLabel={day(soa.confirmed_at)}
-        cancelledLabel={day(soa.cancelled_at)}
-        cancelReason={soa.cancel_reason}
-      />
+      {isDeleted ? (
+        <DeletedNotice
+          kind="soa"
+          id={soa.id}
+          label={soa.soa_no}
+          deletedLabel={`Deleted ${day(soa.deleted_at)}${
+            deleter ? ` by ${deleter.name?.trim() || deleter.email}` : ""
+          }`}
+          note="It doesn't count on the sales dashboard."
+        />
+      ) : (
+        <SoaStatusCard
+          soaId={soa.id}
+          status={status}
+          confirmedLabel={day(soa.confirmed_at)}
+          cancelledLabel={day(soa.cancelled_at)}
+          cancelReason={soa.cancel_reason}
+        />
+      )}
 
       {previousValues ? (
         <PreviousSoaForm
@@ -177,11 +199,12 @@ export default async function EditSoaPage({
           vouchers={options.vouchers}
           taxes={options.taxes}
           fees={options.fees}
+          paymentOptions={options.paymentOptions}
           defaultValues={generatedValues!}
         />
       )}
 
-      {canSeeCosts ? (
+      {canSeeCosts && !isDeleted ? (
         <SoaCostsCard
           statementId={soa.id}
           defaultValues={{ lines: costLines }}
@@ -206,7 +229,7 @@ export default async function EditSoaPage({
                   </Badge>
                   <span className="min-w-0 flex-1 truncate">
                     {email.kind === "receipt"
-                      ? `Receipt ${email.receipt_id ? (receiptNoById.get(email.receipt_id) ?? "") : ""} · `
+                      ? `Receipt ${email.receiptNo ?? ""} · `
                       : "Statement · "}
                     {email.sent_to}
                   </span>

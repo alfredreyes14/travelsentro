@@ -7,6 +7,7 @@ import { PlusIcon } from "lucide-react";
 import { ContactAddDialog } from "@/components/admin/contact-add-dialog";
 import { FormActionBar } from "@/components/admin/form-action-bar";
 import { SoaSendDialog } from "./soa-send-dialog";
+import { wholeNumberInputProps } from "./whole-number-input";
 import { contactLabel } from "@/lib/crm/contact-label";
 import { CLIENT_TYPE_LABELS } from "@/lib/crm/stage";
 import type {
@@ -58,6 +59,7 @@ type SoaHeaderValues = {
   issueDate: string;
   dueDate?: string;
   remarks?: string;
+  description?: string;
   serviceType?: ServiceKey | "";
   packageId?: string;
   travelStart?: string;
@@ -115,11 +117,14 @@ export function SoaBillToFields({
   quotes,
   existingTags,
   canCreateContact,
+  onQuoteLinked,
 }: {
   contacts: SoaContactOption[];
   quotes: SoaQuoteOption[];
   existingTags: string[];
   canCreateContact: boolean;
+  /** Called after a quote is picked, to fill in the rest of the SOA from it. */
+  onQuoteLinked?: (quoteId: string) => void;
 }) {
   const form = useFormContext<SoaHeaderValues>();
   const [contacts, setContacts] = useState(initialContacts);
@@ -148,6 +153,7 @@ export function SoaBillToFields({
     if (!form.getValues("billToName") && quote.customerName) {
       form.setValue("billToName", quote.customerName, opts);
     }
+    onQuoteLinked?.(quote.id);
   }
 
   function selectContact(contact: SoaContactOption | null) {
@@ -255,9 +261,32 @@ export function SoaBillToFields({
           </Combobox>
           <FormDescription>
             The quote this SOA bills for. Its number prints on the SOA.
+            {onQuoteLinked
+              ? " Picking a quote fills in the description, travel dates, package and line items from it."
+              : ""}
           </FormDescription>
         </FormItem>
       ) : null}
+
+      <FormField
+        control={form.control}
+        name="description"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>Description (optional)</FormLabel>
+            <FormControl>
+              <Input
+                {...field}
+                value={field.value ?? ""}
+                type="text"
+                placeholder="Shanghai + Beijing Twin Cities"
+              />
+            </FormControl>
+            <FormDescription>What this SOA is for. Printed at the top.</FormDescription>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
 
       <FormField
         control={form.control}
@@ -434,21 +463,7 @@ export function SoaBookingFields({ packages }: { packages: SoaPackageOption[] })
             <FormItem className="col-span-2 sm:col-span-1">
               <FormLabel>Pax (optional)</FormLabel>
               <FormControl>
-                <Input
-                  name={field.name}
-                  ref={field.ref}
-                  onBlur={field.onBlur}
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  step={1}
-                  value={typeof field.value === "number" && Number.isFinite(field.value) ? field.value : ""}
-                  onChange={(event) =>
-                    field.onChange(
-                      event.target.value === "" ? undefined : event.target.valueAsNumber
-                    )
-                  }
-                />
+                <Input {...wholeNumberInputProps(field)} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -495,17 +510,25 @@ export function SoaActionBar({
   isSubmitting,
   createLabel,
   emailDefaults,
+  readOnly = false,
+  onPreview,
+  isPreviewing = false,
 }: {
   soaId?: string;
   isDirty: boolean;
   isSubmitting: boolean;
   createLabel: string;
   emailDefaults?: SoaEmailDefaults;
+  /** A deleted SOA: View and Download only. */
+  readOnly?: boolean;
+  /** Opens the PDF of the unsaved form; shown while there's something unsaved. */
+  onPreview?: () => void;
+  isPreviewing?: boolean;
 }) {
   const [isSendOpen, setIsSendOpen] = useState(false);
   const canCreate = useCan("soa", "create");
-  const canUpdate = useCan("soa", "update");
-  const canSave = soaId ? canUpdate : canCreate;
+  const canUpdate = useCan("soa", "update") && !readOnly;
+  const canSave = (soaId ? canUpdate : canCreate) && !readOnly;
   const pdfHref = soaId ? `/admin/soa/${soaId}/pdf` : "";
 
   return (
@@ -513,7 +536,7 @@ export function SoaActionBar({
       {soaId ? (
         isDirty ? (
           <span className="mr-auto text-sm text-muted-foreground">
-            Save to view, download or email
+            Save to download or email
           </span>
         ) : (
           <>
@@ -545,6 +568,17 @@ export function SoaActionBar({
             ) : null}
           </>
         )
+      ) : null}
+      {onPreview && canSave && (!soaId || isDirty) ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          disabled={isPreviewing}
+          onClick={onPreview}
+        >
+          {isPreviewing ? "Opening..." : "Preview"}
+        </Button>
       ) : null}
       {canSave ? (
         <Button type="submit" size="lg" disabled={isSubmitting}>

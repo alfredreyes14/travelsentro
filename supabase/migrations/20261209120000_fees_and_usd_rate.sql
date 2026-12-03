@@ -5,13 +5,15 @@
 --       * fixed    -- a flat peso amount per SOA (value = pesos)
 --       * per_pax  -- a peso amount per traveller (value x the SOA's pax)
 --       * percent  -- a percent of the amount after discounts (value = %)
---     Fees are added after taxes and are not taxed:
---       total = subtotal - discount + tax + fee.
+--     Fees are added after taxes and are not taxed (like the service
+--     charge): total = items - discount + tax + fees + service charge.
 -- (2) statements gains
 --       * fees: the fees ticked on this SOA, with the type and value copied
 --         in when it was added, so a later change never touches an old SOA.
---       * fee_amount: the stored sum, next to tax_amount.
---     The total check is widened to include fee_amount.
+--       * fee_amount: their sum. Like service_charge, it is ALSO counted in
+--         subtotal_amount, so statements_total_matches_parts
+--         (total = subtotal - discount + tax) and the sales dashboard stay
+--         right without changes. Kept on its own for reporting.
 -- (3) currency_rates -- how many pesos one unit of a foreign currency is
 --     worth. Poster imports use it to turn a USD price into PHP. Readable by
 --     any signed-in user (it's not sensitive); admins edit.
@@ -65,13 +67,9 @@ create policy "admins delete fees" on public.fees
 alter table public.statements
   add column fees jsonb not null default '[]'::jsonb
     check (jsonb_typeof(fees) = 'array'),
-  add column fee_amount numeric(12, 2) not null default 0 check (fee_amount >= 0);
-
-alter table public.statements
-  drop constraint statements_total_matches_parts,
-  add constraint statements_total_matches_parts check (
-    total_amount = subtotal_amount - discount_amount + tax_amount + fee_amount
-  );
+  add column fee_amount numeric(12, 2) not null default 0 check (fee_amount >= 0),
+  add constraint statements_fees_in_subtotal
+    check (fee_amount + service_charge <= subtotal_amount);
 
 -- ============================================================================
 -- (3) currency_rates

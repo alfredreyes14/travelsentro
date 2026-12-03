@@ -6,6 +6,8 @@ import { FEE_TYPES, type FeeType } from "@/components/admin/soa/soa-form-schema"
 import { toClientType, type ClientType } from "@/lib/crm/stage";
 import type { Database } from "@/types/database";
 import { logError } from "@/lib/log";
+import { loadActivePaymentOptions } from "@/lib/payment-options/load";
+import type { PaymentOptionForPdf } from "@/lib/payment-options/schema";
 
 export type SoaContactOption = {
   id: string;
@@ -72,6 +74,7 @@ export async function loadSoaFormOptions(
   packages: SoaPackageOption[];
   taxes: SoaTaxOption[];
   fees: SoaFeeOption[];
+  paymentOptions: PaymentOptionForPdf[];
   existingTags: string[];
 }> {
   const [
@@ -82,6 +85,7 @@ export async function loadSoaFormOptions(
     packagesResult,
     taxesResult,
     feesResult,
+    paymentOptions,
   ] = await Promise.all([
     supabase.from("contacts").select("id, name, email, phone, client_type").order("name"),
     supabase
@@ -107,6 +111,7 @@ export async function loadSoaFormOptions(
       .eq("is_active", true)
       .order("sort_order")
       .order("name"),
+    loadActivePaymentOptions(supabase),
   ]);
 
   if (contactsResult.error) logError("Failed to load contacts", contactsResult.error);
@@ -117,6 +122,7 @@ export async function loadSoaFormOptions(
   if (feesResult.error) logError("Failed to load fees", feesResult.error);
 
   return {
+    paymentOptions,
     contacts: (contactsResult.data ?? []).map((row) => ({
       id: row.id,
       name: row.name,

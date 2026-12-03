@@ -11,10 +11,17 @@ import {
 
 import {
   PAYMENT_METHOD_LABELS,
+  SOA_LINE_SECTIONS,
   type PaymentMethod,
-  type SoaFormValues,
+  type SoaLineSection,
   type SoaPayment,
+  type SoaPrintValues,
 } from "@/components/admin/soa/soa-form-schema";
+import {
+  RECEIPT_PAYMENT_COLUMNS,
+  receiptToPayment,
+  sortPayments,
+} from "@/lib/receipts/receipt-row";
 import { CONTACT_ADDRESS, CONTACT_EMAIL } from "@/lib/constants";
 import {
   applyPaymentsToInstallments,
@@ -22,11 +29,13 @@ import {
   computeSoaTotals,
   discountLabel,
   formatAmount,
+  isPricedLine,
   taxLabel,
   feeLabel,
   type InstallmentStatus,
 } from "@/lib/soa/totals";
 import { pesoAmountInWords } from "@/lib/soa/amount-in-words";
+import type { PaymentOptionForPdf } from "@/lib/payment-options/schema";
 import { formatWhatsAppNumberForDisplay } from "@/lib/whatsapp";
 import type { Database, Tables } from "@/types/database";
 import { logError } from "@/lib/log";
@@ -34,9 +43,13 @@ import { logError } from "@/lib/log";
 export type SoaPdfData = {
   soaNo: string;
   quoteNo?: string | null;
-  values: SoaFormValues;
+  values: SoaPrintValues;
   /** A cancelled SOA prints with "CANCELLED" in its title. */
   cancelled?: boolean;
+  /** From the Payment Options page; printed while there's a balance. */
+  paymentOptions?: PaymentOptionForPdf[];
+  /** Rendered from unsaved form values: marked so it can't pass for the real SOA. */
+  preview?: boolean;
 };
 
 /** "GCash · Ref 1234" -- how a payment's method and reference print. */
@@ -46,8 +59,14 @@ export function paymentNote(payment: Partial<SoaPayment>): string {
   return [method, reference].filter(Boolean).join(" · ");
 }
 
-/** A statement row plus the number of its linked quote, for printing. */
-export type StatementForPdf = Tables<"statements"> & { quoteNo: string | null };
+/**
+ * A statement row plus the number of its linked quote and its ARs (oldest
+ * first), for printing.
+ */
+export type StatementForPdf = Tables<"statements"> & {
+  quoteNo: string | null;
+  payments: SoaPayment[];
+};
 
 const INSTALLMENT_STATUS_LABELS: Record<InstallmentStatus, string> = {
   paid: "Paid",
@@ -63,10 +82,31 @@ function php(amount: number): string {
 
 // Stored dates are plain YYYY-MM-DD; format in UTC so the server's own time
 // zone can never shift them by a day.
+/**
+ * "Downpayment · November 1, 2026 · AR 2026-000005 · GCash" -- one string,
+ * with a non-breaking space so "AR" and its number never wrap apart. The
+ * AR's "for" text leads when it has one.
+ */
+export function paymentLabel(payment: SoaPayment): string {
+  const note = paymentNote(payment);
+  const purpose = payment.purpose?.trim();
+  return `${purpose ? `${purpose} · ` : ""}${formatDate(payment.date)} · AR\u00A0${payment.receiptNo}${note ? ` · ${note}` : ""}`;
+}
+
 function formatDate(isoDate: string): string {
   return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("en-PH", {
     year: "numeric",
     month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/** "Nov 28, 2026" -- for labels where the long form is too wide. */
+function formatShortDate(isoDate: string): string {
+  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("en-PH", {
+    year: "numeric",
+    month: "short",
     day: "numeric",
     timeZone: "UTC",
   });
@@ -89,6 +129,11 @@ function formatQuantity(quantity: number): string {
   return quantity.toLocaleString("en-PH", { maximumFractionDigits: 2 });
 }
 
+const SECTION_HEADINGS: Record<SoaLineSection, string> = {
+  inclusion: "INCLUSIONS:",
+  exclusion: "EXCLUSIONS:",
+};
+
 const NAVY = "#021f4a";
 const ORANGE = "#f49314";
 const MUTED = "#6b7280";
@@ -101,8 +146,8 @@ const SCHED_DESC_WIDTH = 503 - SCHED.due - SCHED.amount - SCHED.status;
 // Fixed column widths: a flex:1 <Text> in a row gets mis-measured by
 // react-pdf's layout engine and inflates row height. 595pt A4 - 80pt page
 // padding - 12pt row padding = 503pt of columns.
-const COL = { no: 24, qty: 44, unit: 92, amount: 100 };
-const DESC_WIDTH = 503 - COL.no - COL.qty - COL.unit - COL.amount;
+const COL = { qty: 60, unit: 88, amount: 96 };
+const DESC_WIDTH = 503 - COL.qty - COL.unit - COL.amount;
 
 const styles = StyleSheet.create({
   page: {
@@ -158,11 +203,50 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0.5,
     borderBottomColor: BORDER,
   },
-  colNo: { width: COL.no },
   colDesc: { width: DESC_WIDTH, paddingRight: 8 },
   colQty: { width: COL.qty, textAlign: "right" },
   colUnit: { width: COL.unit, textAlign: "right" },
   colAmount: { width: COL.amount, textAlign: "right" },
+  qtyCell: { width: COL.qty, alignItems: "flex-end" },
+  previewMark: {
+    fontSize: 9,
+    fontFamily: "Helvetica-Bold",
+    color: "#dc2626",
+    textAlign: "right",
+    letterSpacing: 1,
+    marginBottom: 6,
+  },
+  // Red tag after an exclusion staff marked optional.
+  optionalTag: { color: "#dc2626", fontFamily: "Helvetica-Bold" },
+  unitLabel: { fontSize: 8, fontFamily: "Helvetica-Oblique", color: MUTED },
+  headingRow: {
+    flexDirection: "row",
+    paddingTop: 8,
+    paddingBottom: 4,
+    paddingHorizontal: 6,
+    borderBottomWidth: 0.5,
+    borderBottomColor: BORDER,
+    backgroundColor: "#f3f4f6",
+  },
+  headingText: { fontFamily: "Helvetica-Bold", color: NAVY, width: 503 },
+  textRow: { flexDirection: "row", paddingVertical: 3, paddingHorizontal: 6 },
+  // Text and notes run across the price columns too.
+  textCell: { width: 503 },
+  noteCell: { width: 503, fontSize: 8, fontFamily: "Helvetica-Oblique", color: MUTED },
+  description: { fontSize: 11, fontFamily: "Helvetica-Bold", color: NAVY, marginBottom: 2 },
+  paymentOptions: { marginTop: 24 },
+  paymentOptionGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  paymentOption: {
+    width: 247,
+    borderWidth: 0.5,
+    borderColor: BORDER,
+    borderLeftWidth: 3,
+    borderLeftColor: ORANGE,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+  },
+  paymentOptionName: { fontFamily: "Helvetica-Bold", marginBottom: 2 },
+  paymentOptionDetail: { fontSize: 9, color: MUTED },
   summary: { marginTop: 12, marginLeft: "auto", width: 300 },
   summaryRow: {
     flexDirection: "row",
@@ -238,7 +322,7 @@ const styles = StyleSheet.create({
 });
 
 export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: string }) {
-  const { soaNo, quoteNo, values, cancelled } = data;
+  const { soaNo, quoteNo, values, cancelled, preview } = data;
   const taxes = values.taxes ?? [];
   const fees = values.fees ?? [];
   const totals = computeSoaTotals(values);
@@ -257,8 +341,31 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
         })
       : null;
   const hasAdjustments =
-    values.discounts.length > 0 || values.payments.length > 0 || taxes.length > 0 || fees.length > 0;
-  const balanceLabel = totals.balance < 0 ? "CREDIT BALANCE" : "BALANCE DUE";
+    values.discounts.length > 0 ||
+    values.payments.length > 0 ||
+    taxes.length > 0 ||
+    fees.length > 0 ||
+    totals.serviceCharge > 0;
+  const balanceDueDate = totals.balance > 0 ? (nextDue ?? (values.dueDate || null)) : null;
+  const balanceLabel =
+    totals.balance < 0
+      ? "CREDIT BALANCE"
+      : balanceDueDate
+        ? `BALANCE DUE ${formatShortDate(balanceDueDate)}`
+        : "BALANCE DUE";
+  // Lines grouped under INCLUSIONS: / EXCLUSIONS:, each in the order entered.
+  const sections = SOA_LINE_SECTIONS.map((section) => ({
+    section,
+    lines: values.lineItems
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => item.section === section),
+  })).filter(({ lines }) => lines.length > 0);
+  // A plain list of charges (e.g. a previous SOA, or one saved before
+  // sections existed) prints without the headings, as it always did.
+  const showHeadings = !values.lineItems.every(
+    (item) => item.section === "inclusion" && isPricedLine(item)
+  );
+  const paymentOptions = totals.balance > 0 ? (data.paymentOptions ?? []) : [];
 
   return (
     <Document title={`${soaNo} – ${values.billToName}`}>
@@ -269,6 +376,9 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
             <Text style={styles.docTitle}>
               {cancelled ? "STATEMENT OF ACCOUNT – CANCELLED" : "STATEMENT OF ACCOUNT"}
             </Text>
+            {preview ? (
+              <Text style={styles.previewMark}>PREVIEW – NOT SAVED</Text>
+            ) : null}
             <View style={styles.metaLine}>
               <Text style={styles.metaLabel}>SOA No.</Text>
               <Text style={styles.metaValue}>{soaNo}</Text>
@@ -317,22 +427,53 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
               <Lines text={values.billToDetails} style={styles.paragraph} />
             ) : null}
           </View>
+          {values.description ? (
+            <View style={styles.party}>
+              <Text style={styles.sectionLabel}>DESCRIPTION</Text>
+              <Text style={styles.description}>{values.description}</Text>
+            </View>
+          ) : null}
         </View>
 
         <View style={styles.tableHeader}>
-          <Text style={styles.colNo}>#</Text>
           <Text style={styles.colDesc}>DESCRIPTION</Text>
           <Text style={styles.colQty}>QTY</Text>
           <Text style={styles.colUnit}>UNIT PRICE</Text>
           <Text style={styles.colAmount}>AMOUNT</Text>
         </View>
-        {values.lineItems.map((item, index) => (
-          <View key={index} style={styles.tableRow} wrap={false}>
-            <Text style={styles.colNo}>{index + 1}</Text>
-            <Text style={styles.colDesc}>{item.description}</Text>
-            <Text style={styles.colQty}>{formatQuantity(item.quantity)}</Text>
-            <Text style={styles.colUnit}>{formatAmount(item.unitPrice)}</Text>
-            <Text style={styles.colAmount}>{formatAmount(totals.lineAmounts[index])}</Text>
+        {sections.map(({ section, lines }) => (
+          <View key={section}>
+            {showHeadings ? (
+              <View style={styles.headingRow} wrap={false} minPresenceAhead={30}>
+                <Text style={styles.headingText}>{SECTION_HEADINGS[section]}</Text>
+              </View>
+            ) : null}
+            {lines.map(({ item, index }) => {
+              if (item.kind === "note" || !isPricedLine(item)) {
+                return (
+                  <View key={index} style={styles.textRow} wrap={false}>
+                    <Text style={item.kind === "note" ? styles.noteCell : styles.textCell}>
+                      {item.description}
+                      {item.optional ? <Text style={styles.optionalTag}> *OPTIONAL</Text> : null}
+                    </Text>
+                  </View>
+                );
+              }
+              return (
+                <View key={index} style={styles.tableRow} wrap={false}>
+                  <Text style={styles.colDesc}>
+                    {item.description}
+                    {item.optional ? <Text style={styles.optionalTag}> *OPTIONAL</Text> : null}
+                  </Text>
+                  <View style={styles.qtyCell}>
+                    <Text>{formatQuantity(item.quantity ?? 0)}</Text>
+                    {item.unitLabel ? <Text style={styles.unitLabel}>{item.unitLabel}</Text> : null}
+                  </View>
+                  <Text style={styles.colUnit}>{formatAmount(item.unitPrice ?? 0)}</Text>
+                  <Text style={styles.colAmount}>{formatAmount(totals.lineAmounts[index])}</Text>
+                </View>
+              );
+            })}
           </View>
         ))}
 
@@ -372,6 +513,13 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
             </View>
           ))}
 
+          {totals.serviceCharge > 0 ? (
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Service Charge</Text>
+              <Text style={styles.summaryValue}>{php(totals.serviceCharge)}</Text>
+            </View>
+          ) : null}
+
           <View style={styles.totalRow}>
             <Text style={styles.summaryLabel}>Total Amount</Text>
             <Text style={styles.summaryValue}>{php(totals.total)}</Text>
@@ -382,10 +530,7 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
               <Text style={styles.subLabel}>PAYMENTS RECEIVED</Text>
               {values.payments.map((payment, index) => (
                 <View key={index} style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>
-                    {formatDate(payment.date)}
-                    {paymentNote(payment) ? ` · ${paymentNote(payment)}` : ""}
-                  </Text>
+                  <Text style={styles.summaryLabel}>{paymentLabel(payment)}</Text>
                   <Text style={styles.summaryValue}>{php(-payment.amount)}</Text>
                 </View>
               ))}
@@ -426,6 +571,24 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
           <View style={styles.remarks} wrap={false}>
             <Text style={styles.sectionLabel}>REMARKS</Text>
             <Lines text={values.remarks} style={styles.paragraph} />
+          </View>
+        ) : null}
+
+        {paymentOptions.length > 0 ? (
+          <View style={styles.paymentOptions} wrap={false}>
+            <Text style={styles.sectionLabel}>PAYMENT OPTIONS</Text>
+            <View style={styles.paymentOptionGrid}>
+              {paymentOptions.map((option, index) => (
+                <View key={index} style={styles.paymentOption}>
+                  <Text style={styles.paymentOptionName}>{option.name}</Text>
+                  {option.accountName ? <Text>{option.accountName}</Text> : null}
+                  {option.accountNumber ? <Text>{option.accountNumber}</Text> : null}
+                  {option.details ? (
+                    <Lines text={option.details} style={styles.paymentOptionDetail} />
+                  ) : null}
+                </View>
+              ))}
+            </View>
           </View>
         ) : null}
 
@@ -583,14 +746,17 @@ export async function fetchSoaForPdf(
   supabase: SupabaseClient<Database>,
   id: string
 ): Promise<StatementForPdf | null> {
-  const { data, error } = await supabase
-    .from("statements")
-    .select("*, quote:quotes(quote_no)")
-    .eq("id", id)
-    .maybeSingle();
+  const [{ data, error }, receiptsResult] = await Promise.all([
+    supabase.from("statements").select("*, quote:quotes(quote_no)").eq("id", id).maybeSingle(),
+    supabase
+      .from("receipts")
+      .select(RECEIPT_PAYMENT_COLUMNS)
+      .eq("statement_id", id)
+      .is("deleted_at", null),
+  ]);
 
-  if (error) {
-    logError("fetchSoaForPdf failed", error);
+  if (error || receiptsResult.error) {
+    logError("fetchSoaForPdf failed", error ?? receiptsResult.error);
     return null;
   }
   if (!data) return null;
@@ -600,5 +766,62 @@ export async function fetchSoaForPdf(
     quote: { quote_no: string } | Array<{ quote_no: string }> | null;
   };
   const linked = Array.isArray(quote) ? quote[0] : quote;
-  return { ...(row as Tables<"statements">), quoteNo: linked?.quote_no ?? null };
+  return {
+    ...(row as Tables<"statements">),
+    quoteNo: linked?.quote_no ?? null,
+    payments: sortPayments((receiptsResult.data ?? []).map(receiptToPayment)),
+  };
 }
+
+/** An AR with what it prints from its SOA. RLS (SOA View) decides visibility. */
+export type ReceiptForPdf = ReceiptPdfData & {
+  receiptId: string;
+  statementId: string;
+  contactId: string | null;
+  /** The AR is soft-deleted (it can still be viewed, not emailed). */
+  deleted: boolean;
+};
+
+export async function fetchReceiptForPdf(
+  supabase: SupabaseClient<Database>,
+  id: string
+): Promise<ReceiptForPdf | null> {
+  const { data, error } = await supabase
+    .from("receipts")
+    .select(
+      `${RECEIPT_PAYMENT_COLUMNS}, statement_id, deleted_at, statement:statements(soa_no, original_no, bill_to_name, bill_to_details, contact_id)`
+    )
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) {
+    logError("fetchReceiptForPdf failed", error);
+    return null;
+  }
+  if (!data) return null;
+
+  // To-one join; normalize whatever shape the client returns.
+  const { statement, ...row } = data as typeof data & {
+    statement: StatementPart | StatementPart[] | null;
+  };
+  const soa = Array.isArray(statement) ? statement[0] : statement;
+  if (!soa) return null;
+
+  return {
+    receiptId: row.id,
+    statementId: row.statement_id,
+    contactId: soa.contact_id,
+    deleted: row.deleted_at !== null,
+    receiptNo: row.receipt_no,
+    soaNo: soa.soa_no,
+    originalNo: soa.original_no,
+    billToName: soa.bill_to_name,
+    billToDetails: soa.bill_to_details,
+    payment: receiptToPayment(row),
+  };
+}
+
+type StatementPart = Pick<
+  Tables<"statements">,
+  "soa_no" | "original_no" | "bill_to_name" | "bill_to_details" | "contact_id"
+>;

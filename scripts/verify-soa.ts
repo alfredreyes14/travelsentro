@@ -30,7 +30,9 @@ import { soaEmailSchema } from "../lib/soa/email-schema";
 import { renderReceiptPdf, renderSoaPdf } from "../lib/pdf/soa-pdf";
 import { pesoAmountInWords } from "../lib/soa/amount-in-words";
 import { computeProfit, costTotal } from "../lib/soa/costs";
-import { SAMPLE } from "./verify-soa-sample";
+import { SAMPLE, SAMPLE_PAYMENTS } from "./verify-soa-sample";
+import { receiptFormSchema } from "../components/admin/receipts/receipt-form-schema";
+import { receiptToPayment, receiptValuesToRow, sortPayments } from "../lib/receipts/receipt-row";
 import { isBlankSoaLineItem, mapPosterToSoaLineItems } from "../lib/soa/poster-mapping";
 import type { PosterExtraction } from "../lib/packages/poster-prompt";
 import { convertPosterToPhp } from "../lib/packages/poster-currency";
@@ -41,7 +43,7 @@ const record = (name: string, pass: boolean, detail: string) =>
   results.push({ name, pass, detail });
 
 function checkTotals(): void {
-  const t = computeSoaTotals(SAMPLE);
+  const t = computeSoaTotals({ ...SAMPLE, payments: SAMPLE_PAYMENTS });
   // 17999 + 6500 + 1350 = 25849; 10% = 2584.90; voucher 1000
   const ok =
     t.subtotal === 25849 &&
@@ -98,7 +100,6 @@ function checkRoundTrip(): void {
     soaFormSchema.safeParse(back).success &&
     JSON.stringify(computeSoaTotals(back)) === JSON.stringify(computeSoaTotals(SAMPLE)) &&
     back.discounts[1].voucherCode === "HTL-2026-001" &&
-    back.payments[0].amount === 10000 &&
     back.contactId === "" &&
     row.contact_id === null;
   record("values survive soaValuesToRow -> JSON -> soaRowToFormValues", ok, JSON.stringify(back));
@@ -120,10 +121,10 @@ function checkSchemaRules(): void {
   const bad = [
     ["no line items", { ...SAMPLE, lineItems: [] }],
     ["percent over 100", { ...SAMPLE, discounts: [{ source: "discount", label: "x", type: "percent", value: 120 }] }],
-    ["3 decimal places", { ...SAMPLE, lineItems: [{ description: "x", quantity: 1, unitPrice: 1.005 }] }],
+    ["3 decimal places", { ...SAMPLE, lineItems: [{ section: "inclusion" as const, kind: "item" as const, priced: true, description: "x", quantity: 1, unitPrice: 1.005 }] }],
     ["due before issue", { ...SAMPLE, dueDate: "2026-11-01" }],
     ["blank bill-to", { ...SAMPLE, billToName: "  " }],
-    ["zero quantity", { ...SAMPLE, lineItems: [{ description: "x", quantity: 0, unitPrice: 1 }] }],
+    ["zero quantity", { ...SAMPLE, lineItems: [{ section: "inclusion" as const, kind: "item" as const, priced: true, description: "x", quantity: 0, unitPrice: 1 }] }],
   ] as const;
   const accepted = bad.filter(([, v]) => soaFormSchema.safeParse(v).success).map(([n]) => n);
   record(
@@ -145,9 +146,13 @@ function checkLabels(): void {
 function checkStoredAmounts(): void {
   const row = soaValuesToRow(SAMPLE);
   record(
-    "generated SOA stores its computed total and amount paid",
-    row.total_amount === 22264.1 && row.amount_paid === 10000 && row.original_no === null,
-    JSON.stringify({ total: row.total_amount, paid: row.amount_paid })
+    "generated SOA stores its computed total; amount paid and next due come from its receipts (database)",
+    row.total_amount === 22264.1 &&
+      row.original_no === null &&
+      !("amount_paid" in row) &&
+      !("next_due_date" in row) &&
+      !("payments" in row),
+    JSON.stringify(Object.keys(row))
   );
 }
 
@@ -161,11 +166,12 @@ const PREVIOUS = {
   remarks: "",
   originalNo: "2025-0142",
   totalAmount: 154000.5,
-  payments: [
-    { id: "p-1", date: "2025-08-05", amount: 30000, method: "gcash" as const, reference: "123" },
-    { id: "p-2", date: "2025-08-20", amount: 20000, method: "" as const, reference: "" },
-  ],
 };
+
+const PREVIOUS_PAYMENTS = [
+  { receiptId: "r-1", receiptNo: "2025-000001", date: "2025-08-05", amount: 30000, method: "gcash" as const, reference: "123" },
+  { receiptId: "r-2", receiptNo: "2025-000002", date: "2025-08-20", amount: 20000 },
+];
 
 function checkPreviousRoundTrip(): void {
   const stored = JSON.parse(JSON.stringify(previousSoaValuesToRow(PREVIOUS)));
@@ -174,10 +180,7 @@ function checkPreviousRoundTrip(): void {
     "previous SOA values survive the row round trip and keep their amounts",
     previousSoaFormSchema.safeParse(back).success &&
       back.totalAmount === 154000.5 &&
-      back.payments.length === 2 &&
-      back.payments[0].id === "p-1" &&
-      back.payments[0].method === "gcash" &&
-      stored.amount_paid === 50000 &&
+      !("amount_paid" in stored) &&
       back.originalNo === "2025-0142" &&
       JSON.stringify(stored.line_items) === "[]",
     JSON.stringify(back)
@@ -186,7 +189,7 @@ function checkPreviousRoundTrip(): void {
 
 function checkPreviousPrint(): void {
   const row = previousSoaValuesToRow(PREVIOUS) as unknown as PreviousSoaContentRow;
-  const printed = previousSoaToPrintValues(row);
+  const printed = previousSoaToPrintValues(row, PREVIOUS_PAYMENTS);
   const t = computeSoaTotals(printed);
   record(
     "a previous SOA prints with its own total, payment and balance",
@@ -199,8 +202,8 @@ function checkPreviousPrint(): void {
 function checkPreviousSchema(): void {
   const bad = [
     ["missing total", { ...PREVIOUS, totalAmount: undefined }],
-    ["negative payment", { ...PREVIOUS, payments: [{ date: "2025-08-05", amount: -1 }] }],
-    ["undated payment", { ...PREVIOUS, payments: [{ date: "", amount: 5 }] }],
+    ["negative total", { ...PREVIOUS, totalAmount: -1 }],
+    ["3 decimal places", { ...PREVIOUS, totalAmount: 1.005 }],
   ] as const;
   const accepted = bad.filter(([, v]) => previousSoaFormSchema.safeParse(v).success).map(([n]) => n);
   record("previous SOA schema rejects bad amounts", accepted.length === 0, accepted.join(", ") || "all rejected");
@@ -210,9 +213,8 @@ function checkTaxes(): void {
   // Subtotal 2,000; 10% discount = 200; taxable 1,800; VAT 12% = 216.
   const values = {
     ...SAMPLE,
-    lineItems: [{ description: "Tour", quantity: 2, unitPrice: 1000 }],
+    lineItems: [{ section: "inclusion" as const, kind: "item" as const, priced: true, description: "Tour", quantity: 2, unitPrice: 1000 }],
     discounts: [{ source: "discount" as const, label: "Promo", type: "percent" as const, value: 10 }],
-    payments: [],
     taxes: [{ taxId: "vat", name: "VAT", rate: 12 }],
   };
   const t = computeSoaTotals(values);
@@ -264,39 +266,66 @@ function checkTaxes(): void {
   );
 }
 
-function checkPaymentIds(): void {
-  const row = soaValuesToRow({
-    ...SAMPLE,
-    payments: [
-      { id: "keep-me", date: "2026-11-01", amount: 10 },
-      { date: "2026-11-02", amount: 5 },
-    ],
-  });
-  const stored = row.payments as Array<{ id: string }>;
-  record(
-    "payment ids are kept, and missing ones are filled in",
-    stored[0].id === "keep-me" && typeof stored[1].id === "string" && stored[1].id.length > 0,
-    JSON.stringify(stored)
-  );
-}
+const RECEIPT = {
+  statementId: "0f8fad5b-d9cb-469f-a165-70867728950e",
+  receiptDate: "2026-11-01",
+  amount: 5000,
+  method: "gcash" as const,
+  reference: "  123  ",
+  purpose: "  Downpayment  ",
+};
 
-function checkPaymentPurpose(): void {
-  const row = soaValuesToRow({
-    ...SAMPLE,
-    payments: [
-      { id: "a", date: "2026-11-01", amount: 10, purpose: "  Downpayment  " },
-      { id: "b", date: "2026-11-02", amount: 5, purpose: "   " },
-    ],
-  });
-  const stored = row.payments as Array<{ purpose?: string }>;
-  const tooLong = soaFormSchema.safeParse({
-    ...SAMPLE,
-    payments: [{ id: "c", date: "2026-11-01", amount: 10, purpose: "x".repeat(201) }],
-  });
+function checkReceipts(): void {
+  const row = receiptValuesToRow(RECEIPT);
+  const blanks = receiptValuesToRow({ ...RECEIPT, method: "", reference: "  ", purpose: " " });
   record(
-    "payment 'For' is trimmed, left out when blank, and capped at 200 characters",
-    stored[0].purpose === "Downpayment" && !("purpose" in stored[1]) && !tooLong.success,
-    JSON.stringify(stored)
+    "receipt row: trimmed text, blanks stored as null",
+    row.reference === "123" &&
+      row.purpose === "Downpayment" &&
+      row.method === "gcash" &&
+      blanks.method === null &&
+      blanks.reference === null &&
+      blanks.purpose === null,
+    JSON.stringify({ row, blanks })
+  );
+
+  const bad = [
+    ["no SOA", { ...RECEIPT, statementId: "" }],
+    ["zero amount", { ...RECEIPT, amount: 0 }],
+    ["3 decimal places", { ...RECEIPT, amount: 1.005 }],
+    ["no date", { ...RECEIPT, receiptDate: "" }],
+    ["'For' over 200 characters", { ...RECEIPT, purpose: "x".repeat(201) }],
+    ["unknown method", { ...RECEIPT, method: "bitcoin" }],
+  ] as const;
+  const accepted = bad.filter(([, v]) => receiptFormSchema.safeParse(v).success).map(([n]) => n);
+  record(
+    "receipt schema needs an SOA and a positive amount",
+    accepted.length === 0 && receiptFormSchema.safeParse(RECEIPT).success,
+    accepted.length ? `accepted: ${accepted.join(", ")}` : "all rejected, sample accepted"
+  );
+
+  const payment = receiptToPayment({
+    id: "r",
+    receipt_no: "2026-000007",
+    receipt_date: "2026-11-01",
+    amount: 5000.5,
+    method: "not-a-method",
+    reference: null,
+    purpose: "DP",
+  });
+  const sorted = sortPayments([
+    { receiptId: "b", receiptNo: "2026-000002", date: "2026-11-02", amount: 1 },
+    { receiptId: "c", receiptNo: "2026-000003", date: "2026-11-01", amount: 1 },
+    { receiptId: "a", receiptNo: "2026-000001", date: "2026-11-01", amount: 1 },
+  ]);
+  record(
+    "a receipt reads back as a payment; payments print oldest first",
+    payment.amount === 5000.5 &&
+      payment.method === "" &&
+      payment.reference === "" &&
+      payment.receiptNo === "2026-000007" &&
+      sorted.map((p) => p.receiptId).join() === "a,c,b",
+    JSON.stringify({ payment, sorted: sorted.map((p) => p.receiptId) })
   );
 }
 
@@ -333,13 +362,14 @@ async function checkReceiptPdf(): Promise<void> {
   const logo = join(process.cwd(), "public", "logo.png");
   const buffer = await renderReceiptPdf(
     {
-      receiptNo: "AR-000001",
+      receiptNo: "2026-000001",
       soaNo: "SOA-000001",
       originalNo: null,
       billToName: "Maria Santos",
       billToDetails: "maria@example.com",
       payment: {
-        id: "p",
+        receiptId: "r",
+        receiptNo: "2026-000001",
         date: "2026-11-01",
         amount: 5000,
         method: "gcash",
@@ -406,17 +436,17 @@ function checkPosterMapping(): void {
     exclusions: ["Travel tax"],
   });
   const expected = JSON.stringify([
-    { description: "Boracay Escape (3D2N)", quantity: 1, unitPrice: 5999 },
-    { description: "Inclusion: Roundtrip airfare", quantity: 1, unitPrice: 0 },
-    { description: "Inclusion: 2 nights hotel", quantity: 1, unitPrice: 0 },
-    { description: "Exclusion: Travel tax", quantity: 1, unitPrice: null },
+    { section: "inclusion", kind: "item", description: "Boracay Escape (3D2N)", priced: true, quantity: 1, unitPrice: 5999, unitLabel: "" },
+    { section: "inclusion", kind: "item", description: "Roundtrip airfare", priced: false },
+    { section: "inclusion", kind: "item", description: "2 nights hotel", priced: false },
+    { section: "exclusion", kind: "item", description: "Travel tax", priced: false },
   ]);
   record("poster -> line items", JSON.stringify(items) === expected, JSON.stringify(items));
 
   const noPrice = mapPosterToSoaLineItems({ ...EMPTY_POSTER, name: "Siargao 4D3N", durationLabel: "4D3N" });
   record(
     "poster without price leaves it blank; duration not repeated",
-    noPrice.length === 1 && noPrice[0].description === "Siargao 4D3N" && noPrice[0].unitPrice === null,
+    noPrice.length === 1 && noPrice[0].description === "Siargao 4D3N" && noPrice[0].unitPrice === undefined,
     JSON.stringify(noPrice)
   );
 
@@ -438,7 +468,7 @@ const WITH_SCHEDULE = {
 };
 
 function checkInstallments(): void {
-  const t = computeSoaTotals(WITH_SCHEDULE);
+  const t = computeSoaTotals({ ...WITH_SCHEDULE, payments: SAMPLE_PAYMENTS });
   const progress = applyPaymentsToInstallments(WITH_SCHEDULE.installments, 7000);
   record(
     "payments are applied to the earliest installment first",
@@ -473,9 +503,9 @@ function checkInstallments(): void {
   const row = soaValuesToRow(WITH_SCHEDULE);
   const stored = row.installments as Array<{ dueDate: string }>;
   record(
-    "installments are stored by due date with the next due date computed",
-    stored[0].dueDate === "2026-11-01" && row.next_due_date === "2026-12-15",
-    JSON.stringify({ stored, next: row.next_due_date })
+    "installments are stored by due date",
+    stored[0].dueDate === "2026-11-01",
+    JSON.stringify({ stored })
   );
 
   const short = {
@@ -487,17 +517,6 @@ function checkInstallments(): void {
     soaFormSchema.safeParse(WITH_SCHEDULE).success && !soaFormSchema.safeParse(short).success,
     "checked"
   );
-
-  const prev = previousSoaValuesToRow(PREVIOUS);
-  const prevPaid = previousSoaValuesToRow({
-    ...PREVIOUS,
-    payments: [{ date: "2025-08-05", amount: PREVIOUS.totalAmount }],
-  });
-  record(
-    "a previous SOA's next due date is its due date while unpaid",
-    prev.next_due_date === "2025-09-01" && prevPaid.next_due_date === null,
-    JSON.stringify({ prev: prev.next_due_date, paid: prevPaid.next_due_date })
-  );
 }
 
 async function checkPdf(outPath: string | undefined): Promise<void> {
@@ -508,6 +527,7 @@ async function checkPdf(outPath: string | undefined): Promise<void> {
       quoteNo: "TSQ-000012",
       values: {
         ...WITH_SCHEDULE,
+        payments: SAMPLE_PAYMENTS,
         travelStart: "2026-12-10",
         travelEnd: "2026-12-12",
         taxes: [],
@@ -522,13 +542,14 @@ async function checkPdf(outPath: string | undefined): Promise<void> {
 
 function checkFees(): void {
   // Subtotal 2,000; 10% discount = 200; after discounts 1,800; VAT 12% = 216.
-  // Fees after taxes, untaxed: fixed 500 + 150 x 3 pax + 3% of 1,800 (54).
+  // Fees after taxes, untaxed: fixed 500 + 150 x 3 pax + 3% of 1,800 (54),
+  // then a 100 service charge.
   const values = {
     ...SAMPLE,
     pax: 3,
-    lineItems: [{ description: "Tour", quantity: 2, unitPrice: 1000 }],
+    serviceCharge: 100,
+    lineItems: [{ section: "inclusion" as const, kind: "item" as const, priced: true, description: "Tour", quantity: 2, unitPrice: 1000 }],
     discounts: [{ source: "discount" as const, label: "Promo", type: "percent" as const, value: 10 }],
-    payments: [],
     installments: [],
     taxes: [{ taxId: "vat", name: "VAT", rate: 12 }],
     fees: [
@@ -543,20 +564,20 @@ function checkFees(): void {
     t.totalTax === 216 &&
       JSON.stringify(t.feeAmounts) === JSON.stringify([500, 450, 54]) &&
       t.totalFee === 1004 &&
-      t.total === 3020,
+      t.total === 3120,
     JSON.stringify({ tax: t.totalTax, fees: t.feeAmounts, total: t.total })
   );
 
   const row = soaValuesToRow(values);
   record(
-    "stored parts add up: total = subtotal - discount + tax + fee",
+    "stored parts add up: subtotal includes fees and service charge",
     row.fee_amount === 1004 &&
+      row.subtotal_amount === 3104 &&
       Math.round(Number(row.subtotal_amount) * 100) -
         Math.round(Number(row.discount_amount) * 100) +
-        Math.round(Number(row.tax_amount) * 100) +
-        Math.round(Number(row.fee_amount) * 100) ===
+        Math.round(Number(row.tax_amount) * 100) ===
         Math.round(Number(row.total_amount) * 100),
-    JSON.stringify({ f: row.fee_amount, total: row.total_amount })
+    JSON.stringify({ s: row.subtotal_amount, f: row.fee_amount, total: row.total_amount })
   );
 
   const back = soaRowToFormValues(row as unknown as SoaContentRow);
@@ -638,8 +659,7 @@ async function main(): Promise<void> {
   checkTaxes();
   checkFees();
   checkUsdPoster();
-  checkPaymentIds();
-  checkPaymentPurpose();
+  checkReceipts();
   checkAmountInWords();
   checkCosts();
   await checkReceiptPdf();

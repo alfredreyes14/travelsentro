@@ -14,35 +14,33 @@ test("an SOA with VAT is confirmed, costed, receipted and shows on the dashboard
   const billTo = unique("Sales E2E");
   const departure = manilaDay(10);
 
-  // --- Create: booking details, a line item, VAT and a GCash payment --------
+  // --- Create: booking details, a line item and VAT ---------------------------
   await page.goto("/admin/soa/new");
   await page.getByLabel("Bill to", { exact: true }).fill(billTo);
   await page.getByRole("combobox", { name: "Service" }).click();
   await page.getByRole("option", { name: "Tour Package" }).click();
   await page.getByLabel("Departure (optional)").fill(departure);
   await page.getByLabel("Pax (optional)").fill("2");
-  await page.getByLabel("Description").first().fill("Coron 3D2N – Adult");
+  // Exact: the SOA itself also has a "Description (optional)" field.
+  await page.getByLabel("Description", { exact: true }).first().fill("Coron 3D2N – Adult");
   await page.getByLabel("Qty").first().fill("2");
   await page.getByLabel("Unit price").first().fill("10000");
   await page.getByRole("checkbox", { name: "Add VAT (12%)" }).click();
 
-  await page.getByRole("button", { name: "Add payment" }).click();
-  await page.getByLabel("Amount").last().fill("5000");
-  await page.getByRole("combobox", { name: "Method" }).click();
-  await page.getByRole("option", { name: "GCash" }).click();
-  await page.getByLabel("Reference (optional)").fill("GC-123");
+  // Payments aren't typed on the SOA: they are receipts, made after it exists.
+  await expect(page.getByText("Create the statement first.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add payment" })).toHaveCount(0);
 
-  // 20,000 + 12% VAT = 22,400; less 5,000 paid.
+  // 20,000 + 12% VAT = 22,400.
   await expect(page.getByText("Add: VAT (12%)")).toBeVisible();
-  await expect(page.getByText("₱22,400.00")).toBeVisible();
-  await expect(page.getByText("₱17,400.00")).toBeVisible();
+  await expect(page.getByText("₱22,400.00").first()).toBeVisible();
 
   await page.getByRole("button", { name: "Create Statement" }).click();
   await page.waitForURL(/\/admin\/soa\/[0-9a-f-]{36}$/);
 
   const { data: soa } = await db()
     .from("statements")
-    .select("id, soa_no, status, subtotal_amount, tax_amount, total_amount, amount_paid, payments, taxes, service_type, travel_start, pax")
+    .select("id, soa_no, status, subtotal_amount, tax_amount, total_amount, amount_paid, taxes, service_type, travel_start, pax")
     .eq("bill_to_name", billTo)
     .single();
   expect(soa).toMatchObject({
@@ -50,15 +48,12 @@ test("an SOA with VAT is confirmed, costed, receipted and shows on the dashboard
     subtotal_amount: 20000,
     tax_amount: 2400,
     total_amount: 22400,
-    amount_paid: 5000,
+    amount_paid: 0,
     service_type: "tour_package",
     travel_start: departure,
     pax: 2,
   });
   expect(soa!.taxes).toEqual([expect.objectContaining({ name: "VAT", rate: 12 })]);
-  const [payment] = soa!.payments as Array<{ id: string; method: string; reference: string }>;
-  expect(payment).toMatchObject({ method: "gcash", reference: "GC-123" });
-  expect(payment.id).toBeTruthy();
 
   // --- Confirm ---------------------------------------------------------------
   await page.getByRole("button", { name: "Confirm booking" }).click();
@@ -80,17 +75,45 @@ test("an SOA with VAT is confirmed, costed, receipted and shows on the dashboard
     .single();
   expect(cost?.total_cost).toBe(15000);
 
-  // --- Receipt for the payment -------------------------------------------------
-  await page.getByRole("button", { name: "Send receipt" }).click();
+  // --- A GCash downpayment, as a receipt for this SOA ----------------------------
+  await page.getByRole("button", { name: "New receipt for this SOA" }).click();
+  await page.waitForURL(/\/admin\/receipts\/new\?soa=/);
+  await expect(page.getByText(`${soa!.soa_no} total amount`)).toBeVisible();
+  await page.getByLabel("Amount").fill("5000");
+  await page.getByRole("combobox", { name: "Method" }).click();
+  await page.getByRole("option", { name: "GCash" }).click();
+  await page.getByLabel("Reference (optional)").fill("GC-123");
+  // 22,400 less 5,000.
+  await expect(page.getByText("₱17,400.00")).toBeVisible();
+  await page.getByRole("button", { name: "Create Receipt" }).click();
+  await page.waitForURL(/\/admin\/receipts\/[0-9a-f-]{36}$/);
+
+  const { data: receipt } = await db()
+    .from("receipts")
+    .select("receipt_no, receipt_date, amount, method, reference")
+    .eq("statement_id", soa!.id)
+    .single();
+  const year = manilaDay().slice(0, 4);
+  expect(receipt).toMatchObject({ receipt_date: manilaDay(), amount: 5000, method: "gcash", reference: "GC-123" });
+  expect(receipt!.receipt_no).toMatch(new RegExp(`^${year}-\\d{6}$`));
+  const { data: paid } = await db().from("statements").select("amount_paid, balance").eq("id", soa!.id).single();
+  expect(paid).toEqual({ amount_paid: 5000, balance: 17400 });
+
+  await page.getByRole("button", { name: "Email" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("To").fill("customer@example.com");
   await dialog.getByRole("button", { name: "Send receipt" }).click();
-  await expect(page.getByText(/Receipt AR-\d{6} sent to customer@example.com/)).toBeVisible();
+  await expect(page.getByText(`Receipt ${receipt!.receipt_no} sent to customer@example.com.`)).toBeVisible();
 
   const sent = (await mockRequests()).filter((r) => r.path === "/resend/emails");
   const receiptEmail = sent.at(-1)?.body as { subject: string; attachments: Array<{ filename: string }> };
-  expect(receiptEmail.subject).toMatch(/^Acknowledgement Receipt AR-\d{6}/);
-  expect(receiptEmail.attachments[0].filename).toMatch(/^AR-\d{6}\.pdf$/);
+  expect(receiptEmail.subject).toBe(`Acknowledgement Receipt ${receipt!.receipt_no} – TravelSentro`);
+  expect(receiptEmail.attachments[0].filename).toBe(`AR-${receipt!.receipt_no}.pdf`);
+
+  // The SOA lists it as its payment.
+  await page.goto(`/admin/soa/${soa!.id}`);
+  await expect(page.getByRole("link", { name: receipt!.receipt_no })).toBeVisible();
+  await expect(page.getByText("₱17,400.00").first()).toBeVisible();
 
   // --- Dashboard ------------------------------------------------------------------
   await page.goto("/admin/dashboard");
@@ -108,6 +131,8 @@ test("an SOA with VAT is confirmed, costed, receipted and shows on the dashboard
     page.locator("[data-slot='card']").filter({ hasText: "Departing in the next 30 days" }).getByRole("link", { name: soa!.soa_no })
   ).toHaveCount(0);
 
+  // Receipts first: an SOA with receipts can't be removed.
+  await db().from("receipts").delete().eq("statement_id", soa!.id);
   await db().from("statements").delete().eq("id", soa!.id);
 });
 

@@ -4,23 +4,15 @@ import { expect, test, type Page } from "@playwright/test";
 import { db, mockRequests, resetMock, unique } from "./helpers";
 
 /**
- * Acknowledgement Receipts: one per payment, showing only that payment
- * (never the SOA total or balance), on half a short bond sheet.
+ * Acknowledgement Receipts (ARs) are their own records: made in the
+ * Receipts module, each for one SOA, numbered <year>-000001. A receipt
+ * shows only its own payment (never the SOA total or balance), on half a
+ * short bond sheet; the SOA counts its receipts as paid.
  */
-
-type Payment = {
-  id: string;
-  date: string;
-  amount: number;
-  method?: string;
-  reference?: string;
-  purpose?: string;
-};
 
 const DAY = "2026-11-02";
 
-async function addSoa(o: { name: string; total: number; payments: Payment[]; previous?: boolean }) {
-  const paid = o.payments.reduce((sum, p) => sum + Math.round(p.amount * 100), 0) / 100;
+async function addSoa(o: { name: string; total: number; previous?: boolean }) {
   const { data, error } = await db()
     .from("statements")
     .insert({
@@ -29,8 +21,6 @@ async function addSoa(o: { name: string; total: number; payments: Payment[]; pre
       issue_date: DAY,
       subtotal_amount: o.total,
       total_amount: o.total,
-      payments: o.payments,
-      amount_paid: paid,
       ...(o.previous
         ? { kind: "previous", original_no: "OLD-2025-0142" }
         : {
@@ -44,9 +34,39 @@ async function addSoa(o: { name: string; total: number; payments: Payment[]; pre
   return data as { id: string; soa_no: string };
 }
 
-async function storedPayments(id: string): Promise<Payment[]> {
-  const { data } = await db().from("statements").select("payments").eq("id", id).single();
-  return data!.payments as Payment[];
+async function addReceipt(
+  statementId: string,
+  o: { amount: number; date?: string; method?: string; reference?: string; purpose?: string }
+) {
+  const { data, error } = await db()
+    .from("receipts")
+    .insert({
+      statement_id: statementId,
+      receipt_date: o.date ?? DAY,
+      amount: o.amount,
+      method: o.method ?? null,
+      reference: o.reference ?? null,
+      purpose: o.purpose ?? null,
+    })
+    .select("id, receipt_no")
+    .single();
+  if (error) throw error;
+  return data as { id: string; receipt_no: string };
+}
+
+async function paid(statementId: string) {
+  const { data } = await db()
+    .from("statements")
+    .select("amount_paid, balance")
+    .eq("id", statementId)
+    .single();
+  return data;
+}
+
+/** Receipts first: an SOA with receipts can't be deleted. */
+async function cleanUp(...statementIds: string[]) {
+  await db().from("receipts").delete().in("statement_id", statementIds);
+  await db().from("statements").delete().in("id", statementIds);
 }
 
 /** WinAnsi bytes as text; only the en dash differs from Latin-1 in what we print. */
@@ -99,50 +119,59 @@ async function receiptEmailCount(): Promise<number> {
   return (await mockRequests()).filter((r) => r.path === "/resend/emails").length;
 }
 
-/**
- * Sends (or resends) the receipt for the payment at `index`. Returns its
- * number, read from the email (an earlier send's toast may still be up).
- */
-async function sendReceipt(page: Page, index: number): Promise<string> {
+/** Emails the receipt open on the page; returns the sent PDF. */
+async function emailReceipt(page: Page, receiptNo: string) {
   const before = await receiptEmailCount();
-  await page.getByRole("button", { name: /^(Send|Resend) receipt$/ }).nth(index).click();
+  await page.getByRole("button", { name: "Email" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("To").fill("customer@example.com");
   await dialog.getByRole("button", { name: "Send receipt" }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(receiptEmailCount).toBe(before + 1);
-  const { subject } = await lastReceipt();
-  const receiptNo = subject.match(/AR-\d{6}/)![0];
   await expect(page.getByText(`Receipt ${receiptNo} sent to customer@example.com.`).first()).toBeVisible();
-  return receiptNo;
+  return lastReceipt();
 }
 
-test("a receipt shows only the amount paid, in figures and words, with what it was for", async ({ page }) => {
+async function pickSoa(page: Page, soaNo: string) {
+  await page.getByPlaceholder("Search by SOA no. or name...").fill(soaNo);
+  await page.getByRole("option", { name: new RegExp(`^${soaNo} ·`) }).click();
+}
+
+test("a receipt is made in the Receipts module for an SOA, and shows only the amount paid", async ({ page }) => {
   await resetMock();
-  const soa = await addSoa({
-    name: unique("AR Only Paid"),
-    total: 100000,
-    payments: [{ id: "p1", date: DAY, amount: 10000, method: "gcash", reference: "GC-555" }],
-  });
+  const soa = await addSoa({ name: unique("AR Only Paid"), total: 100000 });
 
-  // "For" is typed on the SOA, trimmed when saved.
-  await page.goto(`/admin/soa/${soa.id}`);
+  await page.goto("/admin/receipts/new");
+  await pickSoa(page, soa.soa_no);
+  await page.getByLabel("Date received").fill(DAY);
+  await page.getByLabel("Amount").fill("10000");
+  await page.getByRole("combobox", { name: "Method" }).click();
+  await page.getByRole("option", { name: "GCash" }).click();
+  await page.getByLabel("Reference (optional)").fill("GC-555");
   await page.getByLabel("For (optional)").fill("  Downpayment – Boracay 3D2N  ");
-  await expect(page.getByText("Save to send a receipt")).toBeVisible();
-  await page.getByRole("button", { name: "Save Changes" }).click();
-  await expect(page.getByText("Save to send a receipt")).toHaveCount(0);
-  expect((await storedPayments(soa.id))[0]).toMatchObject({ purpose: "Downpayment – Boracay 3D2N" });
+  // 100,000 less this 10,000.
+  await expect(page.getByText("₱90,000.00")).toBeVisible();
+  await page.getByRole("button", { name: "Create Receipt" }).click();
+  await page.waitForURL(/\/admin\/receipts\/[0-9a-f-]{36}$/);
 
-  const receiptNo = await sendReceipt(page, 0);
-  const pdf = await lastReceipt();
-  expect(pdf.subject).toBe(`Acknowledgement Receipt ${receiptNo} – TravelSentro`);
-  expect(pdf.filename).toBe(`${receiptNo}.pdf`);
+  const { data: receipt } = await db()
+    .from("receipts")
+    .select("receipt_no, purpose, method, reference")
+    .eq("statement_id", soa.id)
+    .single();
+  expect(receipt).toMatchObject({ purpose: "Downpayment – Boracay 3D2N", method: "gcash", reference: "GC-555" });
+  expect(receipt!.receipt_no).toMatch(/^2026-\d{6}$/);
+  expect(await paid(soa.id)).toEqual({ amount_paid: 10000, balance: 90000 });
+
+  const pdf = await emailReceipt(page, receipt!.receipt_no);
+  expect(pdf.subject).toBe(`Acknowledgement Receipt ${receipt!.receipt_no} – TravelSentro`);
+  expect(pdf.filename).toBe(`AR-${receipt!.receipt_no}.pdf`);
 
   // Half a short bond sheet, landscape, one page.
   expect(pdf).toMatchObject({ pages: 1, width: 612, height: 396 });
 
   expect(pdf.text).toContain("ACKNOWLEDGEMENT RECEIPT");
-  expect(pdf.text).toContain(receiptNo);
+  expect(pdf.text).toContain(receipt!.receipt_no);
   expect(pdf.text).toContain(soa.soa_no);
   expect(pdf.text).toContain("AMOUNT RECEIVED");
   expect(pdf.text).toContain("PHP 10,000.00");
@@ -155,84 +184,181 @@ test("a receipt shows only the amount paid, in figures and words, with what it w
   expect(pdf.text).not.toContain("100,000");
   expect(pdf.text).not.toContain("90,000");
 
-  await db().from("statements").delete().eq("id", soa.id);
+  await cleanUp(soa.id);
 });
 
-test("a bare payment's receipt has no For or Paid by line, and centavos print as /100", async ({ page }) => {
+test("a bare receipt has no For or Paid by line, and centavos print as /100", async ({ page }) => {
   await resetMock();
-  const soa = await addSoa({
-    name: unique("AR Bare"),
-    total: 50000,
-    payments: [{ id: "p1", date: DAY, amount: 10500.5 }],
-  });
+  const soa = await addSoa({ name: unique("AR Bare"), total: 50000 });
+  const receipt = await addReceipt(soa.id, { amount: 10500.5 });
 
-  // Spaces only: nothing is saved.
-  await page.goto(`/admin/soa/${soa.id}`);
-  await page.getByLabel("For (optional)").fill("     ");
-  await page.getByRole("button", { name: "Save Changes" }).click();
-  await expect(page.getByText("Save to send a receipt")).toHaveCount(0);
-  expect((await storedPayments(soa.id))[0]).not.toHaveProperty("purpose");
-
-  await sendReceipt(page, 0);
-  const pdf = await lastReceipt();
+  await page.goto(`/admin/receipts/${receipt.id}`);
+  const pdf = await emailReceipt(page, receipt.receipt_no);
   expect(pdf.text).toContain("PHP 10,500.50");
   expect(pdf.text).toContain("Ten Thousand Five Hundred Pesos and 50/100 Only");
   expect(pdf.text).not.toMatch(/^For$/m);
   expect(pdf.text).not.toContain("Paid by");
 
-  await db().from("statements").delete().eq("id", soa.id);
+  await cleanUp(soa.id);
 });
 
-test("each payment gets its own receipt, and a resend keeps the number but shows the edited For", async ({ page }) => {
-  await resetMock();
-  const soa = await addSoa({
-    name: unique("AR Two Payments"),
-    total: 100000,
-    payments: [
-      { id: "p1", date: DAY, amount: 10000, purpose: "Downpayment" },
-      { id: "p2", date: "2026-11-20", amount: 40000, method: "bank_transfer", purpose: "Second payment" },
-    ],
-  });
-  await page.goto(`/admin/soa/${soa.id}`);
+test("receipt numbers start with the year, count up, and restart each year", async () => {
+  // A year no other test uses, so its numbers start at 000001.
+  const year = 2100 + Math.floor(Math.random() * 800);
+  const soa = await addSoa({ name: unique("AR Numbering"), total: 1000 });
 
-  const first = await sendReceipt(page, 0);
-  expect((await lastReceipt()).text).toContain("PHP 10,000.00");
-  const second = await sendReceipt(page, 1);
-  const secondPdf = await lastReceipt();
-  expect(second).not.toBe(first);
-  expect(secondPdf.text).toContain("PHP 40,000.00");
-  expect(secondPdf.text).toContain("Forty Thousand Pesos Only");
-  expect(secondPdf.text).toContain("Second payment");
-  // Two payments in, still no running total or balance.
-  expect(secondPdf.text).not.toContain("50,000");
-  expect(secondPdf.text).not.toContain("60,000");
+  const first = await addReceipt(soa.id, { amount: 1, date: `${year}-03-01` });
+  const second = await addReceipt(soa.id, { amount: 2, date: `${year}-12-31` });
+  const nextYear = await addReceipt(soa.id, { amount: 3, date: `${year + 1}-01-01` });
+  expect([first.receipt_no, second.receipt_no, nextYear.receipt_no]).toEqual([
+    `${year}-000001`,
+    `${year}-000002`,
+    `${year + 1}-000001`,
+  ]);
+  expect(await paid(soa.id)).toEqual({ amount_paid: 6, balance: 994 });
 
-  // Edit the first payment's For, save, resend: same number, new text.
-  await page.getByLabel("For (optional)").first().fill("Downpayment – Boracay 3D2N");
+  // The number is for its year: the date can move within it, not out of it.
+  const within = await db().from("receipts").update({ receipt_date: `${year}-06-30` }).eq("id", first.id);
+  expect(within.error).toBeNull();
+  const out = await db().from("receipts").update({ receipt_date: `${year + 1}-01-02` }).eq("id", first.id);
+  expect(out.error?.message).toContain(`receipt date must stay in ${year}`);
+  const renumber = await db().from("receipts").update({ receipt_no: "X" }).eq("id", first.id).select("receipt_no").single();
+  expect(renumber.data?.receipt_no).toBe(`${year}-000001`);
+
+  await cleanUp(soa.id);
+});
+
+test("an AR is linked to an SOA from the SOA maker, moving it off its old SOA", async ({ page }) => {
+  const from = await addSoa({ name: unique("AR Link From"), total: 10000 });
+  const to = await addSoa({ name: unique("AR Link To"), total: 20000 });
+  const receipt = await addReceipt(from.id, { amount: 3000, purpose: "Downpayment" });
+  expect(await paid(from.id)).toEqual({ amount_paid: 3000, balance: 7000 });
+
+  await page.goto(`/admin/soa/${to.id}`);
+  await expect(page.getByText("No receipts for this statement yet.")).toBeVisible();
+  await page.getByPlaceholder("Search by receipt no., SOA or name...").fill(receipt.receipt_no);
+  await page.getByRole("option", { name: new RegExp(`^${receipt.receipt_no} ·`) }).click();
+  await expect(page.getByText(`${receipt.receipt_no} moves from ${from.soa_no} to this statement`)).toBeVisible();
+  await page.getByRole("button", { name: "Link", exact: true }).click();
+  await expect(page.getByText(`Receipt ${receipt.receipt_no} linked to this statement.`)).toBeVisible();
+  await expect(page.getByRole("link", { name: receipt.receipt_no })).toBeVisible();
+  // 20,000 less 3,000, in the summary.
+  await expect(page.getByText("₱17,000.00")).toBeVisible();
+
+  expect(await paid(to.id)).toEqual({ amount_paid: 3000, balance: 17000 });
+  expect(await paid(from.id)).toEqual({ amount_paid: 0, balance: 10000 });
+
+  // And back again from the receipt's own page.
+  await page.goto(`/admin/receipts/${receipt.id}`);
+  await page.getByPlaceholder("Search by SOA no. or name...").clear();
+  await pickSoa(page, from.soa_no);
+  await expect(page.getByText(`Saving moves this payment to ${from.soa_no}.`)).toBeVisible();
   await page.getByRole("button", { name: "Save Changes" }).click();
-  await expect(page.getByText("Save to send a receipt")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Resend receipt" })).toHaveCount(2);
-  const resent = await sendReceipt(page, 0);
-  expect(resent).toBe(first);
-  const resentPdf = await lastReceipt();
-  expect(resentPdf.text).toContain("Downpayment – Boracay 3D2N");
-  expect(resentPdf.text).toContain("PHP 10,000.00");
+  await expect(page.getByText(`Receipt ${receipt.receipt_no} saved.`)).toBeVisible();
+  expect(await paid(from.id)).toEqual({ amount_paid: 3000, balance: 7000 });
+  expect(await paid(to.id)).toEqual({ amount_paid: 0, balance: 20000 });
 
-  await db().from("statements").delete().eq("id", soa.id);
+  await cleanUp(from.id, to.id);
+});
+
+test("an SOA with receipts can't be deleted until they are moved or deleted", async ({ page }) => {
+  const name = unique("AR Keep SOA");
+  const soa = await addSoa({ name, total: 1000 });
+  await addReceipt(soa.id, { amount: 100 });
+
+  await page.goto("/admin/soa");
+  await page.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("This statement has acknowledgement receipts.").first()).toBeVisible();
+  const { data } = await db().from("statements").select("id, deleted_at").eq("id", soa.id);
+  expect(data).toEqual([{ id: soa.id, deleted_at: null }]);
+
+  await cleanUp(soa.id);
+});
+
+test("deleting a receipt or an SOA is a soft delete: kept on record, read-only, and restorable", async ({ page }) => {
+  const name = unique("AR Soft Delete");
+  const soa = await addSoa({ name, total: 1000 });
+  const receipt = await addReceipt(soa.id, { amount: 400 });
+
+  // Delete the receipt: it stays in the database but stops counting.
+  await page.goto("/admin/receipts");
+  await page.getByRole("row").filter({ hasText: receipt.receipt_no }).getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText(`Receipt ${receipt.receipt_no} deleted.`)).toBeVisible();
+  const { data: deletedReceipt } = await db().from("receipts").select("deleted_at, deleted_by").eq("id", receipt.id).single();
+  expect(deletedReceipt!.deleted_at).not.toBeNull();
+  expect(deletedReceipt!.deleted_by).not.toBeNull();
+  expect(await paid(soa.id)).toEqual({ amount_paid: 0, balance: 1000 });
+  await expect(page.getByRole("row").filter({ hasText: receipt.receipt_no })).toHaveCount(0);
+
+  // Now the SOA can be deleted too.
+  await page.goto("/admin/soa");
+  await page.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText(`${soa.soa_no} deleted.`)).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: name })).toHaveCount(0);
+  const { data: deletedSoa } = await db().from("statements").select("deleted_at").eq("id", soa.id).single();
+  expect(deletedSoa!.deleted_at).not.toBeNull();
+
+  // A deleted SOA opens read-only.
+  await page.goto(`/admin/soa/${soa.id}`);
+  await expect(page.getByText(/^Deleted .+/).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save Changes" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Confirm booking" })).toHaveCount(0);
+
+  // Its receipt can't come back before the SOA does.
+  await page.goto(`/admin/receipts/${receipt.id}`);
+  await expect(page.getByRole("button", { name: "Save Changes" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Email" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByText("Its statement is deleted. Restore the statement first.")).toBeVisible();
+
+  // Restore the SOA from the Deleted filter, then the receipt.
+  await page.goto("/admin/soa");
+  await page.getByRole("button", { name: /^Deleted \(\d+\)$/ }).click();
+  await page.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByText(`${soa.soa_no} restored.`)).toBeVisible();
+
+  await page.goto("/admin/receipts");
+  await page.getByRole("button", { name: /^Deleted \(\d+\)$/ }).click();
+  await page.getByRole("row").filter({ hasText: receipt.receipt_no }).getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByText(`Receipt ${receipt.receipt_no} restored.`)).toBeVisible();
+
+  const { data: restored } = await db().from("receipts").select("deleted_at, deleted_by").eq("id", receipt.id).single();
+  expect(restored).toEqual({ deleted_at: null, deleted_by: null });
+  expect(await paid(soa.id)).toEqual({ amount_paid: 400, balance: 600 });
+
+  await cleanUp(soa.id);
+});
+
+test("the SOA PDF lists its receipts as payments", async ({ page }) => {
+  const soa = await addSoa({ name: unique("AR On SOA"), total: 30000 });
+  const a = await addReceipt(soa.id, { amount: 5000, date: "2026-11-01", method: "gcash" });
+  const b = await addReceipt(soa.id, { amount: 2500, date: "2026-11-03" });
+
+  const response = await page.request.get(`/admin/soa/${soa.id}/pdf`);
+  expect(response.ok()).toBe(true);
+  const pdf = readPdf(Buffer.from(await response.body()));
+  // "AR" and its number are joined by a non-breaking space so they never wrap apart.
+  const text = pdf.text.replace(/\u00A0/g, " ");
+  expect(text).toContain("PAYMENTS RECEIVED");
+  expect(text).toContain(`November 1, 2026 · AR ${a.receipt_no} · GCash`);
+  expect(text).toContain(`November 3, 2026 · AR ${b.receipt_no}`);
+  expect(text).toContain("PHP 22,500.00");
+
+  await cleanUp(soa.id);
 });
 
 test("the For field stops at 200 characters", async ({ page }) => {
-  const soa = await addSoa({
-    name: unique("AR Long For"),
-    total: 1000,
-    payments: [{ id: "p1", date: DAY, amount: 100 }],
-  });
-  await page.goto(`/admin/soa/${soa.id}`);
+  // The form only shows when there is an SOA to make a receipt for.
+  const soa = await addSoa({ name: unique("AR Long For"), total: 1000 });
+  await page.goto(`/admin/receipts/new?soa=${soa.id}`);
   const field = page.getByLabel("For (optional)");
   await field.fill("x".repeat(250));
   await expect(field).toHaveValue("x".repeat(200));
 
-  await db().from("statements").delete().eq("id", soa.id);
+  await cleanUp(soa.id);
 });
 
 test("a previous SOA's receipt shows its original number, and a long receipt still fits one page", async ({ page }) => {
@@ -244,21 +370,16 @@ test("a previous SOA's receipt shows its original number, and a long receipt sti
     name: unique("AR Previous ABC Corporation Travel Department"),
     total: 2500000,
     previous: true,
-    payments: [
-      {
-        id: "p1",
-        date: DAY,
-        amount: 1234567.89,
-        method: "bank_transfer",
-        reference: "BDO-REF-998877665544",
-        purpose: longFor,
-      },
-    ],
   });
-  await page.goto(`/admin/soa/${soa.id}`);
-  await sendReceipt(page, 0);
+  const receipt = await addReceipt(soa.id, {
+    amount: 1234567.89,
+    method: "bank_transfer",
+    reference: "BDO-REF-998877665544",
+    purpose: longFor,
+  });
 
-  const pdf = await lastReceipt();
+  await page.goto(`/admin/receipts/${receipt.id}`);
+  const pdf = await emailReceipt(page, receipt.receipt_no);
   expect(pdf).toMatchObject({ pages: 1, width: 612, height: 396 });
   expect(pdf.text).toContain("OLD-2025-0142");
   expect(pdf.text).toContain("PHP 1,234,567.89");
@@ -271,5 +392,5 @@ test("a previous SOA's receipt shows its original number, and a long receipt sti
   expect(pdf.text).not.toContain("2,500,000");
   expect(pdf.text).not.toMatch(/BALANCE/);
 
-  await db().from("statements").delete().eq("id", soa.id);
+  await cleanUp(soa.id);
 });

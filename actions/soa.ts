@@ -27,26 +27,20 @@ import {
   sanitizeFileName,
 } from "@/lib/crm/documents";
 import { FROM_EMAIL, resend } from "@/lib/resend";
-import { fetchSoaForPdf, renderReceiptPdf } from "@/lib/pdf/soa-pdf";
+import { fetchSoaForPdf } from "@/lib/pdf/soa-pdf";
 import { buildSoaAttachment } from "@/lib/soa/attachment";
 import { SOA_FILE_PREFIX, isSoaFileKey, type SoaFileChange } from "@/lib/soa/files";
-import {
-  previousSoaValuesToRow,
-  soaValuesToRow,
-  statementToPrintValues,
-} from "@/lib/soa/soa-row";
-import {
-  receiptEmailSchema,
-  soaEmailSchema,
-  type ReceiptEmailValues,
-  type SoaEmailValues,
-} from "@/lib/soa/email-schema";
+import { previousSoaValuesToRow, soaValuesToRow } from "@/lib/soa/soa-row";
+import { soaEmailSchema, type SoaEmailValues } from "@/lib/soa/email-schema";
 import {
   deletePrivateObject,
   headObject,
   presignUpload,
 } from "@/lib/storage/r2-private";
 import { getSiteOrigin } from "@/actions/auth";
+import { loadQuotePrefill } from "@/lib/soa/quote-prefill";
+import { loadActivePaymentOptions } from "@/lib/payment-options/load";
+import type { SoaQuotePrefill } from "@/lib/soa/quote-mapping";
 import { logError } from "@/lib/log";
 
 const GENERIC_ERROR_MESSAGE =
@@ -56,7 +50,7 @@ const INVALID_MESSAGE =
 const UPLOAD_ERROR_MESSAGE =
   "Something went wrong uploading that file. Please try again.";
 const SEND_ERROR_MESSAGE = "Couldn't send the email. Please try again.";
-const GONE_MESSAGE = "That statement no longer exists.";
+const GONE_MESSAGE = "That statement no longer exists or was deleted.";
 
 const idSchema = z.uuid();
 
@@ -65,6 +59,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 /** Every contact page can show SOAs, so any link change refreshes them all. */
 function revalidateSoa(id?: string) {
   revalidatePath("/admin/soa");
+  revalidatePath("/admin/receipts", "layout");
   if (id) revalidatePath(`/admin/soa/${id}`);
   revalidatePath("/admin/crm/[id]", "page");
 }
@@ -167,6 +162,33 @@ async function verifyUploadedFile(
       file_size_bytes: stored.size,
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Quote -> SOA
+// ---------------------------------------------------------------------------
+
+/**
+ * The SOA fields a linked quote fills in (description, travel dates,
+ * package, line items...). pax sets the quantity of the package line.
+ */
+export async function getSoaQuotePrefill(
+  quoteId: string,
+  pax?: number
+): Promise<(ActionResult & { prefill?: SoaQuotePrefill })> {
+  await requireModule("soa", ["create", "update"]);
+  if (!idSchema.safeParse(quoteId).success) {
+    return { ok: false, error: "That quote no longer exists." };
+  }
+  const safePax =
+    typeof pax === "number" && Number.isInteger(pax) && pax > 0 && pax < 10000 ? pax : undefined;
+
+  const supabase = await createClient();
+  const prefill = await loadQuotePrefill(supabase, quoteId, safePax);
+  if (!prefill) {
+    return { ok: false, error: "Couldn't read that quote. Please fill in the SOA by hand." };
+  }
+  return { ok: true, prefill };
 }
 
 // ---------------------------------------------------------------------------
@@ -344,6 +366,7 @@ export async function updateSoa(
     .select("taxes, fees")
     .eq("id", id)
     .eq("kind", "generated")
+    .is("deleted_at", null)
     .maybeSingle();
   if (currentError) {
     logError("updateSoa read failed", currentError);
@@ -364,6 +387,7 @@ export async function updateSoa(
     .update({ ...soaValuesToRow(prepared.values), updated_at: new Date().toISOString() })
     .eq("id", id)
     .eq("kind", "generated")
+    .is("deleted_at", null)
     .select("id");
 
   if (error) {
@@ -426,6 +450,7 @@ export async function updatePreviousSoa(
     .select("file_storage_key")
     .eq("id", id)
     .eq("kind", "previous")
+    .is("deleted_at", null)
     .maybeSingle();
   if (currentError) {
     logError("updatePreviousSoa read failed", currentError);
@@ -449,7 +474,8 @@ export async function updatePreviousSoa(
       ...(filePatch ?? {}),
       updated_at: new Date().toISOString(),
     })
-    .eq("id", id);
+    .eq("id", id)
+    .is("deleted_at", null);
 
   if (error) {
     logError("updatePreviousSoa failed", error);
@@ -466,16 +492,31 @@ export async function updatePreviousSoa(
   return { ok: true };
 }
 
+/**
+ * Soft delete: the SOA is kept (with its number, file and history) and
+ * hidden from the lists and sales reports. It can be restored. An SOA
+ * with active receipts can't be deleted (database rule).
+ */
 export async function deleteSoa(id: string): Promise<ActionResult> {
   await requireModule("soa", "delete");
+
+  if (!idSchema.safeParse(id).success) return { ok: false, error: INVALID_MESSAGE };
 
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("statements")
-    .delete()
+    .update({ deleted_at: new Date().toISOString() })
     .eq("id", id)
-    .select("file_storage_key");
+    .is("deleted_at", null)
+    .select("id");
 
+  if (error?.hint === "statement_has_receipts") {
+    return {
+      ok: false,
+      error:
+        "This statement has acknowledgement receipts. Move them to another statement or delete them first.",
+    };
+  }
   if (error) {
     logError("deleteSoa failed", error);
     return {
@@ -483,11 +524,39 @@ export async function deleteSoa(id: string): Promise<ActionResult> {
       error: "Something went wrong deleting that statement. Please try again.",
     };
   }
+  if (!data || data.length === 0) {
+    return { ok: false, error: "That statement was already deleted. Refresh the page." };
+  }
 
-  const key = data?.[0]?.file_storage_key;
-  if (key) await removeStored(key);
+  revalidateSoa(id);
+  revalidatePath("/admin/dashboard");
+  return { ok: true };
+}
 
-  revalidateSoa();
+/** Undoes a soft delete. */
+export async function restoreSoa(id: string): Promise<ActionResult> {
+  await requireModule("soa", "delete");
+
+  if (!idSchema.safeParse(id).success) return { ok: false, error: INVALID_MESSAGE };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("statements")
+    .update({ deleted_at: null })
+    .eq("id", id)
+    .not("deleted_at", "is", null)
+    .select("id");
+
+  if (error) {
+    logError("restoreSoa failed", error);
+    return { ok: false, error: "Something went wrong restoring that statement. Please try again." };
+  }
+  if (!data || data.length === 0) {
+    return { ok: false, error: "That statement isn't deleted. Refresh the page." };
+  }
+
+  revalidateSoa(id);
+  revalidatePath("/admin/dashboard");
   return { ok: true };
 }
 
@@ -511,6 +580,7 @@ export async function linkSoaToContact(
     .from("statements")
     .update({ contact_id: contactId })
     .eq("id", soaId)
+    .is("deleted_at", null)
     .is("contact_id", null)
     .select("id");
 
@@ -541,6 +611,7 @@ export async function unlinkSoaFromContact(
     .from("statements")
     .update({ contact_id: null })
     .eq("id", soaId)
+    .is("deleted_at", null)
     .eq("contact_id", contactId);
 
   if (error) {
@@ -597,13 +668,17 @@ export async function sendSoaEmail(
 
   const supabase = await createClient();
   const soa = await fetchSoaForPdf(supabase, soaId);
-  if (!soa) return { ok: false, error: GONE_MESSAGE };
+  if (!soa || soa.deleted_at) return { ok: false, error: GONE_MESSAGE };
 
   let attachment: Awaited<ReturnType<typeof buildSoaAttachment>>;
   try {
     // Same logo as the public site header.
     const logoSrc = new URL("/logo.png", await getSiteOrigin()).toString();
-    attachment = await buildSoaAttachment(soa, logoSrc);
+    attachment = await buildSoaAttachment(
+      soa,
+      logoSrc,
+      await loadActivePaymentOptions(supabase)
+    );
   } catch (err) {
     logError("sendSoaEmail attachment failed", err, { soaNo: soa.soa_no });
     return { ok: false, error: "Couldn't prepare the SOA file. Please try again." };
@@ -675,6 +750,7 @@ export async function setSoaStatus(
       cancel_reason: status === "cancelled" ? parsedReason.data || null : null,
     })
     .eq("id", id)
+    .is("deleted_at", null)
     .select("id");
 
   if (error) {
@@ -705,6 +781,18 @@ export async function saveSoaCosts(
   }
 
   const supabase = await createClient();
+  const { data: live, error: liveError } = await supabase
+    .from("statements")
+    .select("id")
+    .eq("id", statementId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (liveError) {
+    logError("saveSoaCosts read failed", liveError);
+    return { ok: false, error: GENERIC_ERROR_MESSAGE };
+  }
+  if (!live) return { ok: false, error: GONE_MESSAGE };
+
   const { error } =
     parsed.data.lines.length === 0
       ? await supabase.from("statement_costs").delete().eq("statement_id", statementId)
@@ -725,124 +813,3 @@ export async function saveSoaCosts(
   revalidatePath("/admin/dashboard");
   return { ok: true };
 }
-
-// ---------------------------------------------------------------------------
-// Acknowledgement receipts (one per payment)
-// ---------------------------------------------------------------------------
-
-/**
- * Emails an Acknowledgement Receipt for one saved payment. The receipt
- * number is made on the first send and reused after. It shows only this
- * payment -- not the SOA total or balance.
- */
-export async function sendPaymentReceipt(
-  soaId: string,
-  paymentId: string,
-  values: ReceiptEmailValues
-): Promise<ActionResult & { receiptNo?: string }> {
-  const profile = await requireModule("soa", "update");
-
-  const parsed = receiptEmailSchema.safeParse(values);
-  if (
-    !idSchema.safeParse(soaId).success ||
-    typeof paymentId !== "string" ||
-    paymentId.length === 0 ||
-    !parsed.success
-  ) {
-    return { ok: false, error: INVALID_MESSAGE };
-  }
-
-  const supabase = await createClient();
-  const soa = await fetchSoaForPdf(supabase, soaId);
-  if (!soa) return { ok: false, error: GONE_MESSAGE };
-
-  let printed: SoaFormValues;
-  try {
-    printed = statementToPrintValues(soa);
-  } catch (err) {
-    logError("sendPaymentReceipt read failed", err, { soaNo: soa.soa_no });
-    return { ok: false, error: GENERIC_ERROR_MESSAGE };
-  }
-  const paymentIndex = printed.payments.findIndex((p) => p.id === paymentId);
-  if (paymentIndex < 0) {
-    return { ok: false, error: "That payment isn't saved on this statement. Save first." };
-  }
-  const payment = printed.payments[paymentIndex];
-
-  // Get or make this payment's receipt number.
-  await supabase
-    .from("statement_receipts")
-    .upsert(
-      { statement_id: soa.id, payment_id: paymentId },
-      { onConflict: "statement_id,payment_id", ignoreDuplicates: true }
-    );
-  const { data: receipt, error: receiptError } = await supabase
-    .from("statement_receipts")
-    .select("id, receipt_no")
-    .eq("statement_id", soa.id)
-    .eq("payment_id", paymentId)
-    .maybeSingle();
-  if (receiptError || !receipt) {
-    logError("sendPaymentReceipt receipt failed", receiptError, { soaNo: soa.soa_no });
-    return { ok: false, error: GENERIC_ERROR_MESSAGE };
-  }
-
-  let content: Buffer;
-  try {
-    const logoSrc = new URL("/logo.png", await getSiteOrigin()).toString();
-    content = await renderReceiptPdf(
-      {
-        receiptNo: receipt.receipt_no,
-        soaNo: soa.soa_no,
-        originalNo: soa.original_no,
-        billToName: soa.bill_to_name,
-        billToDetails: soa.bill_to_details,
-        payment,
-      },
-      logoSrc
-    );
-  } catch (err) {
-    logError("sendPaymentReceipt PDF failed", err, { soaNo: soa.soa_no });
-    return { ok: false, error: "Couldn't prepare the receipt. Please try again." };
-  }
-
-  const subject = `Acknowledgement Receipt ${receipt.receipt_no} – TravelSentro`;
-  const { to, message } = parsed.data;
-  let providerMessageId: string | null = null;
-  let sendError: string | null = null;
-  try {
-    const result = await resend.emails.send({
-      from: FROM_EMAIL,
-      to,
-      subject,
-      react: createElement(SoaEmail, { name: soa.bill_to_name, message }),
-      attachments: [
-        { filename: `${receipt.receipt_no}.pdf`, content, contentType: "application/pdf" },
-      ],
-    });
-    providerMessageId = result.data?.id ?? null;
-    sendError = result.error?.message ?? null;
-  } catch (err) {
-    sendError = err instanceof Error ? err.message : String(err);
-  }
-
-  if (sendError) logError("sendPaymentReceipt failed", sendError, { soaNo: soa.soa_no });
-
-  const { error: logErr } = await supabase.from("statement_emails").insert({
-    statement_id: soa.id,
-    sent_to: to,
-    subject,
-    status: sendError ? "failed" : "sent",
-    provider_message_id: providerMessageId,
-    sent_by_name: profile.name,
-    kind: "receipt",
-    receipt_id: receipt.id,
-  });
-  if (logErr) logError("statement_emails insert failed", logErr);
-
-  revalidatePath(`/admin/soa/${soa.id}`);
-  return sendError
-    ? { ok: false, error: SEND_ERROR_MESSAGE }
-    : { ok: true, receiptNo: receipt.receipt_no };
-}
-

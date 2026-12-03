@@ -100,7 +100,11 @@ export function DeleteCustomerDialog({
                 <li>Uploaded documents</li>
                 {quotes > 0 ? <li>{plural(quotes, "quote", "quotes")}</li> : null}
                 {statements > 0 ? (
-                  <li>{plural(statements, "statement (SOA)", "statements (SOA)")}</li>
+                  <li>
+                    {plural(statements, "statement (SOA)", "statements (SOA)")}: their name and
+                    details are removed, and the statement is kept as a deleted record so its
+                    number stays on file
+                  </li>
                 ) : null}
                 <li>Their Messenger chat link in this system</li>
               </ul>
@@ -113,7 +117,7 @@ export function DeleteCustomerDialog({
                   {plural(keptSales, "sales SOA", "sales SOAs")} (confirmed, including later
                   cancelled, or with a receipt) stay as sales records
                   for accounting and tax: amounts, dates and payments only. Their name, contact
-                  details, remarks, payment reference numbers and notes, attached file and email
+                  details, remarks, receipt reference numbers and notes, attached file and email
                   history are removed.
                 </p>
               </div>
