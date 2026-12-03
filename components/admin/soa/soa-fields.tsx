@@ -66,7 +66,31 @@ import {
 /** New rows start with blank number inputs rather than a "0" to delete. */
 export const BLANK_NUMBER = undefined as unknown as number;
 
-/** Props for a money/quantity <Input>: "" while blank, a number otherwise. */
+/**
+ * Props for a whole-number <Input> (Qty): a plain text field that keeps
+ * digits only as you type or paste, so "-", "." and "e" never get in.
+ */
+function wholeNumberInputProps(
+  field: Pick<ControllerRenderProps, "name" | "ref" | "onBlur" | "onChange" | "value">
+) {
+  const value: unknown = field.value;
+  return {
+    name: field.name,
+    ref: field.ref,
+    onBlur: field.onBlur,
+    value: typeof value === "number" && Number.isFinite(value) ? String(value) : "",
+    type: "text" as const,
+    inputMode: "numeric" as const,
+    pattern: "[0-9]*",
+    autoComplete: "off",
+    onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+      const digits = event.target.value.replace(/\D/g, "");
+      field.onChange(digits === "" ? undefined : Number(digits));
+    },
+  };
+}
+
+/** Props for a money <Input>: "" while blank, a number otherwise. */
 function numberInputProps(
   field: Pick<ControllerRenderProps, "name" | "ref" | "onBlur" | "onChange" | "value">
 ) {
@@ -317,7 +341,7 @@ export function SoaLineItemsFields({
                     <FormItem>
                       <FormLabel>Qty</FormLabel>
                       <FormControl>
-                        <Input {...numberInputProps(input)} min={0} />
+                        <Input {...wholeNumberInputProps(input)} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>

@@ -53,8 +53,8 @@ export const soaLineItemSchema = z
     // Priced lines only. Optional here so unpriced lines can leave them blank.
     quantity: z
       .number({ error: "Please enter a quantity" })
+      .int("Use a whole number")
       .positive("Quantity must be more than 0")
-      .refine(hasAtMostTwoDecimals, "Use at most 2 decimal places")
       .optional(),
     unitPrice: money.min(0, "Price can't be negative").optional(),
     // Printed under the quantity, e.g. "Adults".
