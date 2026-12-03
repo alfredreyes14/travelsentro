@@ -13,6 +13,7 @@ import {
   PAYMENT_METHODS,
   PAYMENT_METHOD_LABELS,
   newPaymentId,
+  type SoaFee,
   type SoaFormValues,
   type SoaPayment,
   type SoaTax,
@@ -23,12 +24,14 @@ import {
   computeNextDueDate,
   computeSoaTotals,
   discountLabel,
+  feeLabel,
+  feeRateLabel,
   formatPeso,
   sumCents,
   taxLabel,
   type InstallmentStatus,
 } from "@/lib/soa/totals";
-import type { SoaTaxOption, SoaVoucherOption } from "@/lib/soa/soa-options";
+import type { SoaFeeOption, SoaTaxOption, SoaVoucherOption } from "@/lib/soa/soa-options";
 import { Checkbox } from "@/components/ui/checkbox";
 import { isBlankSoaLineItem, type SoaPosterLineItem } from "@/lib/soa/poster-mapping";
 import { SoaPosterImportButton } from "./soa-poster-import-button";
@@ -89,15 +92,17 @@ function numberInputProps(
 
 function useLiveTotals() {
   const { control } = useFormContext<SoaFormValues>();
-  const [lineItems, discounts, payments, taxes] = useWatch({
+  const [lineItems, discounts, payments, taxes, fees, pax] = useWatch({
     control,
-    name: ["lineItems", "discounts", "payments", "taxes"],
+    name: ["lineItems", "discounts", "payments", "taxes", "fees", "pax"],
   });
   return computeSoaTotals({
     lineItems: lineItems ?? [],
     discounts: discounts ?? [],
     payments: payments ?? [],
     taxes: taxes ?? [],
+    fees: fees ?? [],
+    pax,
   });
 }
 
@@ -685,7 +690,7 @@ export function SoaTaxesFields({ taxes: available }: { taxes: SoaTaxOption[] }) 
   if (options.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        No taxes are set up. An Admin can add them on the Taxes settings page.
+        No taxes are set up. An Admin can add them on the Taxes &amp; Fees settings page.
       </p>
     );
   }
@@ -716,12 +721,108 @@ export function SoaTaxesFields({ taxes: available }: { taxes: SoaTaxOption[] }) 
                 </span>
               ) : !current ? (
                 <span className="block text-muted-foreground">
-                  No longer on the Taxes settings page. Kept on this SOA as saved.
+                  No longer on the Taxes &amp; Fees settings page. Kept on this SOA as saved.
                 </span>
               ) : null}
             </span>
             <span className="shrink-0 tabular-nums">
               {isOn ? formatPeso(totals.taxAmounts[index] ?? 0) : "—"}
+            </span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Fees
+// ---------------------------------------------------------------------------
+
+const sameFee = (a: SoaFee, b: { type: string; value: number }) =>
+  a.type === b.type && a.value === b.value;
+
+/**
+ * Fees from the fees settings page, ticked per SOA. Like taxes, a fee
+ * already on this SOA keeps how it was saved, even if the setting changed
+ * since (untick and tick it again for the new value).
+ */
+export function SoaFeesFields({ fees: available }: { fees: SoaFeeOption[] }) {
+  const form = useFormContext<SoaFormValues>();
+  const selected = useWatch({ control: form.control, name: "fees" }) ?? [];
+  const pax = useWatch({ control: form.control, name: "pax" });
+  const totals = useLiveTotals();
+
+  const options: SoaFee[] = [
+    ...selected.filter((fee) => !available.some((a) => a.id === fee.feeId)),
+    ...available.map(
+      (fee) =>
+        selected.find((s) => s.feeId === fee.id) ?? {
+          feeId: fee.id,
+          name: fee.name,
+          type: fee.type,
+          value: fee.value,
+        }
+    ),
+  ];
+
+  function toggle(fee: SoaFee, checked: boolean) {
+    const current = form.getValues("fees") ?? [];
+    const next = checked
+      ? [...current.filter((f) => f.feeId !== fee.feeId), fee]
+      : current.filter((f) => f.feeId !== fee.feeId);
+    form.setValue("fees", next, { shouldDirty: true, shouldValidate: true });
+    // The per-pax check sits on the pax field; re-run it when fees change.
+    if (form.formState.isSubmitted) void form.trigger("pax");
+  }
+
+  if (options.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        No fees are set up. An Admin can add them on the Taxes &amp; Fees settings page.
+      </p>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      {options.map((fee) => {
+        const index = selected.findIndex((s) => s.feeId === fee.feeId);
+        const isOn = index >= 0;
+        const current = available.find((a) => a.id === fee.feeId);
+        const changed = isOn && current && !sameFee(fee, current);
+        const needsPax = isOn && fee.type === "per_pax" && !(typeof pax === "number" && pax > 0);
+        return (
+          <label
+            key={fee.feeId}
+            className="flex items-center gap-3 rounded-lg border border-input bg-muted/30 p-3 text-sm"
+          >
+            <Checkbox
+              checked={isOn}
+              onCheckedChange={(checked) => toggle(fee, checked === true)}
+              aria-label={`Add ${fee.name}`}
+            />
+            <span className="min-w-0 flex-1">
+              <span className="font-medium">{fee.name}</span>
+              <span className="block text-muted-foreground">{feeRateLabel(fee)}</span>
+              {changed ? (
+                <span className="block text-muted-foreground">
+                  Saved as {feeRateLabel(fee)}. It&apos;s now {feeRateLabel(current)} — untick and
+                  tick again to use it.
+                </span>
+              ) : !current ? (
+                <span className="block text-muted-foreground">
+                  No longer on the Taxes &amp; Fees settings page. Kept on this SOA as saved.
+                </span>
+              ) : null}
+              {needsPax ? (
+                <span className="block text-destructive">
+                  Enter the number of pax under Booking details.
+                </span>
+              ) : null}
+            </span>
+            <span className="shrink-0 tabular-nums">
+              {isOn ? formatPeso(totals.feeAmounts[index] ?? 0) : "—"}
             </span>
           </label>
         );
@@ -904,7 +1005,11 @@ export function SoaSummary() {
   const { control } = useFormContext<SoaFormValues>();
   const discounts = useWatch({ control, name: "discounts" }) ?? [];
   const taxes = useWatch({ control, name: "taxes" }) ?? [];
-  const [installments, dueDate] = useWatch({ control, name: ["installments", "dueDate"] });
+  const fees = useWatch({ control, name: "fees" }) ?? [];
+  const [installments, dueDate, pax] = useWatch({
+    control,
+    name: ["installments", "dueDate", "pax"],
+  });
   const totals = useLiveTotals();
   const isCredit = totals.balance < 0;
   const nextDue = computeNextDueDate({
@@ -943,6 +1048,13 @@ export function SoaSummary() {
           ))}
         </>
       ) : null}
+      {fees.map((fee, index) => (
+        <SummaryRow
+          key={fee.feeId}
+          label={`Add: ${feeLabel(fee, pax)}`}
+          value={formatPeso(totals.feeAmounts[index] ?? 0)}
+        />
+      ))}
       <SummaryRow
         label="Total amount"
         value={formatPeso(totals.total)}

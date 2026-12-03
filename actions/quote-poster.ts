@@ -3,8 +3,8 @@
 import { requireModule } from "@/lib/auth/dal";
 import type { ActionResult } from "@/lib/action-result";
 import type { QuoteFormValues } from "@/components/admin/quote-form-schema";
-import { extractPosterData } from "@/lib/packages/extract-poster";
-import type { UnmappedField } from "@/lib/packages/poster-mapping";
+import { extractPosterData, posterPricesInPhp } from "@/lib/packages/extract-poster";
+import { withCurrencyNote, type UnmappedField } from "@/lib/packages/poster-mapping";
 import { mapPosterToQuoteValues } from "@/lib/quotes/poster-mapping";
 
 export type QuotePosterResult = ActionResult & {
@@ -26,6 +26,7 @@ export async function extractQuoteFromPoster(input: {
   const extracted = await extractPosterData({ ...input, destinationNames: [] });
   if (!extracted.ok) return extracted;
 
-  const { values, unmapped } = mapPosterToQuoteValues(extracted.data);
-  return { ok: true, values, unmapped };
+  const { data, note } = await posterPricesInPhp(extracted.data);
+  const { values, unmapped } = mapPosterToQuoteValues(data);
+  return { ok: true, values, unmapped: withCurrencyNote(unmapped, note) };
 }

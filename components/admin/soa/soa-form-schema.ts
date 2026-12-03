@@ -90,6 +90,21 @@ export const soaTaxSchema = z.object({
   rate: z.number().positive().max(100),
 });
 
+export const FEE_TYPES = ["fixed", "per_pax", "percent"] as const;
+export type FeeType = (typeof FEE_TYPES)[number];
+
+/**
+ * A fee ticked on this SOA, with its type and value copied in when it was
+ * added -- a later change on the fees settings page doesn't touch saved
+ * SOAs. value is pesos (fixed, per_pax) or a percent (percent).
+ */
+export const soaFeeSchema = z.object({
+  feeId: z.string().min(1),
+  name: z.string().trim().min(1),
+  type: z.enum(FEE_TYPES),
+  value: z.number().positive(),
+});
+
 /** One planned payment in an installment schedule. */
 export const soaInstallmentSchema = z.object({
   dueDate: isoDate,
@@ -147,9 +162,14 @@ export const soaFormSchema = z
     payments: z.array(soaPaymentSchema),
     installments: z.array(soaInstallmentSchema),
     taxes: z.array(soaTaxSchema),
+    fees: z.array(soaFeeSchema),
   })
   .refine(dueAfterIssue.check, dueAfterIssue.params)
   .refine(travelEndAfterStart.check, travelEndAfterStart.params)
+  .refine((v) => !v.fees.some((fee) => fee.type === "per_pax") || (v.pax ?? 0) > 0, {
+    message: "A per-pax fee is ticked. Enter the number of pax.",
+    path: ["pax"],
+  })
   .superRefine((values, ctx) => {
     // A schedule must add up to exactly what's billed, so "next due" and
     // the printed schedule never disagree with the total.
@@ -181,6 +201,7 @@ export type SoaDiscount = z.infer<typeof soaDiscountSchema>;
 export type SoaPayment = z.infer<typeof soaPaymentSchema>;
 export type SoaInstallment = z.infer<typeof soaInstallmentSchema>;
 export type SoaTax = z.infer<typeof soaTaxSchema>;
+export type SoaFee = z.infer<typeof soaFeeSchema>;
 export type SoaFormValues = z.infer<typeof soaFormSchema>;
 export type PreviousSoaFormValues = z.infer<typeof previousSoaFormSchema>;
 
@@ -207,8 +228,11 @@ const emptyBookingValues = {
   pax: undefined,
 };
 
-/** defaultTaxes: the taxes set to "on by default" on the tax settings page. */
-export function emptySoaValues(defaultTaxes: SoaTax[] = []): SoaFormValues {
+/** defaultTaxes/defaultFees: those set to "ticked on new SOAs" in settings. */
+export function emptySoaValues(
+  defaultTaxes: SoaTax[] = [],
+  defaultFees: SoaFee[] = []
+): SoaFormValues {
   return {
     ...emptyBookingValues,
     billToName: "",
@@ -223,6 +247,7 @@ export function emptySoaValues(defaultTaxes: SoaTax[] = []): SoaFormValues {
     payments: [],
     installments: [],
     taxes: defaultTaxes,
+    fees: defaultFees,
     remarks: "",
   };
 }

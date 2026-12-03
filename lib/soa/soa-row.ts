@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   soaDiscountSchema,
+  soaFeeSchema,
   soaInstallmentSchema,
   soaLineItemSchema,
   soaPaymentSchema,
@@ -39,6 +40,8 @@ export type SoaRowPatch = Pick<
   | "subtotal_amount"
   | "discount_amount"
   | "tax_amount"
+  | "fees"
+  | "fee_amount"
   | "service_type"
   | "package_id"
   | "travel_start"
@@ -60,6 +63,7 @@ export type SoaContentRow = Pick<
   | "installments"
   | "remarks"
   | "taxes"
+  | "fees"
   | "service_type"
   | "package_id"
   | "travel_start"
@@ -97,6 +101,7 @@ const storedSchema = z.object({
   payments: z.array(soaPaymentSchema),
   installments: z.array(soaInstallmentSchema),
   taxes: z.array(soaTaxSchema),
+  fees: z.array(soaFeeSchema),
 });
 
 const storedPaymentsSchema = z.array(soaPaymentSchema);
@@ -197,12 +202,19 @@ export function soaValuesToRow(values: SoaFormValues): SoaRowPatch {
     subtotal_amount: totals.subtotal,
     discount_amount: totals.totalDiscount,
     tax_amount: totals.totalTax,
+    fee_amount: totals.totalFee,
     total_amount: totals.total,
     amount_paid: totals.totalPaid,
     taxes: values.taxes.map((tax) => ({
       taxId: tax.taxId,
       name: tax.name.trim(),
       rate: tax.rate,
+    })),
+    fees: values.fees.map((fee) => ({
+      feeId: fee.feeId,
+      name: fee.name.trim(),
+      type: fee.type,
+      value: fee.value,
     })),
     next_due_date: computeNextDueDate({
       installments: values.installments,
@@ -249,6 +261,7 @@ export function previousSoaValuesToRow(values: PreviousSoaFormValues): SoaRowPat
     subtotal_amount: values.totalAmount,
     discount_amount: 0,
     tax_amount: 0,
+    fee_amount: 0,
     total_amount: values.totalAmount,
     amount_paid: paid,
     next_due_date: values.totalAmount > paid ? values.dueDate || null : null,
@@ -257,6 +270,7 @@ export function previousSoaValuesToRow(values: PreviousSoaFormValues): SoaRowPat
     payments: paymentsToRow(values.payments),
     installments: [],
     taxes: [],
+    fees: [],
   };
 }
 
@@ -268,6 +282,7 @@ export function soaRowToFormValues(row: SoaContentRow): SoaFormValues {
     payments: row.payments,
     installments: row.installments,
     taxes: row.taxes,
+    fees: row.fees,
   });
 
   return {
@@ -284,6 +299,7 @@ export function soaRowToFormValues(row: SoaContentRow): SoaFormValues {
       label: installment.label ?? "",
     })),
     taxes: stored.taxes,
+    fees: stored.fees,
   };
 }
 
@@ -322,6 +338,7 @@ export function previousSoaToPrintValues(
     payments: values.payments,
     installments: [],
     taxes: [],
+    fees: [],
   };
 }
 

@@ -1,5 +1,6 @@
 import type {
   SoaDiscount,
+  SoaFee,
   SoaInstallment,
   SoaLineItem,
   SoaPayment,
@@ -20,6 +21,10 @@ import type {
  * - Taxes (prices are tax-exclusive) are added on top of the amount after
  *   discounts, each rounded to the centavo on its own:
  *   total = subtotal - discounts + taxes.
+ * - Fees are added after taxes and are not taxed, each rounded to the
+ *   centavo on its own: fixed = its amount; per pax = amount x pax (no pax
+ *   counts as 0); percent = a percent of the amount after discounts.
+ *   total = subtotal - discounts + taxes + fees.
  * - Balance = total - payments; it is negative when the customer overpaid.
  */
 export type SoaTotals = {
@@ -31,6 +36,8 @@ export type SoaTotals = {
   taxableAmount: number;
   taxAmounts: number[];
   totalTax: number;
+  feeAmounts: number[];
+  totalFee: number;
   total: number;
   totalPaid: number;
   balance: number;
@@ -48,6 +55,8 @@ export function computeSoaTotals(input: {
   discounts: Array<Partial<SoaDiscount>>;
   payments: Array<Partial<SoaPayment>>;
   taxes?: Array<Partial<SoaTax>>;
+  fees?: Array<Partial<SoaFee>>;
+  pax?: number;
 }): SoaTotals {
   const lineCents = input.lineItems.map((item) =>
     Math.round(num(item.quantity) * num(item.unitPrice) * 100)
@@ -71,7 +80,19 @@ export function computeSoaTotals(input: {
     Math.max(Math.round((taxableCents * num(tax.rate)) / 100), 0)
   );
   const totalTaxCents = taxCents.reduce((sum, c) => sum + c, 0);
-  const totalCents = taxableCents + totalTaxCents;
+  const pax = Math.max(num(input.pax), 0);
+  const feeCents = (input.fees ?? []).map((fee) => {
+    const value = num(fee.value);
+    const cents =
+      fee.type === "percent"
+        ? Math.round((taxableCents * value) / 100)
+        : fee.type === "per_pax"
+          ? toCents(value) * pax
+          : toCents(value);
+    return Math.max(cents, 0);
+  });
+  const totalFeeCents = feeCents.reduce((sum, c) => sum + c, 0);
+  const totalCents = taxableCents + totalTaxCents + totalFeeCents;
 
   const paidCents = input.payments.reduce(
     (sum, payment) => sum + toCents(num(payment.amount)),
@@ -86,6 +107,8 @@ export function computeSoaTotals(input: {
     taxableAmount: fromCents(taxableCents),
     taxAmounts: taxCents.map(fromCents),
     totalTax: fromCents(totalTaxCents),
+    feeAmounts: feeCents.map(fromCents),
+    totalFee: fromCents(totalFeeCents),
     total: fromCents(totalCents),
     totalPaid: fromCents(paidCents),
     balance: fromCents(totalCents - paidCents),
@@ -175,6 +198,28 @@ export function formatPeso(value: number): string {
 /** "VAT (12%)" -- how a tax line is named on the summary and the PDF. */
 export function taxLabel(tax: Partial<SoaTax>): string {
   return `${tax.name?.trim() || "Tax"} (${num(tax.rate)}%)`;
+}
+
+/**
+ * How a fee line is named on the summary and the PDF: "Service fee",
+ * "Service fee (500.00 x 4 pax)", "Card fee (3%)".
+ */
+export function feeLabel(fee: Partial<SoaFee>, pax?: number): string {
+  const name = fee.name?.trim() || "Fee";
+  if (fee.type === "percent") return `${name} (${num(fee.value)}%)`;
+  if (fee.type === "per_pax") {
+    const count = Math.max(num(pax), 0);
+    return `${name} (${formatAmount(num(fee.value))} × ${count} pax)`;
+  }
+  return name;
+}
+
+/** How a fee is described in settings and on the SOA form's checklist. */
+export function feeRateLabel(fee: Partial<SoaFee>): string {
+  const value = num(fee.value);
+  if (fee.type === "percent") return `${value}% of amount after discounts`;
+  if (fee.type === "per_pax") return `${formatPeso(value)} per pax`;
+  return `${formatPeso(value)} per SOA`;
 }
 
 /** How a discount row is named on the summary and the PDF. */

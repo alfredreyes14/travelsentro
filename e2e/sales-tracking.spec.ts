@@ -140,7 +140,7 @@ test("staff without Costs can't see costs, and only admins see the dashboard and
     await expect(staffPage.getByRole("button", { name: "Confirm booking" })).toBeVisible();
     await expect(staffPage.getByText("Costs & profit")).toHaveCount(0);
 
-    for (const path of ["/admin/dashboard", "/admin/taxes"]) {
+    for (const path of ["/admin/dashboard", "/admin/variables/taxes-and-fees", "/admin/variables/usd-conversion"]) {
       await staffPage.goto(path);
       await expect(staffPage.getByRole("heading", { name: "Permission Denied" })).toBeVisible();
     }

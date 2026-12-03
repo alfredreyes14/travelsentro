@@ -7,13 +7,14 @@ import { requireAdmin } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/lib/action-result";
 import { taxFormSchema, type TaxFormValues } from "@/lib/taxes/tax-schema";
+import { TAXES_AND_FEES_PATH } from "@/lib/variables/paths";
 import { logError } from "@/lib/log";
 
 const GENERIC_ERROR_MESSAGE = "Something went wrong saving the tax. Please try again.";
 const idSchema = z.uuid();
 
 function revalidateTaxes() {
-  revalidatePath("/admin/taxes");
+  revalidatePath(TAXES_AND_FEES_PATH);
   // The SOA forms list the active taxes.
   revalidatePath("/admin/soa", "layout");
 }

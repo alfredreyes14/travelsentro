@@ -23,6 +23,7 @@ import {
   discountLabel,
   formatAmount,
   taxLabel,
+  feeLabel,
   type InstallmentStatus,
 } from "@/lib/soa/totals";
 import { pesoAmountInWords } from "@/lib/soa/amount-in-words";
@@ -239,6 +240,7 @@ const styles = StyleSheet.create({
 export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: string }) {
   const { soaNo, quoteNo, values, cancelled } = data;
   const taxes = values.taxes ?? [];
+  const fees = values.fees ?? [];
   const totals = computeSoaTotals(values);
   const installments = values.installments ?? [];
   const progress = applyPaymentsToInstallments(installments, totals.totalPaid);
@@ -255,7 +257,7 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
         })
       : null;
   const hasAdjustments =
-    values.discounts.length > 0 || values.payments.length > 0 || taxes.length > 0;
+    values.discounts.length > 0 || values.payments.length > 0 || taxes.length > 0 || fees.length > 0;
   const balanceLabel = totals.balance < 0 ? "CREDIT BALANCE" : "BALANCE DUE";
 
   return (
@@ -361,6 +363,12 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
             <View key={tax.taxId} style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>Add: {taxLabel(tax)}</Text>
               <Text style={styles.summaryValue}>{php(totals.taxAmounts[index])}</Text>
+            </View>
+          ))}
+          {fees.map((fee, index) => (
+            <View key={fee.feeId} style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Add: {feeLabel(fee, values.pax)}</Text>
+              <Text style={styles.summaryValue}>{php(totals.feeAmounts[index])}</Text>
             </View>
           ))}
 

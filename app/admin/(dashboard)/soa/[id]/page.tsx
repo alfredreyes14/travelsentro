@@ -176,6 +176,7 @@ export default async function EditSoaPage({
           {...shared}
           vouchers={options.vouchers}
           taxes={options.taxes}
+          fees={options.fees}
           defaultValues={generatedValues!}
         />
       )}

@@ -12,6 +12,8 @@ import {
   previousSoaFormSchema,
   soaFormSchema,
   type PreviousSoaFormValues,
+  FEE_TYPES,
+  type SoaFee,
   type SoaFormValues,
   type SoaTax,
 } from "@/components/admin/soa/soa-form-schema";
@@ -176,7 +178,7 @@ async function verifyUploadedFile(
 // ---------------------------------------------------------------------------
 
 const TAX_CHANGED_MESSAGE =
-  "A tax on this statement changed on the Taxes settings page. Refresh the page and check the total.";
+  "A tax on this statement changed on the Taxes & Fees settings page. Refresh the page and check the total.";
 
 /**
  * The taxes an SOA is saved with come from the database, not the browser:
@@ -216,28 +218,93 @@ async function resolveTaxes(
   return { ok: true, taxes };
 }
 
+// ---------------------------------------------------------------------------
+// Fees
+// ---------------------------------------------------------------------------
+
+const FEE_CHANGED_MESSAGE =
+  "A fee on this statement changed on the Taxes & Fees settings page. Refresh the page and check the total.";
+
+const feeTypeSchema = z.enum(FEE_TYPES);
+
 /**
- * Validates the form, swaps in the trusted taxes, and validates again --
- * installments must still add up to the total with the real tax rates.
+ * Same rule as taxes: a fee already on this SOA keeps how it was saved; a
+ * newly ticked fee takes its current type and value from the settings. An
+ * unknown or inactive fee fails.
+ */
+async function resolveFees(
+  supabase: Supabase,
+  requested: SoaFee[],
+  saved: SoaFee[]
+): Promise<{ ok: true; fees: SoaFee[] } | { ok: false; error: string }> {
+  const ids = [...new Set(requested.map((f) => f.feeId))];
+  const newIds = ids.filter((id) => !saved.some((f) => f.feeId === id));
+
+  let current: Array<{ id: string; name: string; fee_type: string; value: number }> = [];
+  if (newIds.length > 0) {
+    const { data, error } = await supabase
+      .from("fees")
+      .select("id, name, fee_type, value")
+      .in("id", newIds.filter((id) => idSchema.safeParse(id).success))
+      .eq("is_active", true);
+    if (error) {
+      logError("resolveFees failed", error);
+      return { ok: false, error: GENERIC_ERROR_MESSAGE };
+    }
+    current = data ?? [];
+  }
+
+  const fees: SoaFee[] = [];
+  for (const id of ids) {
+    const kept = saved.find((f) => f.feeId === id);
+    const fresh = current.find((f) => f.id === id);
+    const freshType = fresh ? feeTypeSchema.safeParse(fresh.fee_type) : null;
+    if (kept) fees.push(kept);
+    else if (fresh && freshType?.success)
+      fees.push({ feeId: fresh.id, name: fresh.name, type: freshType.data, value: Number(fresh.value) });
+    else return { ok: false, error: FEE_CHANGED_MESSAGE };
+  }
+  return { ok: true, fees };
+}
+
+/**
+ * Validates the form, swaps in the trusted taxes and fees, and validates
+ * again -- installments must still add up to the total with the real rates.
  */
 async function prepareSoaValues(
   supabase: Supabase,
   values: SoaFormValues,
-  savedTaxes: SoaTax[]
+  saved: { taxes: SoaTax[]; fees: SoaFee[] }
 ): Promise<{ ok: true; values: SoaFormValues } | { ok: false; error: string }> {
   const parsed = soaFormSchema.safeParse(values);
   if (!parsed.success) return { ok: false, error: INVALID_MESSAGE };
 
-  const resolved = await resolveTaxes(supabase, parsed.data.taxes, savedTaxes);
-  if (!resolved.ok) return resolved;
+  const resolvedTaxes = await resolveTaxes(supabase, parsed.data.taxes, saved.taxes);
+  if (!resolvedTaxes.ok) return resolvedTaxes;
+  const resolvedFees = await resolveFees(supabase, parsed.data.fees, saved.fees);
+  if (!resolvedFees.ok) return resolvedFees;
 
-  const reparsed = soaFormSchema.safeParse({ ...parsed.data, taxes: resolved.taxes });
-  if (!reparsed.success) return { ok: false, error: TAX_CHANGED_MESSAGE };
+  const reparsed = soaFormSchema.safeParse({
+    ...parsed.data,
+    taxes: resolvedTaxes.taxes,
+    fees: resolvedFees.fees,
+  });
+  if (!reparsed.success) {
+    return {
+      ok: false,
+      error:
+        "A tax or fee on this statement changed on the Taxes & Fees settings page. Refresh the page and check the total.",
+    };
+  }
   return { ok: true, values: reparsed.data };
 }
 
 const savedTaxesSchema = z.array(
   z.object({ taxId: z.string(), name: z.string(), rate: z.number() })
+);
+
+const savedFeesSchema = z.array(
+  z.object({ feeId: z.string(), name: z.string(), type: feeTypeSchema, value: z.number() })
 );
 
 /** soa_no and created_by are set by the database, never sent from here. */
@@ -247,7 +314,7 @@ export async function createSoa(
   await requireModule("soa", "create");
 
   const supabase = await createClient();
-  const prepared = await prepareSoaValues(supabase, values, []);
+  const prepared = await prepareSoaValues(supabase, values, { taxes: [], fees: [] });
   if (!prepared.ok) return prepared;
 
   const { data, error } = await supabase
@@ -274,7 +341,7 @@ export async function updateSoa(
   const supabase = await createClient();
   const { data: current, error: currentError } = await supabase
     .from("statements")
-    .select("taxes")
+    .select("taxes, fees")
     .eq("id", id)
     .eq("kind", "generated")
     .maybeSingle();
@@ -283,9 +350,13 @@ export async function updateSoa(
     return { ok: false, error: GENERIC_ERROR_MESSAGE };
   }
   if (!current) return { ok: false, error: GONE_MESSAGE };
-  const saved = savedTaxesSchema.safeParse(current.taxes);
+  const savedTaxes = savedTaxesSchema.safeParse(current.taxes);
+  const savedFees = savedFeesSchema.safeParse(current.fees);
 
-  const prepared = await prepareSoaValues(supabase, values, saved.success ? saved.data : []);
+  const prepared = await prepareSoaValues(supabase, values, {
+    taxes: savedTaxes.success ? savedTaxes.data : [],
+    fees: savedFees.success ? savedFees.data : [],
+  });
   if (!prepared.ok) return prepared;
 
   const { data, error } = await supabase

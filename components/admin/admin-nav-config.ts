@@ -4,6 +4,7 @@ import {
   HistoryIcon,
   CalendarDaysIcon,
   ContactIcon,
+  DollarSignIcon,
   FileTextIcon,
   GlobeIcon,
   HandshakeIcon,
@@ -17,10 +18,12 @@ import {
   ReceiptTextIcon,
   TicketIcon,
   UsersIcon,
+  VariableIcon,
   type LucideIcon,
 } from "lucide-react";
 
 import { can, isAdmin, type PermissionSubject } from "@/lib/auth/permissions";
+import { TAXES_AND_FEES_PATH, USD_CONVERSION_PATH } from "@/lib/variables/paths";
 
 /** The signed-in account; each link shows when it may read that module. */
 export type AdminPermissions = PermissionSubject;
@@ -92,7 +95,15 @@ export const ADMIN_NAV: NavSection[] = [
     label: "Settings",
     entries: [
       { href: "/admin/users", label: "Users", icon: UsersIcon, show: (p) => isAdmin(p) },
-      { href: "/admin/taxes", label: "Taxes", icon: PercentIcon, show: (p) => isAdmin(p) },
+      {
+        id: "variables",
+        label: "Variables",
+        icon: VariableIcon,
+        items: [
+          { href: TAXES_AND_FEES_PATH, label: "Taxes and Fees", icon: PercentIcon, show: (p) => isAdmin(p) },
+          { href: USD_CONVERSION_PATH, label: "USD Conversion", icon: DollarSignIcon, show: (p) => isAdmin(p) },
+        ],
+      },
       { href: "/admin/activity", label: "Activity Log", icon: HistoryIcon, show: (p) => isAdmin(p) },
       { href: "/admin/follow-ups", label: "Follow-up Log", icon: MailCheckIcon, show: (p) => isAdmin(p) },
       { href: "/admin/data-cleanup", label: "Data Clean-up", icon: BrushCleaningIcon, show: (p) => isAdmin(p) },

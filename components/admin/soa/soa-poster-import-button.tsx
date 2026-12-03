@@ -90,6 +90,10 @@ export function SoaPosterImportButton({
             ? ` ${needPrice} need${needPrice === 1 ? "s" : ""} a price — fill in what you bill and remove the rest.`
             : "")
       );
+      if (result.currencyNote) {
+        // Long enough to read: the admin needs to check the converted prices.
+        toast.info(result.currencyNote, { duration: 15_000 });
+      }
     } catch {
       toast.error(GENERIC_ERROR_MESSAGE);
     } finally {

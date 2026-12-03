@@ -237,7 +237,7 @@ export function TaxSettings({ taxes }: { taxes: TaxRow[] }) {
         <p className="font-medium text-foreground">How taxes work on SOAs</p>
         <p>
           A ticked tax is worked out on the amount after discounts and added on top: total =
-          subtotal − discounts + taxes. Each tax shows as its own line on the SOA.
+          subtotal − discounts + taxes (+ any fees). Each tax shows as its own line on the SOA.
         </p>
         <p>
           On the sales dashboard, sales are shown without taxes (taxes are owed to the

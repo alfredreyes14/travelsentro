@@ -14,6 +14,7 @@ import {
   computeNextDueDate,
   computeSoaTotals,
   discountLabel,
+  feeLabel,
 } from "../lib/soa/totals";
 import {
   previousSoaRowToFormValues,
@@ -32,6 +33,7 @@ import { computeProfit, costTotal } from "../lib/soa/costs";
 import { SAMPLE } from "./verify-soa-sample";
 import { isBlankSoaLineItem, mapPosterToSoaLineItems } from "../lib/soa/poster-mapping";
 import type { PosterExtraction } from "../lib/packages/poster-prompt";
+import { convertPosterToPhp } from "../lib/packages/poster-currency";
 
 type CheckResult = { name: string; pass: boolean; detail: string };
 const results: CheckResult[] = [];
@@ -381,6 +383,7 @@ function checkEmailSchema(): void {
 // SAMPLE totals 22,264.10 with 10,000 paid.
 const EMPTY_POSTER: PosterExtraction = {
   name: null,
+  currency: null,
   destinationName: null,
   pricePerPax: null,
   originalPricePerPax: null,
@@ -517,6 +520,104 @@ async function checkPdf(outPath: string | undefined): Promise<void> {
   record("renderSoaPdf produces a well-formed PDF offline", signature === "%PDF-" && buffer.length > 1000, `length=${buffer.length}`);
 }
 
+function checkFees(): void {
+  // Subtotal 2,000; 10% discount = 200; after discounts 1,800; VAT 12% = 216.
+  // Fees after taxes, untaxed: fixed 500 + 150 x 3 pax + 3% of 1,800 (54).
+  const values = {
+    ...SAMPLE,
+    pax: 3,
+    lineItems: [{ description: "Tour", quantity: 2, unitPrice: 1000 }],
+    discounts: [{ source: "discount" as const, label: "Promo", type: "percent" as const, value: 10 }],
+    payments: [],
+    installments: [],
+    taxes: [{ taxId: "vat", name: "VAT", rate: 12 }],
+    fees: [
+      { feeId: "svc", name: "Service fee", type: "fixed" as const, value: 500 },
+      { feeId: "pp", name: "Handling", type: "per_pax" as const, value: 150 },
+      { feeId: "card", name: "Card fee", type: "percent" as const, value: 3 },
+    ],
+  };
+  const t = computeSoaTotals(values);
+  record(
+    "fees are added after taxes and aren't taxed",
+    t.totalTax === 216 &&
+      JSON.stringify(t.feeAmounts) === JSON.stringify([500, 450, 54]) &&
+      t.totalFee === 1004 &&
+      t.total === 3020,
+    JSON.stringify({ tax: t.totalTax, fees: t.feeAmounts, total: t.total })
+  );
+
+  const row = soaValuesToRow(values);
+  record(
+    "stored parts add up: total = subtotal - discount + tax + fee",
+    row.fee_amount === 1004 &&
+      Math.round(Number(row.subtotal_amount) * 100) -
+        Math.round(Number(row.discount_amount) * 100) +
+        Math.round(Number(row.tax_amount) * 100) +
+        Math.round(Number(row.fee_amount) * 100) ===
+        Math.round(Number(row.total_amount) * 100),
+    JSON.stringify({ f: row.fee_amount, total: row.total_amount })
+  );
+
+  const back = soaRowToFormValues(row as unknown as SoaContentRow);
+  record(
+    "fees survive the row round trip",
+    JSON.stringify(back.fees) === JSON.stringify(values.fees),
+    JSON.stringify(back.fees)
+  );
+
+  record(
+    "a per-pax fee needs pax",
+    !soaFormSchema.safeParse({ ...values, pax: undefined }).success &&
+      soaFormSchema.safeParse(values).success,
+    "checked"
+  );
+
+  record(
+    "fee labels",
+    feeLabel(values.fees[0], 3) === "Service fee" &&
+      feeLabel(values.fees[1], 3) === "Handling (150.00 × 3 pax)" &&
+      feeLabel(values.fees[2], 3) === "Card fee (3%)",
+    [feeLabel(values.fees[1], 3), feeLabel(values.fees[2], 3)].join(" | ")
+  );
+}
+
+function checkUsdPoster(): void {
+  const usd: PosterExtraction = {
+    ...EMPTY_POSTER,
+    currency: "USD",
+    pricePerPax: 199.99,
+    originalPricePerPax: 249,
+    travelDates: [{ dateFrom: "2027-01-01", dateTo: "2027-01-03", additionalFee: 20 }],
+  };
+  const converted = convertPosterToPhp(usd, 58.5);
+  record(
+    "USD poster prices are converted to PHP at the saved rate",
+    converted.data.pricePerPax === 11699.42 &&
+      converted.data.originalPricePerPax === 14566.5 &&
+      converted.data.travelDates[0].additionalFee === 1170 &&
+      converted.note !== null,
+    JSON.stringify(converted.data.pricePerPax) + " | " + converted.note
+  );
+
+  const noRate = convertPosterToPhp(usd, null);
+  record(
+    "USD poster with no rate leaves prices blank",
+    noRate.data.pricePerPax === null &&
+      noRate.data.originalPricePerPax === null &&
+      noRate.data.travelDates[0].additionalFee === null &&
+      noRate.note !== null,
+    String(noRate.note)
+  );
+
+  const php = convertPosterToPhp({ ...usd, currency: "PHP" }, 58.5);
+  record(
+    "PHP poster prices pass through untouched",
+    php.data.pricePerPax === 199.99 && php.note === null,
+    JSON.stringify(php.data.pricePerPax)
+  );
+}
+
 async function main(): Promise<void> {
   checkTotals();
   checkFloatSafety();
@@ -535,6 +636,8 @@ async function main(): Promise<void> {
   checkInstallments();
   checkPosterMapping();
   checkTaxes();
+  checkFees();
+  checkUsdPoster();
   checkPaymentIds();
   checkPaymentPurpose();
   checkAmountInWords();

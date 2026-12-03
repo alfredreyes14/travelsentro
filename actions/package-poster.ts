@@ -6,10 +6,12 @@ import type { ActionResult } from "@/lib/action-result";
 import type { PackageFormValues } from "@/components/admin/package-form-schema";
 import {
   extractPosterData,
+  posterPricesInPhp,
   POSTER_GENERIC_ERROR_MESSAGE,
 } from "@/lib/packages/extract-poster";
 import {
   mapPosterToFormValues,
+  withCurrencyNote,
   type UnmappedField,
 } from "@/lib/packages/poster-mapping";
 import { logError } from "@/lib/log";
@@ -53,6 +55,7 @@ export async function extractPackageFromPoster(input: {
   });
   if (!extracted.ok) return extracted;
 
-  const { values, unmapped } = mapPosterToFormValues(extracted.data, destinations);
-  return { ok: true, values, unmapped };
+  const { data, note } = await posterPricesInPhp(extracted.data);
+  const { values, unmapped } = mapPosterToFormValues(data, destinations);
+  return { ok: true, values, unmapped: withCurrencyNote(unmapped, note) };
 }

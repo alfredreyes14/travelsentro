@@ -33,6 +33,7 @@ const DESTINATIONS = [
 function emptyPoster(): PosterExtraction {
   return {
     name: null,
+    currency: null,
     destinationName: null,
     pricePerPax: null,
     originalPricePerPax: null,

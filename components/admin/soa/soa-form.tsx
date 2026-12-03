@@ -15,6 +15,7 @@ import {
 } from "./soa-form-schema";
 import {
   SoaDiscountsFields,
+  SoaFeesFields,
   SoaInstallmentsFields,
   SoaLineItemsFields,
   SoaPaymentsFields,
@@ -32,6 +33,7 @@ import {
 } from "./soa-shared";
 import type {
   SoaContactOption,
+  SoaFeeOption,
   SoaPackageOption,
   SoaQuoteOption,
   SoaTaxOption,
@@ -57,6 +59,7 @@ export function SoaForm({
   vouchers,
   packages,
   taxes,
+  fees,
   existingTags,
   canCreateContact,
   emailDefaults,
@@ -69,6 +72,7 @@ export function SoaForm({
   vouchers: SoaVoucherOption[];
   packages: SoaPackageOption[];
   taxes: SoaTaxOption[];
+  fees: SoaFeeOption[];
   existingTags: string[];
   canCreateContact: boolean;
   emailDefaults?: SoaEmailDefaults;
@@ -156,6 +160,13 @@ export function SoaForm({
             description="Prices are tax-exclusive: a ticked tax is added on top of the amount after discounts."
           >
             <SoaTaxesFields taxes={taxes} />
+          </SoaSection>
+
+          <SoaSection
+            title="Fees"
+            description="A ticked fee prints as its own line and is added after taxes (fees aren't taxed)."
+          >
+            <SoaFeesFields fees={fees} />
           </SoaSection>
 
           <SoaSection

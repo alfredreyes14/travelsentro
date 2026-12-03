@@ -281,6 +281,35 @@ export type Database = {
           },
         ];
       };
+      currency_rates: {
+        Row: {
+          currency: string;
+          php_rate: number;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          currency: string;
+          php_rate: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          currency?: string;
+          php_rate?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "currency_rates_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       destinations: {
         Row: {
           created_at: string;
@@ -465,6 +494,53 @@ export type Database = {
           sort_order?: number;
         };
         Relationships: [];
+      };
+      fees: {
+        Row: {
+          created_at: string;
+          default_on: boolean;
+          fee_type: string;
+          id: string;
+          is_active: boolean;
+          name: string;
+          sort_order: number;
+          updated_at: string;
+          updated_by: string | null;
+          value: number;
+        };
+        Insert: {
+          created_at?: string;
+          default_on?: boolean;
+          fee_type: string;
+          id?: string;
+          is_active?: boolean;
+          name: string;
+          sort_order?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+          value: number;
+        };
+        Update: {
+          created_at?: string;
+          default_on?: boolean;
+          fee_type?: string;
+          id?: string;
+          is_active?: boolean;
+          name?: string;
+          sort_order?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+          value?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fees_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       hero_slides: {
         Row: {
@@ -1410,6 +1486,8 @@ export type Database = {
           soa_no: string;
           status: string;
           subtotal_amount: number;
+          fee_amount: number;
+          fees: Json;
           tax_amount: number;
           taxes: NonNullable<Json>;
           total_amount: number;
@@ -1453,6 +1531,8 @@ export type Database = {
           soa_no?: string;
           status?: string;
           subtotal_amount?: number;
+          fee_amount?: number;
+          fees?: Json;
           tax_amount?: number;
           taxes?: NonNullable<Json>;
           total_amount?: number;
@@ -1496,6 +1576,8 @@ export type Database = {
           soa_no?: string;
           status?: string;
           subtotal_amount?: number;
+          fee_amount?: number;
+          fees?: Json;
           tax_amount?: number;
           taxes?: NonNullable<Json>;
           total_amount?: number;
