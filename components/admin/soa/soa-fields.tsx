@@ -810,7 +810,7 @@ export function SoaFeesFields({ fees: available }: { fees: SoaFeeOption[] }) {
 }
 
 // ---------------------------------------------------------------------------
-// Installments (payment schedule)
+// Payment schedule (stored as `installments`)
 // ---------------------------------------------------------------------------
 
 const INSTALLMENT_STATUS: Record<
@@ -934,7 +934,7 @@ export function SoaInstallmentsFields({
         <p className="text-sm text-destructive">
           {unscheduledCents > 0
             ? `${formatPeso(unscheduledCents / 100)} of the total isn't scheduled yet.`
-            : `The installments are ${formatPeso(-unscheduledCents / 100)} more than the total.`}{" "}
+            : `The payment schedule is ${formatPeso(-unscheduledCents / 100)} more than the total.`}{" "}
           They must add up to {formatPeso(totals.total)}.
         </p>
       ) : null}

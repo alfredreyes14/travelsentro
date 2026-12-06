@@ -253,8 +253,8 @@ export function SoaForm({
             </SoaSection>
 
             <SoaSection
-              title="Installments (optional)"
-              description="Split the total into scheduled payments. Receipts are applied to the earliest installment first."
+              title="Payment schedule (optional)"
+              description="Split the total into dated payments. Receipts are applied to the earliest unpaid installment first."
             >
               <SoaInstallmentsFields onRequestRemove={requestRemove} defaultDate={todayInManila} />
             </SoaSection>

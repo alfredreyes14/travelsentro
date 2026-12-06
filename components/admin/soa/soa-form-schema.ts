@@ -240,7 +240,7 @@ export const soaFormSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["installments"],
-        message: "The installments must add up to the total amount.",
+        message: "The payment schedule must add up to the total amount.",
       });
     }
   });
