@@ -7,9 +7,22 @@ import { PlusIcon } from "lucide-react";
 import { ContactAddDialog } from "@/components/admin/contact-add-dialog";
 import { FormActionBar } from "@/components/admin/form-action-bar";
 import { SoaSendDialog } from "./soa-send-dialog";
+import { wholeNumberInputProps } from "./whole-number-input";
 import { contactLabel } from "@/lib/crm/contact-label";
 import { CLIENT_TYPE_LABELS } from "@/lib/crm/stage";
-import type { SoaContactOption, SoaQuoteOption } from "@/lib/soa/soa-options";
+import type {
+  SoaContactOption,
+  SoaPackageOption,
+  SoaQuoteOption,
+} from "@/lib/soa/soa-options";
+import { SERVICE_KEYS, SERVICE_LABELS, type ServiceKey } from "@/lib/crm/services";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -46,6 +59,12 @@ type SoaHeaderValues = {
   issueDate: string;
   dueDate?: string;
   remarks?: string;
+  description?: string;
+  serviceType?: ServiceKey | "";
+  packageId?: string;
+  travelStart?: string;
+  travelEnd?: string;
+  pax?: number;
 };
 
 /**
@@ -53,7 +72,7 @@ type SoaHeaderValues = {
  * portaled out of it in the DOM, but React still bubbles their submit
  * event up to the SOA form's onSubmit -- this stops it on the way.
  */
-function StopSubmit({ children }: { children: React.ReactNode }) {
+export function StopSubmit({ children }: { children: React.ReactNode }) {
   return <div className="contents" onSubmit={(event) => event.stopPropagation()}>{children}</div>;
 }
 
@@ -98,11 +117,14 @@ export function SoaBillToFields({
   quotes,
   existingTags,
   canCreateContact,
+  onQuoteLinked,
 }: {
   contacts: SoaContactOption[];
   quotes: SoaQuoteOption[];
   existingTags: string[];
   canCreateContact: boolean;
+  /** Called after a quote is picked, to fill in the rest of the SOA from it. */
+  onQuoteLinked?: (quoteId: string) => void;
 }) {
   const form = useFormContext<SoaHeaderValues>();
   const [contacts, setContacts] = useState(initialContacts);
@@ -131,6 +153,7 @@ export function SoaBillToFields({
     if (!form.getValues("billToName") && quote.customerName) {
       form.setValue("billToName", quote.customerName, opts);
     }
+    onQuoteLinked?.(quote.id);
   }
 
   function selectContact(contact: SoaContactOption | null) {
@@ -238,9 +261,32 @@ export function SoaBillToFields({
           </Combobox>
           <FormDescription>
             The quote this SOA bills for. Its number prints on the SOA.
+            {onQuoteLinked
+              ? " Picking a quote fills in the description, travel dates, package and line items from it."
+              : ""}
           </FormDescription>
         </FormItem>
       ) : null}
+
+      <FormField
+        control={form.control}
+        name="description"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>Description (optional)</FormLabel>
+            <FormControl>
+              <Input
+                {...field}
+                value={field.value ?? ""}
+                type="text"
+                placeholder="Shanghai + Beijing Twin Cities"
+              />
+            </FormControl>
+            <FormDescription>What this SOA is for. Printed at the top.</FormDescription>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
 
       <FormField
         control={form.control}
@@ -302,6 +348,132 @@ export function SoaBillToFields({
   );
 }
 
+const SERVICE_ITEMS = [
+  // Base UI treats "" as "nothing picked", so "Not set" is a sentinel.
+  { value: "none", label: "Not set" },
+  ...SERVICE_KEYS.map((key) => ({ value: key, label: SERVICE_LABELS[key] })),
+];
+
+/**
+ * What was sold, for the sales dashboard. Only the travel dates print on
+ * the SOA.
+ */
+export function SoaBookingFields({ packages }: { packages: SoaPackageOption[] }) {
+  const form = useFormContext<SoaHeaderValues>();
+  const packageId = useWatch({ control: form.control, name: "packageId" });
+  const selectedPackage = packages.find((p) => p.id === packageId) ?? null;
+
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField
+          control={form.control}
+          name="serviceType"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Service</FormLabel>
+              <Select
+                items={SERVICE_ITEMS}
+                value={field.value || "none"}
+                onValueChange={(value) =>
+                  field.onChange(!value || value === "none" ? "" : value)
+                }
+              >
+                <FormControl>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  {SERVICE_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        {packages.length > 0 ? (
+          <FormItem>
+            <FormLabel>Package (optional)</FormLabel>
+            <Combobox
+              items={packages}
+              value={selectedPackage}
+              onValueChange={(pkg: SoaPackageOption | null) =>
+                form.setValue("packageId", pkg?.id ?? "", { shouldDirty: true })
+              }
+              itemToStringLabel={(pkg: SoaPackageOption) => pkg.name}
+            >
+              <ComboboxInputGroup>
+                <ComboboxInput placeholder="No package..." />
+                {selectedPackage ? <ComboboxClear /> : <ComboboxTrigger />}
+              </ComboboxInputGroup>
+              <ComboboxPortal>
+                <ComboboxPositioner>
+                  <ComboboxPopup>
+                    <ComboboxEmpty>No packages found.</ComboboxEmpty>
+                    <ComboboxList>
+                      {(pkg: SoaPackageOption) => (
+                        <ComboboxItem key={pkg.id} value={pkg}>
+                          {pkg.name}
+                        </ComboboxItem>
+                      )}
+                    </ComboboxList>
+                  </ComboboxPopup>
+                </ComboboxPositioner>
+              </ComboboxPortal>
+            </Combobox>
+          </FormItem>
+        ) : null}
+      </div>
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-[1fr_1fr_120px]">
+        <FormField
+          control={form.control}
+          name="travelStart"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Departure (optional)</FormLabel>
+              <FormControl>
+                <Input {...field} value={field.value ?? ""} type="date" />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name="travelEnd"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Return (optional)</FormLabel>
+              <FormControl>
+                <Input {...field} value={field.value ?? ""} type="date" />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name="pax"
+          render={({ field }) => (
+            <FormItem className="col-span-2 sm:col-span-1">
+              <FormLabel>Pax (optional)</FormLabel>
+              <FormControl>
+                <Input {...wholeNumberInputProps(field, form.getValues(field.name))} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      </div>
+    </>
+  );
+}
+
 export function SoaRemarksField({ label }: { label?: string }) {
   const form = useFormContext<SoaHeaderValues>();
   return (
@@ -338,17 +510,25 @@ export function SoaActionBar({
   isSubmitting,
   createLabel,
   emailDefaults,
+  readOnly = false,
+  onPreview,
+  isPreviewing = false,
 }: {
   soaId?: string;
   isDirty: boolean;
   isSubmitting: boolean;
   createLabel: string;
   emailDefaults?: SoaEmailDefaults;
+  /** A deleted SOA: View and Download only. */
+  readOnly?: boolean;
+  /** Opens the PDF of the unsaved form; shown while there's something unsaved. */
+  onPreview?: () => void;
+  isPreviewing?: boolean;
 }) {
   const [isSendOpen, setIsSendOpen] = useState(false);
   const canCreate = useCan("soa", "create");
-  const canUpdate = useCan("soa", "update");
-  const canSave = soaId ? canUpdate : canCreate;
+  const canUpdate = useCan("soa", "update") && !readOnly;
+  const canSave = (soaId ? canUpdate : canCreate) && !readOnly;
   const pdfHref = soaId ? `/admin/soa/${soaId}/pdf` : "";
 
   return (
@@ -356,7 +536,7 @@ export function SoaActionBar({
       {soaId ? (
         isDirty ? (
           <span className="mr-auto text-sm text-muted-foreground">
-            Save to view, download or email
+            Save to download or email
           </span>
         ) : (
           <>
@@ -388,6 +568,17 @@ export function SoaActionBar({
             ) : null}
           </>
         )
+      ) : null}
+      {onPreview && canSave && (!soaId || isDirty) ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          disabled={isPreviewing}
+          onClick={onPreview}
+        >
+          {isPreviewing ? "Opening..." : "Preview"}
+        </Button>
       ) : null}
       {canSave ? (
         <Button type="submit" size="lg" disabled={isSubmitting}>

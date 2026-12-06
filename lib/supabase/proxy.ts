@@ -40,9 +40,16 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims() rather than getUser(): this runs on every /admin request,
+  // including link prefetches, and getUser() is always a round-trip to
+  // Supabase Auth. getClaims() still refreshes an expired session (it reads
+  // the session first, which triggers setAll above) but verifies the JWT
+  // locally when the project uses asymmetric signing keys; with legacy
+  // shared-secret keys it falls back to the same network check as before.
+  // lib/auth/dal.ts still calls getUser() -- that, plus RLS, is the real
+  // gate.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims ?? null;
 
   const isUngatedAdminPath = UNGATED_ADMIN_PATHS.some((path) =>
     request.nextUrl.pathname.startsWith(path)

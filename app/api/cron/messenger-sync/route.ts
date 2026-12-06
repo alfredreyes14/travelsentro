@@ -16,7 +16,7 @@ import { logError } from "@/lib/log";
  *    lead already in the CRM.
  * 2. Reads new Messenger messages into the CRM (lib/meta-sync/poll.ts).
  * 3. Forgets the hashed contact details of chats that waited 14 days for
- *    a lead (supabase/migrations/20261206120000_link_chats_to_late_leads).
+ *    a lead (supabase/migrations/20261210120000_link_chats_to_late_leads).
  * 4. Sends the stage changes to Meta Ads.
  *
  * A failed lead pull doesn't stop the chat read.

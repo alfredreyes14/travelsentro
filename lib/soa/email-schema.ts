@@ -16,3 +16,16 @@ export function defaultSoaEmail(soa: { soaNo: string; originalNo: string | null 
     message: `Please find attached your Statement of Account (${number}).\n\nIf you have any questions, just reply to this email or message us on WhatsApp or Facebook.\n\nThank you!`,
   };
 }
+
+/** Receipt emails: the subject is set by the server (it has the receipt no.). */
+export const receiptEmailSchema = z.object({
+  to: soaEmailSchema.shape.to,
+  message: soaEmailSchema.shape.message,
+});
+
+export type ReceiptEmailValues = z.infer<typeof receiptEmailSchema>;
+
+/** The receipt dialog's starting text. "PHP" matches the PDF. */
+export function defaultReceiptMessage(amountLabel: string): string {
+  return `Thank you for your payment of ${amountLabel}. Please find attached your Acknowledgement Receipt.\n\nIf you have any questions, just reply to this email or message us on WhatsApp or Facebook.`;
+}

@@ -10,10 +10,13 @@ import type { ActionResult } from "@/lib/action-result";
 import {
   MAX_DOCUMENT_BYTES,
   checkDocument,
+  checkTravelDocument,
   documentKeyPrefix,
   isAllowedDocumentType,
+  isAllowedTravelDocumentType,
   isDocumentKeyForContact,
   sanitizeFileName,
+  type DocumentKind,
 } from "@/lib/crm/documents";
 import {
   deletePrivateObject,
@@ -28,6 +31,7 @@ const DELETE_ERROR_MESSAGE =
   "Something went wrong deleting that document. Please try again.";
 
 const idSchema = z.uuid();
+const kindSchema = z.enum(["contract", "travel"]);
 
 export type DocumentUploadStart =
   | { ok: true; url: string; key: string; contentType: string }
@@ -41,19 +45,21 @@ export type DocumentUploadStart =
  */
 export async function createDocumentUpload(
   contactId: string,
-  file: { name: string; type: string; size: number }
+  file: { name: string; type: string; size: number },
+  kind: DocumentKind = "contract"
 ): Promise<DocumentUploadStart> {
   await requireModule("leads", "update");
 
-  if (!idSchema.safeParse(contactId).success) {
+  if (!idSchema.safeParse(contactId).success || !kindSchema.safeParse(kind).success) {
     return { ok: false, error: UPLOAD_ERROR_MESSAGE };
   }
 
-  const checked = checkDocument({
+  const input = {
     name: String(file?.name ?? ""),
     type: String(file?.type ?? ""),
     size: Number(file?.size),
-  });
+  };
+  const checked = kind === "travel" ? checkTravelDocument(input) : checkDocument(input);
   if (!checked.ok) return checked;
 
   const supabase = await createClient();
@@ -64,7 +70,8 @@ export async function createDocumentUpload(
     .maybeSingle();
 
   if (!contact) return { ok: false, error: "That contact no longer exists." };
-  if (contact.client_type !== "b2b") {
+  // Contracts are a B2B thing; travel documents are for every lead.
+  if (kind === "contract" && contact.client_type !== "b2b") {
     return {
       ok: false,
       error: "Documents can only be attached to B2B clients.",
@@ -89,12 +96,14 @@ export async function createDocumentUpload(
 export async function confirmDocumentUpload(
   contactId: string,
   key: string,
-  fileName: string
+  fileName: string,
+  kind: DocumentKind = "contract"
 ): Promise<ActionResult> {
   const profile = await requireModule("leads", "update");
 
   if (
     !idSchema.safeParse(contactId).success ||
+    !kindSchema.safeParse(kind).success ||
     typeof key !== "string" ||
     !isDocumentKeyForContact(key, contactId)
   ) {
@@ -117,8 +126,9 @@ export async function confirmDocumentUpload(
       logError("Orphaned private object", err, { storageKey: key })
     );
 
+  const allowed = kind === "travel" ? isAllowedTravelDocumentType : isAllowedDocumentType;
   if (
-    !isAllowedDocumentType(stored.contentType) ||
+    !allowed(stored.contentType) ||
     stored.size <= 0 ||
     stored.size > MAX_DOCUMENT_BYTES
   ) {
@@ -137,6 +147,7 @@ export async function confirmDocumentUpload(
     content_type: stored.contentType,
     size_bytes: stored.size,
     uploaded_by_name: profile.name,
+    kind,
   });
 
   // 23505 = this key is already recorded (a double submit): that is success.

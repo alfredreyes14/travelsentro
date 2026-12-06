@@ -9,6 +9,9 @@ import { deleteSoa } from "@/actions/soa";
 import { todayInManila, type SoaKind } from "./soa-form-schema";
 import { CLIENT_TYPE_LABELS, toClientType } from "@/lib/crm/stage";
 import { formatPeso } from "@/lib/soa/totals";
+import { SOA_STATUSES, SOA_STATUS_LABELS, type SoaStatus } from "@/lib/soa/status";
+import { STATUS_BADGE } from "./soa-status-card";
+import { RestoreButton } from "./deleted-notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,12 +41,18 @@ export type SoaListItem = {
   originalNo: string | null;
   billToName: string;
   contact: { id: string; name: string; clientType: string } | null;
+  status: SoaStatus;
   issueDate: string;
   total: number;
   paid: number;
   balance: number;
   nextDueDate: string | null;
+  /** Soft-deleted: shown only under the Deleted filter. */
+  deletedAt: string | null;
+  deletedByName: string | null;
 };
+
+type SoaFilter = SoaStatus | "all" | "deleted";
 
 export function BalanceCell({ balance }: { balance: number }) {
   if (balance === 0) return <span className="text-green-700 dark:text-green-400">Paid</span>;
@@ -73,13 +82,23 @@ export function SoaTable({ statements }: { statements: SoaListItem[] }) {
   const canDelete = useCan("soa", "delete");
   const [pendingDelete, setPendingDelete] = useState<SoaListItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<SoaFilter>("all");
+  const live = statements.filter((s) => !s.deletedAt);
+  const deleted = statements.filter((s) => s.deletedAt);
+  const matches = (value: SoaFilter) =>
+    value === "deleted"
+      ? deleted
+      : value === "all"
+        ? live
+        : live.filter((s) => s.status === value);
+  const shown = matches(statusFilter);
 
   async function confirmDelete() {
     if (!pendingDelete) return;
     setIsDeleting(true);
     try {
       const result = await deleteSoa(pendingDelete.id);
-      if (result.ok) toast.success(`${pendingDelete.soaNo} deleted.`);
+      if (result.ok) toast.success(`${pendingDelete.soaNo} deleted. It can be restored from Deleted.`);
       else toast.error(result.error);
     } catch {
       toast.error("Something went wrong deleting that statement. Please try again.");
@@ -98,8 +117,27 @@ export function SoaTable({ statements }: { statements: SoaListItem[] }) {
     );
   }
 
+  const filters: SoaFilter[] = ["all", ...SOA_STATUSES, ...(deleted.length > 0 ? ["deleted" as const] : [])];
+
   return (
     <>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by status">
+        {filters.map((value) => {
+          const count = matches(value).length;
+          return (
+            <Button
+              key={value}
+              type="button"
+              size="sm"
+              variant={statusFilter === value ? "default" : "outline"}
+              aria-pressed={statusFilter === value}
+              onClick={() => setStatusFilter(value)}
+            >
+              {value === "all" ? "All" : value === "deleted" ? "Deleted" : SOA_STATUS_LABELS[value]} ({count})
+            </Button>
+          );
+        })}
+      </div>
       <Table>
         <TableHeader>
           <TableRow>
@@ -115,11 +153,20 @@ export function SoaTable({ statements }: { statements: SoaListItem[] }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {statements.map((soa) => (
+          {shown.map((soa) => (
             <TableRow key={soa.id}>
               <TableCell>
                 <div className="flex flex-col gap-1">
                   <span className="font-mono">{soa.soaNo}</span>
+                  <span>
+                    <Badge variant={STATUS_BADGE[soa.status]}>{SOA_STATUS_LABELS[soa.status]}</Badge>
+                  </span>
+                  {soa.deletedAt ? (
+                    <span className="text-xs text-destructive">
+                      Deleted {format(parseISO(soa.deletedAt), "MMM d, yyyy")}
+                      {soa.deletedByName ? ` by ${soa.deletedByName}` : ""}
+                    </span>
+                  ) : null}
                   {soa.kind === "previous" ? (
                     <span className="flex flex-wrap items-center gap-1">
                       <Badge variant="outline">Previous</Badge>
@@ -177,7 +224,9 @@ export function SoaTable({ statements }: { statements: SoaListItem[] }) {
                   >
                     Download
                   </Button>
-                  {canDelete ? (
+                  {soa.deletedAt ? (
+                    <RestoreButton kind="soa" id={soa.id} label={soa.soaNo} />
+                  ) : canDelete ? (
                     <Button variant="destructive" size="sm" onClick={() => setPendingDelete(soa)}>
                       Delete
                     </Button>
@@ -197,9 +246,13 @@ export function SoaTable({ statements }: { statements: SoaListItem[] }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {pendingDelete?.soaNo}?</AlertDialogTitle>
             <AlertDialogDescription>
-              The statement for {pendingDelete?.billToName} will be permanently deleted,
-              along with any attached file and its email history. Files already sent or
-              downloaded are not affected.
+              The statement for {pendingDelete?.billToName} is moved to Deleted: it is hidden
+              from the lists and the sales dashboard but kept on record, with its number, file
+              and email history, and can be restored. A statement with receipts can&apos;t be
+              deleted until they are moved or deleted.
+              {pendingDelete?.status === "confirmed"
+                ? " This is a confirmed sale: deleting it takes it off the sales dashboard. If the booking fell through, use Cancel on the statement instead."
+                : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

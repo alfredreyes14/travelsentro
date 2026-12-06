@@ -1,0 +1,112 @@
+import {
+  addDays,
+  differenceInCalendarDays,
+  endOfMonth,
+  endOfQuarter,
+  endOfYear,
+  format,
+  parseISO,
+  startOfMonth,
+  startOfQuarter,
+  startOfYear,
+  subDays,
+  subMonths,
+} from "date-fns";
+
+import { todayInManila } from "@/components/admin/soa/soa-form-schema";
+
+export const RANGE_PRESETS = [
+  { key: "this_month", label: "This month" },
+  { key: "last_month", label: "Last month" },
+  { key: "this_quarter", label: "This quarter" },
+  { key: "this_year", label: "This year" },
+  { key: "last_12_months", label: "Last 12 months" },
+] as const;
+
+export type RangePreset = (typeof RANGE_PRESETS)[number]["key"] | "custom";
+
+export type DateRange = {
+  preset: RangePreset;
+  from: string;
+  to: string;
+  label: string;
+  /** The same number of days just before, for "vs previous period". */
+  previous: { from: string; to: string };
+};
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const day = (date: Date) => format(date, "yyyy-MM-dd");
+
+function previousOf(from: string, to: string) {
+  const length = differenceInCalendarDays(parseISO(to), parseISO(from));
+  const prevTo = subDays(parseISO(from), 1);
+  return { from: day(subDays(prevTo, length)), to: day(prevTo) };
+}
+
+/**
+ * The dashboard's date range from the URL (?range= or ?from=&to=), in
+ * Manila dates. Defaults to this month.
+ */
+export function resolveRange(params: { range?: string; from?: string; to?: string }): DateRange {
+  const today = parseISO(todayInManila());
+
+  if (
+    params.from &&
+    params.to &&
+    ISO.test(params.from) &&
+    ISO.test(params.to) &&
+    params.from <= params.to &&
+    differenceInCalendarDays(parseISO(params.to), parseISO(params.from)) <= 366 * 3
+  ) {
+    return {
+      preset: "custom",
+      from: params.from,
+      to: params.to,
+      label: `${format(parseISO(params.from), "MMM d, yyyy")} – ${format(parseISO(params.to), "MMM d, yyyy")}`,
+      previous: previousOf(params.from, params.to),
+    };
+  }
+
+  let from: Date;
+  let to: Date;
+  let previous: { from: string; to: string } | null = null;
+  const preset = (RANGE_PRESETS.find((p) => p.key === params.range)?.key ?? "this_month") as RangePreset;
+
+  switch (preset) {
+    case "last_month": {
+      const last = subMonths(today, 1);
+      from = startOfMonth(last);
+      to = endOfMonth(last);
+      const before = subMonths(today, 2);
+      previous = { from: day(startOfMonth(before)), to: day(endOfMonth(before)) };
+      break;
+    }
+    case "this_quarter":
+      from = startOfQuarter(today);
+      to = endOfQuarter(today);
+      break;
+    case "this_year":
+      from = startOfYear(today);
+      to = endOfYear(today);
+      break;
+    case "last_12_months":
+      from = addDays(subMonths(today, 12), 1);
+      to = today;
+      break;
+    default:
+      from = startOfMonth(today);
+      to = endOfMonth(today);
+      {
+        const before = subMonths(today, 1);
+        previous = { from: day(startOfMonth(before)), to: day(endOfMonth(before)) };
+      }
+  }
+
+  return {
+    preset,
+    from: day(from),
+    to: day(to),
+    label: RANGE_PRESETS.find((p) => p.key === preset)?.label ?? "",
+    previous: previous ?? previousOf(day(from), day(to)),
+  };
+}

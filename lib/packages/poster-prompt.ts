@@ -10,6 +10,7 @@ import { z } from "zod";
  */
 export const PosterExtractionSchema = z.object({
   name: z.string().nullable(),
+  currency: z.enum(["PHP", "USD"]).nullable(),
   destinationName: z.string().nullable(),
   pricePerPax: z.number().nullable(),
   originalPricePerPax: z.number().nullable(),
@@ -52,6 +53,7 @@ Fields:
 
 - name: the package or tour title exactly as printed.
 - destinationName: the place as printed. Do not normalize, expand, or correct it.
+- currency: the currency the poster's prices are printed in. "USD" when they are in US dollars ("USD", "US$", or a bare "$"), "PHP" when they are in Philippine pesos ("PHP", "Php", "₱", or "P" before the amount). null when the poster shows no price or the currency can't be told from what is printed. Report the amounts below exactly as printed in that currency -- never convert them.
 - pricePerPax: the per-person price a customer pays today, as a plain number with no currency symbol or thousands separators (a poster reading "PHP 5,999" gives 5999). If several per-person tiers are shown, use the lowest. Ignore prices that are not per-person (per-group rates, optional add-ons).
 - originalPricePerPax: fill this ONLY when the poster shows a higher "was", "regular", or struck-through per-person price next to the current one. Otherwise null. Never derive it from a percentage.
 - durationLabel: as printed, e.g. "3 days, 2 nights" or "4D3N".

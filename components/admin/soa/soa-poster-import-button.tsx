@@ -5,7 +5,7 @@ import { Loader2Icon, SparklesIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { extractSoaLineItemsFromPoster } from "@/actions/soa-poster";
-import type { SoaPosterLineItem } from "@/lib/soa/poster-mapping";
+import type { SoaLineItem } from "./soa-form-schema";
 import {
   ACCEPTED_POSTER_MIME_TYPES,
   MAX_POSTER_BYTES,
@@ -20,15 +20,17 @@ import { useNavigationBlocker } from "@/components/admin/navigation-guard";
 
 const GENERIC_ERROR_MESSAGE = "Something went wrong reading that poster. Please try again.";
 
+export type SoaPosterImport = { lineItems: SoaLineItem[]; description: string };
+
 /**
- * Optional AI helper on the SOA's line items: reads a tour poster and
- * hands back the package, its inclusions and exclusions as line items.
- * Never saves -- `onImport` adds them to the form for the admin to review.
+ * Optional AI helper at the top of the SOA: reads one tour poster and
+ * hands back the package price, every inclusion and every exclusion.
+ * Never saves -- `onImport` puts them in the form for the admin to review.
  */
 export function SoaPosterImportButton({
   onImport,
 }: {
-  onImport: (items: SoaPosterLineItem[]) => void;
+  onImport: (imported: SoaPosterImport) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [isExtracting, setIsExtracting] = useState(false);
@@ -82,14 +84,11 @@ export function SoaPosterImportButton({
         return;
       }
 
-      onImport(items);
-      const needPrice = items.filter((i) => i.unitPrice === null).length;
-      toast.success(
-        `Added ${items.length} line item${items.length === 1 ? "" : "s"} from the poster.` +
-          (needPrice > 0
-            ? ` ${needPrice} need${needPrice === 1 ? "s" : ""} a price — fill in what you bill and remove the rest.`
-            : "")
-      );
+      onImport({ lineItems: items, description: result.description ?? "" });
+      if (result.currencyNote) {
+        // Long enough to read: the admin needs to check the converted prices.
+        toast.info(result.currencyNote, { duration: 15_000 });
+      }
     } catch {
       toast.error(GENERIC_ERROR_MESSAGE);
     } finally {
@@ -108,8 +107,7 @@ export function SoaPosterImportButton({
       />
       <Button
         type="button"
-        variant="outline"
-        size="sm"
+        variant="secondary"
         disabled={isExtracting}
         aria-busy={isExtracting}
         onClick={() => inputRef.current?.click()}
@@ -119,7 +117,7 @@ export function SoaPosterImportButton({
         ) : (
           <SparklesIcon aria-hidden="true" />
         )}
-        {isExtracting ? "Reading poster..." : "Import from poster"}
+        {isExtracting ? "Reading poster..." : "Upload poster"}
       </Button>
     </>
   );

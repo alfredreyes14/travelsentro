@@ -12,12 +12,18 @@ export const ACTIVITY_ACTIONS = [
   "bulk_sms",
   "delete_lead",
   "auto_cleanup",
+  "request_documents",
+  "customer_upload",
+  "travel_documents_cleanup",
 ] as const;
 
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 
 /** Actions staff sessions log themselves (the others are logged by the database). */
-export type LoggedAction = Exclude<ActivityAction, "delete_lead" | "auto_cleanup">;
+export type LoggedAction = Exclude<
+  ActivityAction,
+  "delete_lead" | "auto_cleanup" | "customer_upload" | "travel_documents_cleanup"
+>;
 
 export const ACTIVITY_LABELS: Record<ActivityAction, string> = {
   view_lead: "Opened a lead",
@@ -27,6 +33,9 @@ export const ACTIVITY_LABELS: Record<ActivityAction, string> = {
   bulk_sms: "Bulk SMS",
   delete_lead: "Deleted a customer",
   auto_cleanup: "Automatic clean-up",
+  request_documents: "Requested documents",
+  customer_upload: "Customer uploaded a document",
+  travel_documents_cleanup: "Travel documents deleted",
 };
 
 export function isActivityAction(value: unknown): value is ActivityAction {

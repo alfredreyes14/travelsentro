@@ -23,7 +23,9 @@
 -- (4) meta_lead_sync_runs.trigger 'auto': the 15-minute import, logged only
 --     when it saves a lead or fails.
 --
--- Replaces record_messenger_inbound() from 20261117120000_messenger_leads.
+-- Replaces record_messenger_inbound() from
+-- 20261202120000_match_leads_on_all_contact_details; matching still goes
+-- through contacts_with_details() (main and other emails/phones).
 
 -- ============================================================================
 -- (1) Hashed contact details per chat
@@ -65,22 +67,39 @@ as $$
   ) k;
 $$;
 
--- The same keys for a contact's email and phone.
-create function public.contact_chat_keys(p_email text, p_phone text)
+-- The same keys for a contact's emails and phones, main and other.
+create function public.contact_chat_keys(p_contact_id uuid)
 returns text[]
 language sql
-immutable
+stable
+security definer
 set search_path = public
 as $$
   select public.chat_contact_keys(
-    array[p_email],
-    array[right(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g'), 10)]
-  );
+    array(
+      select v from (
+        select c.email as v
+        union all
+        select e ->> 'value' from jsonb_array_elements(c.other_emails) e
+      ) emails
+      where nullif(trim(v), '') is not null
+    ),
+    array(
+      select public.phone_key(v) from (
+        select c.phone as v
+        union all
+        select p ->> 'value' from jsonb_array_elements(c.other_phones) p
+      ) phones
+      where public.phone_key(v) is not null
+    )
+  )
+  from contacts c
+  where c.id = p_contact_id;
 $$;
 
 revoke execute on function public.chat_contact_key(text, text) from public, anon, authenticated;
 revoke execute on function public.chat_contact_keys(text[], text[]) from public, anon, authenticated;
-revoke execute on function public.contact_chat_keys(text, text) from public, anon, authenticated;
+revoke execute on function public.contact_chat_keys(uuid) from public, anon, authenticated;
 
 -- Run by /api/cron/messenger-sync.
 create function public.forget_old_chat_contact_keys()
@@ -136,7 +155,7 @@ declare
   v_type text;
   v_stage_changed_at timestamptz;
   v_keys text[] := public.chat_contact_keys(p_emails, p_phone_keys);
-  v_all_keys text[];
+  v_stored_keys text[];
   v_linked boolean := false;
 begin
   insert into messenger_threads (psid, name, last_inbound_at, last_snippet, chat_link)
@@ -163,24 +182,27 @@ begin
       where t.psid = p_psid;
     end if;
 
-    select array(
-      select distinct k from unnest(
-        v_keys || case
-          when t.contact_keys_seen_at > now() - interval '14 days' then t.contact_keys
-          else '{}'::text[]
-        end
-      ) k
-    )
-    into v_all_keys
+    select t.contact_keys into v_stored_keys
     from messenger_threads t
-    where t.psid = p_psid;
+    where t.psid = p_psid and t.contact_keys_seen_at > now() - interval '14 days';
 
-    if cardinality(v_all_keys) > 0 then
-      select array_agg(distinct c.id) into v_candidates
+    -- This message's details, then those of earlier messages.
+    select array_agg(distinct x.id) into v_candidates
+    from (
+      select m.contact_id as id
+      from public.contacts_with_details(
+        array(select lower(e) from unnest(coalesce(p_emails, '{}')) e),
+        coalesce(p_phone_keys, '{}')
+      ) m
+      union
+      select c.id
       from contacts c
-      where c.messenger_psid is null
-        and public.contact_chat_keys(c.email, c.phone) && v_all_keys;
-    end if;
+      where cardinality(coalesce(v_stored_keys, '{}')) > 0
+        and c.messenger_psid is null
+        and public.contact_chat_keys(c.id) && v_stored_keys
+    ) x
+    join contacts c on c.id = x.id
+    where c.messenger_psid is null;
 
     if coalesce(array_length(v_candidates, 1), 0) <> 1
        or not public.link_messenger_psid(v_candidates[1], p_psid) then
@@ -227,8 +249,9 @@ grant execute on function public.record_messenger_inbound(text, text, text, text
 -- (3) A new inquiry links the chat waiting for its contact.
 -- ============================================================================
 -- Returns the chat's psid when one was linked. Links only when exactly one
--- unlinked chat matches the contact, and that chat's details match no
--- other contact (the same rule as record_messenger_inbound()).
+-- unlinked chat matches the contact (main or other emails/phones), and
+-- that chat's details match no other contact (the same rule as
+-- record_messenger_inbound()).
 create function public.link_waiting_chat(p_contact_id uuid)
 returns text
 language plpgsql
@@ -246,7 +269,7 @@ begin
     return null;
   end if;
 
-  v_keys := public.contact_chat_keys(v_contact.email, v_contact.phone);
+  v_keys := public.contact_chat_keys(p_contact_id);
   if cardinality(v_keys) = 0 then
     return null;
   end if;
@@ -267,7 +290,7 @@ begin
     select 1 from contacts c
     where c.id <> p_contact_id
       and c.messenger_psid is null
-      and public.contact_chat_keys(c.email, c.phone) && v_thread.contact_keys
+      and public.contact_chat_keys(c.id) && v_thread.contact_keys
   ) then
     return null;
   end if;

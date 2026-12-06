@@ -123,7 +123,7 @@ export default async function PublicLayout({
         {children}
       </main>
 
-      <footer className="bg-primary text-primary-foreground">
+      <footer id="site-footer" className="bg-primary text-primary-foreground">
         <div className="mx-auto max-w-6xl px-6 py-12 sm:px-8">
           <div className="grid grid-cols-1 gap-8 sm:grid-cols-3 lg:grid-cols-[3fr_2fr_2fr]">
             <div className="flex flex-col gap-2">

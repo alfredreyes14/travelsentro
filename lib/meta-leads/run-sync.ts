@@ -2,13 +2,11 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { SITE_URL } from "@/lib/constants";
-import { sendInternalNotificationEmailsBatch } from "@/lib/crm/notify-staff";
 import { createServiceClient } from "@/lib/supabase/service";
 
 import { describeLeadFailures, describeSyncError } from "./errors";
-import { MetaLeadSyncError, syncMetaLeads, type LeadOutcome, type SyncSummary } from "./sync";
-import { logError, logInfo, logWarn } from "@/lib/log";
+import { MetaLeadSyncError, syncMetaLeads, type SyncSummary } from "./sync";
+import { logError, logInfo } from "@/lib/log";
 
 /**
  * One Meta lead sync run, shared by the nightly cron
@@ -26,17 +24,11 @@ import { logError, logInfo, logWarn } from "@/lib/log";
 const DEFAULT_LOOKBACK_DAYS = 7;
 const AUTO_LOOKBACK_DAYS = 1;
 
-// Each alert is one Resend send, and the free tier allows 100/day across
-// all email. A large run (e.g. after a long outage) still saves every lead;
-// it just stops emailing staff past this count.
-const MAX_ALERTS_PER_RUN = 20;
-
 // Keeps one bad run from bloating its log row.
 const MAX_LOGGED_LEAD_ERRORS = 50;
 
 export type MetaLeadSyncResult = SyncSummary & {
   lookbackDays: number;
-  alertsSkipped: number;
   status: MetaLeadSyncStatus;
   /** Plain-language reason, when status is "partial" or "failed". */
   error: string | null;
@@ -79,22 +71,6 @@ function lookbackDays(trigger: MetaLeadSyncTrigger): number {
   if (trigger.kind === "auto") return AUTO_LOOKBACK_DAYS;
   const days = Number(process.env.META_LEADS_LOOKBACK_DAYS);
   return Number.isFinite(days) && days > 0 ? days : DEFAULT_LOOKBACK_DAYS;
-}
-
-/** One staff alert per new lead, sent together. Never throws. */
-async function notifyStaff(outcomes: LeadOutcome[]): Promise<void> {
-  await sendInternalNotificationEmailsBatch(
-    outcomes.map(({ parsed, formName, contactId }) => {
-      const source = `Meta lead ad${formName ? ` (${formName})` : ""}`;
-      return {
-        name: parsed.name ?? "Facebook lead",
-        email: parsed.email ?? "",
-        phone: parsed.phone ?? "",
-        message: parsed.message ? `${source}\n\n${parsed.message}` : source,
-        crmUrl: `${SITE_URL}/admin/crm/${contactId}`,
-      };
-    })
-  );
 }
 
 /** Inserts the 'running' log row. Logging never blocks the sync itself. */
@@ -181,7 +157,6 @@ export async function runMetaLeadSync(
   const logIfQuiet = async (notable: boolean) => {
     if (quiet && notable) runId = await startLog(supabase, trigger, days, startedAt);
   };
-  const added: LeadOutcome[] = [];
   const leadErrors: LeadError[] = [];
 
   let summary: SyncSummary;
@@ -190,7 +165,6 @@ export async function runMetaLeadSync(
       supabase,
       since,
       onLead: (outcome) => {
-        if (outcome.status === "added") added.push(outcome);
         if (outcome.status === "failed") {
           leadErrors.push({
             leadgen_id: outcome.parsed.leadgenId,
@@ -223,8 +197,6 @@ export async function runMetaLeadSync(
 
   const described = leadErrors.length > 0 ? describeLeadFailures(leadErrors, summary.pulled) : null;
   const status = statusFor(summary, described !== null);
-  // Logged before the staff emails, so a slow email can't leave the run
-  // looking unfinished.
   await logIfQuiet(status !== "success" || summary.added > 0);
   await finishLog(supabase, runId, {
     status,
@@ -234,16 +206,9 @@ export async function runMetaLeadSync(
     leadErrors,
   });
 
-  await notifyStaff(added.slice(0, MAX_ALERTS_PER_RUN));
-  const alertsSkipped = Math.max(0, added.length - MAX_ALERTS_PER_RUN);
-  if (alertsSkipped > 0) {
-    logWarn("Meta lead sync: new leads saved without a staff email", { alertsSkipped });
-  }
-
   const result: MetaLeadSyncResult = {
     ...summary,
     lookbackDays: days,
-    alertsSkipped,
     status,
     error: described?.message ?? null,
   };

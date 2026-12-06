@@ -3,6 +3,9 @@
 -- activity log's permissions, and the clean-up candidate rules. Everything
 -- runs in one transaction and is rolled back. Any failed check raises.
 --
+-- Checks look only at this script's own rows, so data left by other tests
+-- is fine.
+--
 --   supabase start
 --   psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
 --     -v ON_ERROR_STOP=1 -f scripts/verify-customer-privacy.sql
@@ -82,7 +85,7 @@ exception when insufficient_privilege then raise notice 'ok: erase_contact_as is
 end $$;
 
 -- ---------------------------------------------------------------------------
--- Erase: everything goes, quotes and statements included
+-- Erase: everything goes, quotes included; statements are anonymized
 -- ---------------------------------------------------------------------------
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
 create temp table erase_result as
@@ -98,7 +101,11 @@ select pg_temp.check((select count(*) from contact_logs where contact_id = '0000
 select pg_temp.check((select count(*) from contact_documents where contact_id = '00000000-0000-0000-0000-00000000e001') = 0, 'document rows removed');
 select pg_temp.check((select count(*) from messenger_threads where psid = 'psid-erase') = 0, 'Messenger chat row removed');
 select pg_temp.check((select count(*) from quotes where id = '00000000-0000-0000-0000-00000000e201') = 0, 'quote deleted');
-select pg_temp.check((select count(*) from statements where id = '00000000-0000-0000-0000-00000000e301') = 0, 'statement deleted');
+select pg_temp.check(
+  (select deleted_at is not null and contact_id is null and bill_to_name = 'Erased customer'
+     and original_no is null and file_storage_key is null
+   from statements where id = '00000000-0000-0000-0000-00000000e301'),
+  'statement anonymized and soft-deleted, never removed (20261208120000)');
 select pg_temp.check((select count(*) from statement_emails where statement_id = '00000000-0000-0000-0000-00000000e301') = 0, 'statement email history deleted');
 select pg_temp.check((select count(*) from vouchers where title = 'Voucher' and contact_id is null) = 1, 'voucher unlinked, not blocking');
 select pg_temp.check(
@@ -116,7 +123,8 @@ select pg_temp.check(
      and actor_name = 'Privacy Admin') = 1,
   'deletion logged with the admin as actor');
 select pg_temp.check(
-  (select details::text not like '%Erase%' and details::text not like '%@%' from activity_log where action = 'delete_lead'),
+  (select details::text not like '%Erase%' and details::text not like '%@%' from activity_log
+   where action = 'delete_lead' and contact_ids = array['00000000-0000-0000-0000-00000000e001'::uuid]),
   'log entry holds no name or email');
 
 -- ---------------------------------------------------------------------------
@@ -131,7 +139,7 @@ select pg_temp.check(
   (select is_new from record_meta_lead('leadgen-new-1', 'erase-me@privacy.test', 'Erase Me', null, 'again')),
   'a NEW Meta lead from the same person is still recorded');
 select pg_temp.check(
-  (select count(*) from erased_meta_leads where leadgen_id_hash <> 'leadgen-erase-1') = 1
+  (select count(*) from erased_meta_leads where leadgen_id_hash = meta_lead_hash('leadgen-erase-1')) = 1
   and (select count(*) from erased_meta_leads where leadgen_id_hash = 'leadgen-erase-1') = 0,
   'only a hash of the lead id is stored');
 
@@ -170,12 +178,13 @@ end $$;
 
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
 select pg_temp.check(
-  (select count(*) from activity_log where action = 'view_lead' and actor_name = 'Privacy Staff') = 1,
+  (select count(*) from activity_log where action = 'view_lead' and actor_name = 'Privacy Staff'
+     and contact_ids = array['00000000-0000-0000-0000-00000000e001'::uuid]) = 1,
   'admin reads the log; repeat view within 10 minutes recorded once');
 
-update activity_log set actor_name = 'x';
-delete from activity_log;
-select pg_temp.check((select count(*) from activity_log where actor_name <> 'x') = 2, 'nobody can edit or delete log entries');
+update activity_log set actor_name = 'x' where contact_ids && array['00000000-0000-0000-0000-00000000e001'::uuid, '00000000-0000-0000-0000-00000000f001'::uuid];
+delete from activity_log where contact_ids && array['00000000-0000-0000-0000-00000000e001'::uuid, '00000000-0000-0000-0000-00000000f001'::uuid];
+select pg_temp.check((select count(*) from activity_log where actor_name <> 'x' and contact_ids && array['00000000-0000-0000-0000-00000000e001'::uuid, '00000000-0000-0000-0000-00000000f001'::uuid]) = 2, 'nobody can edit or delete log entries');
 
 -- ---------------------------------------------------------------------------
 -- Privacy settings
@@ -213,7 +222,8 @@ insert into messenger_threads (psid, contact_id, last_inbound_at)
   values ('psid-chatting', '00000000-0000-0000-0000-00000000f005', now() - interval '1 day');
 
 select pg_temp.check(
-  (select array_agg(x) from list_cleanup_candidates(12) as x) = array['00000000-0000-0000-0000-00000000f001'::uuid],
+  (select array_agg(x) from list_cleanup_candidates(12, 10000) as x
+   where x::text like '00000000-0000-0000-0000-00000000f00_') = array['00000000-0000-0000-0000-00000000f001'::uuid],
   'only a lead Lost for 12+ months with no recent inquiry, message or chat is a candidate');
 select pg_temp.check((select count(*) from list_cleanup_candidates(null)) = 0, 'no period = no candidates');
 
@@ -222,5 +232,75 @@ select pg_temp.check(
   (select count(*) from activity_log where action = 'auto_cleanup' and actor_id is null
      and contact_ids = array['00000000-0000-0000-0000-00000000f001'::uuid]) = 1,
   'clean-up erases and logs');
+
+-- ---------------------------------------------------------------------------
+-- Sales SOAs are kept without the name (20261201120000, 20261201150000)
+-- ---------------------------------------------------------------------------
+insert into contacts (id, name, email) values
+  ('00000000-0000-0000-0000-00000000a501', 'Sale Customer', 'sale@privacy.test');
+insert into statements (id, contact_id, bill_to_name, bill_to_details, remarks, issue_date, kind, original_no,
+                        file_storage_key, file_name, file_content_type, file_size_bytes, status) values
+  ('00000000-0000-0000-0000-00000000a511', '00000000-0000-0000-0000-00000000a501', 'Sale Customer', '123 Street',
+   'Paid via GCash 0917', current_date, 'previous', 'OLD-S1', 'statements/a511.pdf', 'soa.pdf', 'application/pdf', 10, 'confirmed');
+insert into statements (id, contact_id, bill_to_name, issue_date, status) values
+  ('00000000-0000-0000-0000-00000000a512', '00000000-0000-0000-0000-00000000a501', 'Sale Customer', current_date, 'issued'),
+  ('00000000-0000-0000-0000-00000000a513', '00000000-0000-0000-0000-00000000a501', 'Sale Customer', current_date, 'issued'),
+  ('00000000-0000-0000-0000-00000000a514', '00000000-0000-0000-0000-00000000a501', 'Sale Customer', current_date, 'confirmed'),
+  ('00000000-0000-0000-0000-00000000a515', '00000000-0000-0000-0000-00000000a501', 'Sale Customer', current_date, 'cancelled');
+-- a514: confirmed, then cancelled (confirmed_at stays). a515: cancelled
+-- without ever being confirmed. a513: never confirmed, but has a receipt.
+update statements set status = 'cancelled' where id = '00000000-0000-0000-0000-00000000a514';
+insert into receipts (statement_id, receipt_date, amount, reference, purpose) values
+  ('00000000-0000-0000-0000-00000000a513', current_date, 100, 'GCash 0917 ref', 'Downpayment for Sale Customer'),
+  ('00000000-0000-0000-0000-00000000a514', current_date, 200, null, null);
+insert into statement_emails (statement_id, sent_to, subject, status)
+  values ('00000000-0000-0000-0000-00000000a511', 'sale@privacy.test', 'Your SOA', 'sent');
+
+create temp table sale_erase as
+  select erase_contact_as('00000000-0000-0000-0000-00000000a501', null, 'test', 'delete_lead') as r;
+
+select pg_temp.check(
+  (select array_agg(id::text order by id) from statements
+   where id::text like '00000000-0000-0000-0000-00000000a51_' and deleted_at is null)
+    = array['00000000-0000-0000-0000-00000000a511', '00000000-0000-0000-0000-00000000a513', '00000000-0000-0000-0000-00000000a514'],
+  'kept: confirmed, confirmed-then-cancelled and receipted; soft-deleted: never-confirmed issued and cancelled');
+select pg_temp.check(
+  (select count(*) from statements where id::text like '00000000-0000-0000-0000-00000000a51_') = 5,
+  'no statement is removed for good');
+select pg_temp.check(
+  (select bool_and(bill_to_name = 'Erased customer' and contact_id is null)
+   from statements where id::text like '00000000-0000-0000-0000-00000000a51_'),
+  'every kept SOA has no name');
+select pg_temp.check(
+  (select status = 'cancelled' and confirmed_at is not null from statements where id = '00000000-0000-0000-0000-00000000a514'),
+  'the cancelled sale keeps its history');
+select pg_temp.check(
+  (select count(*) from receipts where statement_id in
+     ('00000000-0000-0000-0000-00000000a513', '00000000-0000-0000-0000-00000000a514')) = 2,
+  'receipts kept, so the AR numbering has no gaps');
+select pg_temp.check(
+  (select bool_and(reference is null and purpose is null and amount > 0) from receipts
+   where statement_id in ('00000000-0000-0000-0000-00000000a513', '00000000-0000-0000-0000-00000000a514')),
+  'kept receipts keep their amounts but lose the reference and "for" note');
+select pg_temp.check(
+  (select amount_paid = 100 from statements where id = '00000000-0000-0000-0000-00000000a513'),
+  'a kept SOA''s paid amount still comes from its receipts');
+select pg_temp.check(
+  (select contact_id is null and bill_to_name = 'Erased customer' and bill_to_details is null and remarks is null
+     and original_no is null and file_storage_key is null and status = 'confirmed'
+   from statements where id = '00000000-0000-0000-0000-00000000a511'),
+  'the kept sale has no name, details, notes, original no. or file, and is still confirmed');
+select pg_temp.check(
+  (select count(*) from statement_emails where statement_id = '00000000-0000-0000-0000-00000000a511') = 0,
+  'its email history (with their address) is deleted');
+select pg_temp.check(
+  (select r -> 'storage_keys' from sale_erase) = '["statements/a511.pdf"]'::jsonb,
+  'the kept sale''s attached file is returned for deletion');
+select pg_temp.check(
+  (select (r -> 'counts' ->> 'statements_kept')::int = 3 and (r -> 'counts' ->> 'statements')::int = 2 from sale_erase),
+  'counts: 3 kept, 2 deleted');
+select pg_temp.check(
+  (select count(*) from statements where bill_to_name = 'Sale Customer' or remarks like '%0917%') = 0,
+  'nothing with the customer''s name or number is left');
 
 rollback;

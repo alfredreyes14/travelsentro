@@ -5,6 +5,7 @@ import { requireModuleOrRedirect } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { toSoaKind } from "@/lib/soa/soa-row";
+import { toSoaStatus } from "@/lib/soa/status";
 import { formatPeso } from "@/lib/soa/totals";
 import { PageHeader } from "@/components/admin/page-header";
 import { SoaTable, type SoaListItem } from "@/components/admin/soa/soa-table";
@@ -23,7 +24,7 @@ export default async function AdminSoaPage() {
   const { data, error } = await supabase
     .from("statements")
     .select(
-      "id, soa_no, kind, original_no, bill_to_name, issue_date, total_amount, amount_paid, balance, next_due_date, contacts(id, name, client_type)"
+      "id, soa_no, kind, status, original_no, bill_to_name, issue_date, total_amount, amount_paid, balance, next_due_date, deleted_at, contacts(id, name, client_type), deleter:profiles!statements_deleted_by_fkey(name, email)"
     )
     .order("issue_date", { ascending: false })
     .order("soa_no", { ascending: false });
@@ -36,6 +37,7 @@ export default async function AdminSoaPage() {
     id: string;
     soa_no: string;
     kind: string;
+    status: string;
     original_no: string | null;
     bill_to_name: string;
     issue_date: string;
@@ -43,13 +45,16 @@ export default async function AdminSoaPage() {
     amount_paid: number;
     balance: number;
     next_due_date: string | null;
+    deleted_at: string | null;
     contacts: { id: string; name: string; client_type: string } | null;
+    deleter: { name: string | null; email: string } | null;
   }>;
 
   const statements: SoaListItem[] = rows.map((row) => ({
     id: row.id,
     soaNo: row.soa_no,
     kind: toSoaKind(row.kind),
+    status: toSoaStatus(row.status),
     originalNo: row.original_no,
     billToName: row.bill_to_name,
     contact: row.contacts
@@ -60,17 +65,21 @@ export default async function AdminSoaPage() {
     paid: Number(row.amount_paid),
     balance: Number(row.balance),
     nextDueDate: row.next_due_date,
+    deletedAt: row.deleted_at,
+    deletedByName: row.deleter ? row.deleter.name?.trim() || row.deleter.email : null,
   }));
 
-  const billed = statements.reduce((sum, s) => sum + s.total, 0);
-  const collected = statements.reduce((sum, s) => sum + s.paid, 0);
-  const outstanding = statements.reduce((sum, s) => sum + Math.max(s.balance, 0), 0);
+  // Cancelled and deleted statements aren't owed, so they're left out of these totals.
+  const open = statements.filter((s) => s.status !== "cancelled" && !s.deletedAt);
+  const billed = open.reduce((sum, s) => sum + s.total, 0);
+  const collected = open.reduce((sum, s) => sum + s.paid, 0);
+  const outstanding = open.reduce((sum, s) => sum + Math.max(s.balance, 0), 0);
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Statements of Account"
-        description="Bill a customer with any line items, discounts, vouchers and payments — or record an SOA issued before this system."
+        description="Bill a customer with any line items, discounts and vouchers — or record an SOA issued before this system. Payments are recorded as Acknowledgement Receipts."
       >
         {can(profile, "soa", "create") ? (
           <div className="flex flex-wrap gap-3">
@@ -84,10 +93,10 @@ export default async function AdminSoaPage() {
         ) : null}
       </PageHeader>
 
-      {statements.length > 0 ? (
+      {open.length > 0 ? (
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {[
-            ["Total billed", billed],
+            ["Total billed (not cancelled)", billed],
             ["Collected", collected],
             ["Outstanding", outstanding],
           ].map(([label, value]) => (

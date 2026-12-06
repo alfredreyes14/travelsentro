@@ -15,6 +15,9 @@ import {
   POSTER_PREP_FAILED_MESSAGE,
   UNSUPPORTED_POSTER_MESSAGE,
 } from "@/lib/packages/poster-upload-limits";
+import { convertPosterToPhp, type PosterCurrencyResult } from "@/lib/packages/poster-currency";
+import { loadUsdRate } from "@/lib/currency/load-usd-rate";
+import { createClient } from "@/lib/supabase/server";
 import { logError } from "@/lib/log";
 
 export const POSTER_GENERIC_ERROR_MESSAGE =
@@ -142,4 +145,15 @@ export async function extractPosterData(input: {
     logError(log);
     return { ok: false, error: message };
   }
+}
+
+/**
+ * Puts a transcribed poster's prices in PHP. Only a USD poster reads the
+ * rate (Settings > Variables > USD Conversion); everything else passes
+ * straight through.
+ */
+export async function posterPricesInPhp(data: PosterExtraction): Promise<PosterCurrencyResult> {
+  if (data.currency !== "USD") return { data, note: null };
+  const rate = await loadUsdRate(await createClient());
+  return convertPosterToPhp(data, rate?.phpRate ?? null);
 }

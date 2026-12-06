@@ -26,6 +26,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import { numberFieldValue } from "@/components/admin/number-field-value";
 
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
@@ -248,7 +249,7 @@ function VisaServiceFormBody({
                 <FormControl>
                   <Input
                     {...field}
-                    value={field.value ?? ""}
+                    value={numberFieldValue(form.getValues(field.name))}
                     type="number"
                     min={1}
                     prefix="₱"

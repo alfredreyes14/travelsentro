@@ -4,20 +4,28 @@ import {
   HistoryIcon,
   CalendarDaysIcon,
   ContactIcon,
+  DollarSignIcon,
   FileTextIcon,
   GlobeIcon,
   HandshakeIcon,
+  LayoutDashboardIcon,
+  LandmarkIcon,
+  PercentIcon,
   LayoutTemplateIcon,
+  MailCheckIcon,
   MapPinIcon,
   PackageIcon,
   PlaneIcon,
   ReceiptTextIcon,
+  BanknoteIcon,
   TicketIcon,
   UsersIcon,
+  VariableIcon,
   type LucideIcon,
 } from "lucide-react";
 
 import { can, isAdmin, type PermissionSubject } from "@/lib/auth/permissions";
+import { TAXES_AND_FEES_PATH, USD_CONVERSION_PATH } from "@/lib/variables/paths";
 
 /** The signed-in account; each link shows when it may read that module. */
 export type AdminPermissions = PermissionSubject;
@@ -52,6 +60,7 @@ export function isNavGroup(entry: NavGroup | NavLink): entry is NavGroup {
 export const ADMIN_NAV: NavSection[] = [
   {
     entries: [
+      { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboardIcon, show: (p) => isAdmin(p) },
       {
         id: "sales",
         label: "Sales",
@@ -60,6 +69,7 @@ export const ADMIN_NAV: NavSection[] = [
           { href: "/admin/crm", label: "Leads", icon: ContactIcon, show: (p) => can(p, "leads", "read") },
           { href: "/admin/quotes", label: "Quotes", icon: FileTextIcon, show: (p) => can(p, "quotes", "read") },
           { href: "/admin/soa", label: "Statements (SOA)", icon: ReceiptTextIcon, show: (p) => can(p, "soa", "read") },
+          { href: "/admin/receipts", label: "Receipts (AR)", icon: BanknoteIcon, show: (p) => can(p, "soa", "read") },
           { href: "/admin/vouchers", label: "Vouchers", icon: TicketIcon, show: (p) => can(p, "vouchers", "read") },
         ],
       },
@@ -88,7 +98,18 @@ export const ADMIN_NAV: NavSection[] = [
     label: "Settings",
     entries: [
       { href: "/admin/users", label: "Users", icon: UsersIcon, show: (p) => isAdmin(p) },
+      {
+        id: "variables",
+        label: "Variables",
+        icon: VariableIcon,
+        items: [
+          { href: TAXES_AND_FEES_PATH, label: "Taxes and Fees", icon: PercentIcon, show: (p) => isAdmin(p) },
+          { href: USD_CONVERSION_PATH, label: "USD Conversion", icon: DollarSignIcon, show: (p) => isAdmin(p) },
+        ],
+      },
+      { href: "/admin/payment-options", label: "Payment Options", icon: LandmarkIcon, show: (p) => isAdmin(p) },
       { href: "/admin/activity", label: "Activity Log", icon: HistoryIcon, show: (p) => isAdmin(p) },
+      { href: "/admin/follow-ups", label: "Follow-up Log", icon: MailCheckIcon, show: (p) => isAdmin(p) },
       { href: "/admin/data-cleanup", label: "Data Clean-up", icon: BrushCleaningIcon, show: (p) => isAdmin(p) },
     ],
   },

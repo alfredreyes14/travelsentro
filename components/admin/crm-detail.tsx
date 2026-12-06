@@ -14,6 +14,8 @@ import {
   type CrmDetailContactLog,
   type CrmDetailInquiry,
   type CrmDetailMessage,
+  type CrmDetailQuoteLink,
+  type CrmDetailSoaEmail,
 } from "./contact-activity";
 import { DeleteCustomerDialog } from "./delete-customer-dialog";
 import { FollowUpBadge } from "./follow-up-badge";
@@ -105,11 +107,14 @@ export function CrmDetail({
   followUpProgress,
   messengerSlot,
   contactLogs,
+  quoteLinks = [],
+  soaEmails = [],
   lastContact,
   canEdit,
   quotesSlot,
   documentsSlot,
   soaSlot,
+  travelDocumentsSlot,
   deleteCustomer,
 }: {
   contact: CrmDetailContact;
@@ -124,15 +129,21 @@ export function CrmDetail({
   /** Linking the contact to their Messenger chat. */
   messengerSlot?: ReactNode;
   contactLogs: CrmDetailContactLog[];
-  /** Latest sent email/SMS or logged contact; null if never contacted. */
+  /** Quotes linked to this contact (Quotes View only). */
+  quoteLinks?: CrmDetailQuoteLink[];
+  /** Emails of this contact's SOAs (SOA View only). */
+  soaEmails?: CrmDetailSoaEmail[];
+  /** Latest sent email/SMS/SOA email or logged contact; null if never contacted. */
   lastContact: { at: string; via: string } | null;
   canEdit: boolean;
   quotesSlot?: ReactNode;
   documentsSlot?: ReactNode;
   /** Statements of Account -- shown for both client types. */
   soaSlot?: ReactNode;
+  /** Passport copies and visa documents -- shown for both client types. */
+  travelDocumentsSlot?: ReactNode;
   /** Admins only: linked quote/statement counts for "Delete customer". */
-  deleteCustomer?: { quotes: number; statements: number };
+  deleteCustomer?: { quotes: number; statements: number; keptSales: number };
 }) {
   const router = useRouter();
   // Shows the picked stage at once; when the action settles it falls back
@@ -268,6 +279,7 @@ export function CrmDetail({
               contactName={contact.name}
               quotes={deleteCustomer.quotes}
               statements={deleteCustomer.statements}
+              keptSales={deleteCustomer.keptSales}
             />
           ) : null}
         </div>
@@ -452,11 +464,15 @@ export function CrmDetail({
 
       {soaSlot}
 
+      {travelDocumentsSlot}
+
       <ContactActivity
         contactId={contact.id}
         inquiries={inquiries}
         messages={messages}
         contactLogs={contactLogs}
+        quoteLinks={quoteLinks}
+        soaEmails={soaEmails}
       />
 
       <MessageComposeDialog

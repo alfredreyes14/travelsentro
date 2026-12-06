@@ -13,6 +13,18 @@ export type UnmappedField = {
   reason: string;
 };
 
+/**
+ * Puts the USD conversion note (if any) first in the banner, so the admin
+ * sees the prices were converted before checking anything else.
+ */
+export function withCurrencyNote(unmapped: UnmappedField[], note: string | null): UnmappedField[] {
+  if (!note) return unmapped;
+  return [
+    { field: "currency", label: "Prices in USD", tab: "details", reason: note },
+    ...unmapped,
+  ];
+}
+
 export type PosterMappingResult = {
   values: Partial<PackageFormValues>;
   unmapped: UnmappedField[];
