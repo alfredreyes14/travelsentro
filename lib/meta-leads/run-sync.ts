@@ -12,16 +12,19 @@ import { logError, logInfo, logWarn } from "@/lib/log";
 
 /**
  * One Meta lead sync run, shared by the nightly cron
- * (app/api/cron/meta-leads) and the CRM's "Sync Meta leads" button
+ * (app/api/cron/meta-leads), the 15-minute check
+ * (app/api/cron/messenger-sync) and the CRM's "Sync Meta leads" button
  * (actions/meta-leads.ts).
  *
  * Re-reads the last META_LEADS_LOOKBACK_DAYS (default 7) days of leads and
  * saves the new ones, so no "last synced" state is kept and a missed run is
- * caught up by the next one. For gaps longer than the lookback, run
- * `npm run import:meta-leads`.
+ * caught up by the next one. The 15-minute check re-reads 1 day; the
+ * nightly run catches up anything it missed. For gaps longer than the
+ * lookback, run `npm run import:meta-leads`.
  */
 
 const DEFAULT_LOOKBACK_DAYS = 7;
+const AUTO_LOOKBACK_DAYS = 1;
 
 // Each alert is one Resend send, and the free tier allows 100/day across
 // all email. A large run (e.g. after a long outage) still saves every lead;
@@ -51,9 +54,14 @@ function statusFor(summary: SyncSummary, hadFailure: boolean): MetaLeadSyncStatu
   return summary.added + summary.existing > 0 ? "partial" : "failed";
 }
 
-/** Who started a run, for the sync log (meta_lead_sync_runs). */
+/**
+ * Who started a run, for the sync log (meta_lead_sync_runs). "auto" is the
+ * 15-minute check: it's logged only when it saves a lead or fails, so the
+ * log isn't 96 empty runs a day.
+ */
 export type MetaLeadSyncTrigger =
   | { kind: "cron" }
+  | { kind: "auto" }
   | { kind: "manual"; userId: string; userName: string };
 
 type LeadError = { leadgen_id: string; form_name: string | null; error: string };
@@ -67,7 +75,8 @@ export function isMetaLeadSyncEnabled(): boolean {
   return process.env.VERCEL_ENV === "production";
 }
 
-function lookbackDays(): number {
+function lookbackDays(trigger: MetaLeadSyncTrigger): number {
+  if (trigger.kind === "auto") return AUTO_LOOKBACK_DAYS;
   const days = Number(process.env.META_LEADS_LOOKBACK_DAYS);
   return Number.isFinite(days) && days > 0 ? days : DEFAULT_LOOKBACK_DAYS;
 }
@@ -92,11 +101,13 @@ async function notifyStaff(outcomes: LeadOutcome[]): Promise<void> {
 async function startLog(
   supabase: SupabaseClient,
   trigger: MetaLeadSyncTrigger,
-  days: number
+  days: number,
+  startedAt?: Date
 ): Promise<string | null> {
   const { data, error } = await supabase
     .from("meta_lead_sync_runs")
     .insert({
+      ...(startedAt ? { started_at: startedAt.toISOString() } : {}),
       trigger: trigger.kind,
       triggered_by: trigger.kind === "manual" ? trigger.userId : null,
       triggered_by_name: trigger.kind === "manual" ? trigger.userName : null,
@@ -160,10 +171,16 @@ export async function runMetaLeadSync(
     throw new Error("Meta lead sync only runs on the production deployment");
   }
 
-  const days = lookbackDays();
-  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const days = lookbackDays(trigger);
+  const startedAt = new Date();
+  const since = new Date(startedAt.getTime() - days * 24 * 60 * 60 * 1000);
   const supabase = createServiceClient();
-  const runId = await startLog(supabase, trigger, days);
+  // The 15-minute check writes its log row at the end, and only if needed.
+  const quiet = trigger.kind === "auto";
+  let runId = quiet ? null : await startLog(supabase, trigger, days);
+  const logIfQuiet = async (notable: boolean) => {
+    if (quiet && notable) runId = await startLog(supabase, trigger, days, startedAt);
+  };
   const added: LeadOutcome[] = [];
   const leadErrors: LeadError[] = [];
 
@@ -193,6 +210,7 @@ export async function runMetaLeadSync(
         ? err.summary
         : { forms: 0, pulled: 0, added: 0, existing: 0, noContact: 0, failed: 0 };
     const status = partialSummary.added + partialSummary.existing > 0 ? "partial" : "failed";
+    await logIfQuiet(true);
     await finishLog(supabase, runId, {
       status,
       summary: partialSummary,
@@ -207,6 +225,7 @@ export async function runMetaLeadSync(
   const status = statusFor(summary, described !== null);
   // Logged before the staff emails, so a slow email can't leave the run
   // looking unfinished.
+  await logIfQuiet(status !== "success" || summary.added > 0);
   await finishLog(supabase, runId, {
     status,
     summary,

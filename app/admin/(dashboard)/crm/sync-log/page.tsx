@@ -29,7 +29,7 @@ function toStatus(status: string, startedAt: string, now: number): SyncRunStatus
   return now - new Date(startedAt).getTime() > STALE_RUN_MS ? "timed_out" : "running";
 }
 
-/** Every Meta lead sync run (nightly cron and the "Sync Meta leads" button). */
+/** Meta lead sync runs: nightly cron, 15-minute check, "Sync Meta leads" button. */
 export default async function MetaLeadSyncLogPage() {
   // Read access matches the Leads page: Leads View.
   const profile = await requireModuleOrRedirect("leads");
@@ -50,7 +50,7 @@ export default async function MetaLeadSyncLogPage() {
   const now = new Date().getTime();
   const runs: SyncRunItem[] = (data ?? []).map((run) => ({
     id: run.id,
-    trigger: run.trigger === "manual" ? "manual" : "cron",
+    trigger: run.trigger === "manual" || run.trigger === "auto" ? run.trigger : "cron",
     triggeredByName: run.triggered_by_name,
     status: toStatus(run.status, run.started_at, now),
     startedAt: run.started_at,
