@@ -1025,6 +1025,8 @@ export type Database = {
         Row: {
           chat_link: string | null;
           contact_id: string | null;
+          contact_keys: string[];
+          contact_keys_seen_at: string | null;
           created_at: string;
           ignored_at: string | null;
           last_inbound_at: string | null;
@@ -1037,6 +1039,8 @@ export type Database = {
         Insert: {
           chat_link?: string | null;
           contact_id?: string | null;
+          contact_keys?: string[];
+          contact_keys_seen_at?: string | null;
           created_at?: string;
           ignored_at?: string | null;
           last_inbound_at?: string | null;
@@ -1049,6 +1053,8 @@ export type Database = {
         Update: {
           chat_link?: string | null;
           contact_id?: string | null;
+          contact_keys?: string[];
+          contact_keys_seen_at?: string | null;
           created_at?: string;
           ignored_at?: string | null;
           last_inbound_at?: string | null;
@@ -2029,6 +2035,7 @@ export type Database = {
         Args: { p_emails: string[]; p_exclude?: string | null; p_phones: string[] };
         Returns: { contact_id: string; matched_on: string }[];
       };
+      forget_old_chat_contact_keys: { Args: Record<PropertyKey, never>; Returns: number };
       get_notification_recipients: {
         Args: Record<PropertyKey, never>;
         Returns: {
