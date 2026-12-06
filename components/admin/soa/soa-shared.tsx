@@ -463,7 +463,7 @@ export function SoaBookingFields({ packages }: { packages: SoaPackageOption[] })
             <FormItem className="col-span-2 sm:col-span-1">
               <FormLabel>Pax (optional)</FormLabel>
               <FormControl>
-                <Input {...wholeNumberInputProps(field)} />
+                <Input {...wholeNumberInputProps(field, form.getValues(field.name))} />
               </FormControl>
               <FormMessage />
             </FormItem>

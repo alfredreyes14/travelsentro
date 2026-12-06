@@ -70,11 +70,15 @@ import {
 /** New rows start with blank number inputs rather than a "0" to delete. */
 export const BLANK_NUMBER = undefined as unknown as number;
 
-/** Props for a money <Input>: "" while blank, a number otherwise. */
+/**
+ * Props for a money <Input>: "" while blank, a number otherwise. `stored`
+ * must be `form.getValues(field.name)`; see wholeNumberInputProps for why.
+ */
 function numberInputProps(
-  field: Pick<ControllerRenderProps, "name" | "ref" | "onBlur" | "onChange" | "value">
+  field: Pick<ControllerRenderProps, "name" | "ref" | "onBlur" | "onChange">,
+  stored: unknown
 ) {
-  const value: unknown = field.value;
+  const value = stored;
   return {
     name: field.name,
     ref: field.ref,
@@ -323,7 +327,7 @@ export function SoaLineItemsFields({
                     <FormItem>
                       <FormLabel>Qty</FormLabel>
                       <FormControl>
-                        <Input {...wholeNumberInputProps(input)} />
+                        <Input {...wholeNumberInputProps(input, form.getValues(input.name))} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -349,7 +353,7 @@ export function SoaLineItemsFields({
                     <FormItem>
                       <FormLabel>Unit price</FormLabel>
                       <FormControl>
-                        <Input {...numberInputProps(input)} min={0} prefix="₱" placeholder="0.00" />
+                        <Input {...numberInputProps(input, form.getValues(input.name))} min={0} prefix="₱" placeholder="0.00" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -571,7 +575,7 @@ export function SoaDiscountsFields({
                     <FormLabel>{row?.type === "percent" ? "Percent" : "Amount"}</FormLabel>
                     <FormControl>
                       <Input
-                        {...numberInputProps(field)}
+                        {...numberInputProps(field, form.getValues(field.name))}
                         min={0}
                         prefix={row?.type === "percent" ? undefined : "₱"}
                         suffix={row?.type === "percent" ? "%" : undefined}
@@ -901,7 +905,7 @@ export function SoaInstallmentsFields({
                   <FormItem>
                     <FormLabel>Amount</FormLabel>
                     <FormControl>
-                      <Input {...numberInputProps(field)} min={0} prefix="₱" placeholder="0.00" />
+                      <Input {...numberInputProps(field, form.getValues(field.name))} min={0} prefix="₱" placeholder="0.00" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -990,7 +994,7 @@ export function SoaServiceChargeField() {
         <FormItem className="sm:max-w-xs">
           <FormLabel>Service charge (optional)</FormLabel>
           <FormControl>
-            <Input {...numberInputProps(field)} min={0} prefix="₱" placeholder="0.00" />
+            <Input {...numberInputProps(field, form.getValues(field.name))} min={0} prefix="₱" placeholder="0.00" />
           </FormControl>
           <FormDescription>
             A fixed amount added after taxes. It isn&apos;t taxed or discounted.
