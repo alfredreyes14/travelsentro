@@ -39,6 +39,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import { numberFieldValue } from "@/components/admin/number-field-value";
 
 function TaxForm({
   tax,
@@ -107,11 +108,7 @@ function TaxForm({
                     step="0.001"
                     min={0}
                     suffix="%"
-                    value={
-                      typeof field.value === "number" && Number.isFinite(field.value)
-                        ? field.value
-                        : ""
-                    }
+                    value={numberFieldValue(form.getValues(field.name))}
                     onChange={(event) =>
                       field.onChange(
                         event.target.value === "" ? undefined : event.target.valueAsNumber

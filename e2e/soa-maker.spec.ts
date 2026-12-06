@@ -1,0 +1,282 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { db, unique } from "./helpers";
+
+/**
+ * The SOA maker form: what it refuses to save, and that fixing a field
+ * always lets it save. Covers the bug where a cleared number field kept
+ * showing its saved number while the form held nothing, so saving said
+ * "Please fix the highlighted fields" with no field to fix.
+ */
+
+const FIX_BEFORE_SAVING = "Please fix the highlighted fields before saving.";
+
+/** YYYY-MM-DD in Manila, `offset` days from today. */
+function manilaDay(offset = 0): string {
+  return new Date(Date.now() + offset * 86_400_000).toLocaleDateString("en-CA", {
+    timeZone: "Asia/Manila",
+  });
+}
+
+/** A saved SOA: Adult 2 x 1,000 = 2,000. */
+async function addSoa(name: string) {
+  const { data, error } = await db()
+    .from("statements")
+    .insert({
+      kind: "generated",
+      bill_to_name: name,
+      issue_date: manilaDay(),
+      line_items: [
+        { section: "inclusion", description: "Adult", priced: true, quantity: 2, unitPrice: 1000 },
+      ],
+      subtotal_amount: 2000,
+      total_amount: 2000,
+    })
+    .select("id")
+    .single();
+  if (error) throw error;
+  return data.id as string;
+}
+
+async function statement(billTo: string) {
+  const { data, error } = await db()
+    .from("statements")
+    .select("id, line_items, installments, fees, pax, subtotal_amount, fee_amount, total_amount, due_date")
+    .eq("bill_to_name", billTo)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+async function removeStatement(billTo: string) {
+  await db().from("statements").delete().eq("bill_to_name", billTo);
+}
+
+/** Opens a page once it's interactive, so nothing typed is lost to hydration. */
+async function open(page: Page, url: string) {
+  await page.goto(url, { waitUntil: "networkidle" });
+}
+
+/**
+ * Clicks a form button. The error toast sits over the action bar for a few
+ * seconds, so the click is sent to the button itself.
+ */
+async function press(page: Page, button: string) {
+  await page.getByRole("button", { name: button }).dispatchEvent("click");
+}
+
+/** Clicks save and waits for the "fix the fields" toast. */
+async function saveExpectingErrors(page: Page, button: string) {
+  await press(page, button);
+  await expect(page.getByText(FIX_BEFORE_SAVING).last()).toBeVisible();
+}
+
+async function createAndWait(page: Page) {
+  await press(page, "Create Statement");
+  await page.waitForURL(/\/admin\/soa\/[0-9a-f-]{36}$/);
+}
+
+test("required fields are flagged, and once filled in the statement is created", async ({ page }) => {
+  const billTo = unique("SOA maker E2E");
+  await open(page, "/admin/soa/new");
+
+  await saveExpectingErrors(page, "Create Statement");
+  await expect(page.getByText("Please enter who this is billed to")).toBeVisible();
+  await expect(page.getByText("Please type this line")).toBeVisible();
+  await expect(page.getByText("Please enter an amount")).toBeVisible();
+
+  await page.getByLabel("Bill to", { exact: true }).fill(billTo);
+  await page.locator('input[name="lineItems.0.description"]').fill("Adult");
+  await page.locator('input[name="lineItems.0.unitPrice"]').fill("1500");
+  await createAndWait(page);
+
+  const soa = await statement(billTo);
+  expect(soa.total_amount).toBe(1500);
+  await removeStatement(billTo);
+});
+
+test("a cleared Qty or Unit price shows blank, and retyping the same number saves", async ({ page }) => {
+  const billTo = unique("SOA cleared E2E");
+  const id = await addSoa(billTo);
+  await open(page, `/admin/soa/${id}`);
+
+  const qty = page.locator('input[name="lineItems.0.quantity"]');
+  const price = page.locator('input[name="lineItems.0.unitPrice"]');
+  await expect(qty).toHaveValue("2");
+
+  // Backspace, as a person would: the old "2" must not come back.
+  await qty.click();
+  await qty.press("End");
+  await qty.press("Backspace");
+  await expect(qty).toHaveValue("");
+  await price.fill("");
+  await expect(price).toHaveValue("");
+
+  await saveExpectingErrors(page, "Save Changes");
+  await expect(page.getByText("Please enter a quantity")).toBeVisible();
+  await expect(page.getByText("Please enter an amount")).toBeVisible();
+
+  // The same numbers as before.
+  await qty.fill("2");
+  await price.fill("1000");
+  await press(page, "Save Changes");
+  await expect(page.getByText("Statement saved.")).toBeVisible();
+  await expect(page.getByText(FIX_BEFORE_SAVING)).toHaveCount(0);
+
+  expect((await statement(billTo)).total_amount).toBe(2000);
+  await removeStatement(billTo);
+});
+
+test("preview refuses a broken form, then opens once it's fixed", async ({ page }) => {
+  const billTo = unique("SOA preview E2E");
+  const id = await addSoa(billTo);
+  await open(page, `/admin/soa/${id}`);
+
+  const price = page.locator('input[name="lineItems.0.unitPrice"]');
+  await price.fill("");
+  await press(page, "Preview");
+  await expect(page.getByText("Please fix the highlighted fields before previewing.")).toBeVisible();
+
+  await price.fill("1200");
+  const preview = page.waitForResponse((r) => r.url().endsWith("/admin/soa/preview"));
+  const popup = page.waitForEvent("popup");
+  await press(page, "Preview");
+  const response = await preview;
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toContain("application/pdf");
+  await (await popup).close();
+
+  // Preview doesn't save.
+  expect((await statement(billTo)).total_amount).toBe(2000);
+  await removeStatement(billTo);
+});
+
+test("a line with errors can be removed, or switched to no price", async ({ page }) => {
+  const billTo = unique("SOA lines E2E");
+  await open(page, "/admin/soa/new");
+  await page.getByLabel("Bill to", { exact: true }).fill(billTo);
+  await page.locator('input[name="lineItems.0.description"]').fill("Adult");
+  await page.locator('input[name="lineItems.0.unitPrice"]').fill("1000");
+
+  // Line 2: blank. Line 3: described but priced with no price.
+  await page.getByRole("button", { name: "Add inclusion" }).click();
+  await page.getByRole("button", { name: "Add inclusion" }).click();
+  await page.locator('input[name="lineItems.2.description"]').fill("Daily breakfast");
+  await saveExpectingErrors(page, "Create Statement");
+  await expect(page.getByText("Please type this line")).toBeVisible();
+
+  await page.getByRole("switch", { name: "Has a price: Inclusion 3" }).click();
+  await page.getByRole("button", { name: "Remove Inclusion 2" }).click();
+  await expect(page.locator('input[name="lineItems.2.description"]')).toHaveCount(0);
+  await createAndWait(page);
+
+  const soa = await statement(billTo);
+  expect(soa.line_items).toEqual([
+    expect.objectContaining({ description: "Adult", priced: true, quantity: 1, unitPrice: 1000 }),
+    expect.objectContaining({ description: "Daily breakfast", priced: false }),
+  ]);
+  expect(soa.total_amount).toBe(1000);
+  await removeStatement(billTo);
+});
+
+test("installments must add up to the total", async ({ page }) => {
+  const billTo = unique("SOA installments E2E");
+  await open(page, "/admin/soa/new");
+  await page.getByLabel("Bill to", { exact: true }).fill(billTo);
+  await page.locator('input[name="lineItems.0.description"]').fill("Adult");
+  await page.locator('input[name="lineItems.0.unitPrice"]').fill("1000");
+
+  await page.getByRole("button", { name: "Add installment" }).click();
+  const amount = page.locator('input[name="installments.0.amount"]');
+  // A new installment starts at what isn't scheduled yet.
+  await expect(amount).toHaveValue("1000");
+  await amount.fill("600");
+  await saveExpectingErrors(page, "Create Statement");
+  await expect(page.getByText("The installments must add up to the total amount.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Add installment" }).click();
+  await expect(page.locator('input[name="installments.1.amount"]')).toHaveValue("400");
+  await createAndWait(page);
+
+  const soa = await statement(billTo);
+  expect((soa.installments as Array<{ amount: number }>).map((i) => i.amount)).toEqual([600, 400]);
+  await removeStatement(billTo);
+});
+
+test("a per-pax fee needs the pax, and is charged per pax", async ({ page }) => {
+  const billTo = unique("SOA fee E2E");
+  const feeName = unique("Terminal fee");
+  const { data: fee, error } = await db()
+    .from("fees")
+    .insert({ name: feeName, fee_type: "per_pax", value: 150 })
+    .select("id")
+    .single();
+  if (error) throw error;
+
+  try {
+    await open(page, "/admin/soa/new");
+    await page.getByLabel("Bill to", { exact: true }).fill(billTo);
+    await page.locator('input[name="lineItems.0.description"]').fill("Adult");
+    await page.locator('input[name="lineItems.0.unitPrice"]').fill("1000");
+    await page.getByRole("checkbox", { name: `Add ${feeName}` }).click();
+
+    await saveExpectingErrors(page, "Create Statement");
+    await expect(page.getByText("A per-pax fee is ticked. Enter the number of pax.")).toBeVisible();
+
+    await page.getByLabel("Pax (optional)").fill("2");
+    await createAndWait(page);
+
+    const soa = await statement(billTo);
+    // The stored subtotal includes fees (lib/soa/soa-row.ts).
+    expect(soa).toMatchObject({ pax: 2, subtotal_amount: 1300, fee_amount: 300, total_amount: 1300 });
+  } finally {
+    await removeStatement(billTo);
+    await db().from("fees").delete().eq("id", fee.id);
+  }
+});
+
+test("a due date before the statement date is flagged until it's fixed", async ({ page }) => {
+  const billTo = unique("SOA due E2E");
+  const id = await addSoa(billTo);
+  await open(page, `/admin/soa/${id}`);
+
+  await page.getByLabel("Due date (optional)").fill(manilaDay(-1));
+  await saveExpectingErrors(page, "Save Changes");
+  await expect(page.getByText("Due date can't be before the statement date")).toBeVisible();
+
+  await page.getByLabel("Due date (optional)").fill(manilaDay(7));
+  await press(page, "Save Changes");
+  await expect(page.getByText("Statement saved.")).toBeVisible();
+  expect((await statement(billTo)).due_date).toBe(manilaDay(7));
+  await removeStatement(billTo);
+});
+
+test("a previous SOA's cleared total shows blank, and retyping it saves", async ({ page }) => {
+  const billTo = unique("Previous SOA E2E");
+  const { data, error } = await db()
+    .from("statements")
+    .insert({
+      kind: "previous",
+      bill_to_name: billTo,
+      issue_date: manilaDay(),
+      original_no: "OLD-0001",
+      subtotal_amount: 5000,
+      total_amount: 5000,
+    })
+    .select("id")
+    .single();
+  if (error) throw error;
+  await open(page, `/admin/soa/${data.id}`);
+
+  const total = page.getByLabel("Total amount");
+  await expect(total).toHaveValue("5000");
+  await total.fill("");
+  await expect(total).toHaveValue("");
+  await saveExpectingErrors(page, "Save Changes");
+
+  await total.fill("5000");
+  await press(page, "Save Changes");
+  await expect(page.getByText("Statement saved.")).toBeVisible();
+  expect((await statement(billTo)).total_amount).toBe(5000);
+  await removeStatement(billTo);
+});

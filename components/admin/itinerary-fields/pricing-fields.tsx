@@ -13,6 +13,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import { numberFieldValue } from "@/components/admin/number-field-value";
 
 /** Price per pax, discount, duration and remarks -- shared by packages and quotes. */
 export function PricingFields() {
@@ -29,11 +30,16 @@ export function PricingFields() {
             <FormControl>
               <Input
                 {...field}
+                value={numberFieldValue(form.getValues(field.name))}
                 type="number"
                 min={1}
                 prefix="₱"
                 onChange={(event) =>
-                  field.onChange(event.target.valueAsNumber)
+                  field.onChange(
+                    event.target.value === ""
+                      ? undefined
+                      : event.target.valueAsNumber
+                  )
                 }
               />
             </FormControl>
@@ -51,7 +57,7 @@ export function PricingFields() {
             <FormControl>
               <Input
                 {...field}
-                value={field.value ?? ""}
+                value={numberFieldValue(form.getValues(field.name))}
                 type="number"
                 min={1}
                 prefix="₱"

@@ -316,7 +316,7 @@ export function SoaBillToFields({
         )}
       />
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid gap-4 sm:grid-cols-2">
         <FormField
           control={form.control}
           name="issueDate"
@@ -429,7 +429,7 @@ export function SoaBookingFields({ packages }: { packages: SoaPackageOption[] })
           </FormItem>
         ) : null}
       </div>
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-[1fr_1fr_120px]">
+      <div className="grid gap-4 sm:grid-cols-[1fr_1fr_120px]">
         <FormField
           control={form.control}
           name="travelStart"
@@ -460,10 +460,10 @@ export function SoaBookingFields({ packages }: { packages: SoaPackageOption[] })
           control={form.control}
           name="pax"
           render={({ field }) => (
-            <FormItem className="col-span-2 sm:col-span-1">
+            <FormItem>
               <FormLabel>Pax (optional)</FormLabel>
               <FormControl>
-                <Input {...wholeNumberInputProps(field)} />
+                <Input {...wholeNumberInputProps(field, form.getValues(field.name))} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -535,7 +535,7 @@ export function SoaActionBar({
     <FormActionBar className="flex-wrap">
       {soaId ? (
         isDirty ? (
-          <span className="mr-auto text-sm text-muted-foreground">
+          <span className="mr-auto text-sm text-muted-foreground max-sm:hidden">
             Save to download or email
           </span>
         ) : (
@@ -581,7 +581,7 @@ export function SoaActionBar({
         </Button>
       ) : null}
       {canSave ? (
-        <Button type="submit" size="lg" disabled={isSubmitting}>
+        <Button type="submit" size="lg" disabled={isSubmitting} className="max-sm:flex-1">
           {isSubmitting ? "Saving..." : soaId ? "Save Changes" : createLabel}
         </Button>
       ) : null}

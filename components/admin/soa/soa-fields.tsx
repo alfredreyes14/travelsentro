@@ -70,11 +70,15 @@ import {
 /** New rows start with blank number inputs rather than a "0" to delete. */
 export const BLANK_NUMBER = undefined as unknown as number;
 
-/** Props for a money <Input>: "" while blank, a number otherwise. */
+/**
+ * Props for a money <Input>: "" while blank, a number otherwise. `stored`
+ * must be `form.getValues(field.name)`; see wholeNumberInputProps for why.
+ */
 function numberInputProps(
-  field: Pick<ControllerRenderProps, "name" | "ref" | "onBlur" | "onChange" | "value">
+  field: Pick<ControllerRenderProps, "name" | "ref" | "onBlur" | "onChange">,
+  stored: unknown
 ) {
-  const value: unknown = field.value;
+  const value = stored;
   return {
     name: field.name,
     ref: field.ref,
@@ -244,7 +248,7 @@ export function SoaLineItemsFields({
                   </FormItem>
                 )}
               />
-              <div className="flex flex-wrap items-center gap-1 sm:h-8 sm:flex-nowrap">
+              <div className="flex flex-wrap items-center gap-x-1 gap-y-2 sm:h-8 sm:flex-nowrap">
                 {isNote ? (
                   <Badge variant="outline" className="mr-2">
                     Small note
@@ -261,7 +265,7 @@ export function SoaLineItemsFields({
                 )}
                 {!isNote && section === "exclusion" ? (
                   <label
-                    className={`mr-2 flex w-30 items-center gap-2 text-sm whitespace-nowrap ${
+                    className={`mr-2 flex items-center gap-2 text-sm whitespace-nowrap sm:w-30 ${
                       line?.optional ? "font-semibold text-red-600" : ""
                     }`}
                   >
@@ -277,41 +281,43 @@ export function SoaLineItemsFields({
                     {line?.optional ? "*OPTIONAL" : "Optional"}
                   </label>
                 ) : null}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Move ${title} up`}
-                  disabled={position === 0}
-                  onClick={() => items.swap(index, indexes[position - 1])}
-                >
-                  <ArrowUpIcon className="size-4" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Move ${title} down`}
-                  disabled={position === indexes.length - 1}
-                  onClick={() => items.swap(index, indexes[position + 1])}
-                >
-                  <ArrowDownIcon className="size-4" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Remove ${title}`}
-                  onClick={() =>
-                    onRequestRemove(
-                      Boolean(form.getValues(`lineItems.${index}.description`)),
-                      title,
-                      () => items.remove(index)
-                    )
-                  }
-                >
-                  <Trash2Icon className="size-4" />
-                </Button>
+                <div className="ml-auto flex items-center gap-1 sm:ml-0">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Move ${title} up`}
+                    disabled={position === 0}
+                    onClick={() => items.swap(index, indexes[position - 1])}
+                  >
+                    <ArrowUpIcon className="size-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Move ${title} down`}
+                    disabled={position === indexes.length - 1}
+                    onClick={() => items.swap(index, indexes[position + 1])}
+                  >
+                    <ArrowDownIcon className="size-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Remove ${title}`}
+                    onClick={() =>
+                      onRequestRemove(
+                        Boolean(form.getValues(`lineItems.${index}.description`)),
+                        title,
+                        () => items.remove(index)
+                      )
+                    }
+                  >
+                    <Trash2Icon className="size-4" />
+                  </Button>
+                </div>
               </div>
             </div>
             {priced ? (
@@ -323,7 +329,7 @@ export function SoaLineItemsFields({
                     <FormItem>
                       <FormLabel>Qty</FormLabel>
                       <FormControl>
-                        <Input {...wholeNumberInputProps(input)} />
+                        <Input {...wholeNumberInputProps(input, form.getValues(input.name))} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -349,7 +355,7 @@ export function SoaLineItemsFields({
                     <FormItem>
                       <FormLabel>Unit price</FormLabel>
                       <FormControl>
-                        <Input {...numberInputProps(input)} min={0} prefix="₱" placeholder="0.00" />
+                        <Input {...numberInputProps(input, form.getValues(input.name))} min={0} prefix="₱" placeholder="0.00" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -571,7 +577,7 @@ export function SoaDiscountsFields({
                     <FormLabel>{row?.type === "percent" ? "Percent" : "Amount"}</FormLabel>
                     <FormControl>
                       <Input
-                        {...numberInputProps(field)}
+                        {...numberInputProps(field, form.getValues(field.name))}
                         min={0}
                         prefix={row?.type === "percent" ? undefined : "₱"}
                         suffix={row?.type === "percent" ? "%" : undefined}
@@ -857,8 +863,8 @@ export function SoaInstallmentsFields({
             className="flex flex-col gap-3 rounded-lg border border-input bg-muted/30 p-3"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2 font-heading text-[16px] leading-[1.2] font-semibold">
-                Installment {index + 1}
+              <span className="flex flex-wrap items-center gap-2 font-heading text-[16px] leading-[1.2] font-semibold">
+                <span className="whitespace-nowrap">Installment {index + 1}</span>
                 <Badge variant={INSTALLMENT_STATUS[status].variant}>
                   {INSTALLMENT_STATUS[status].label}
                 </Badge>
@@ -880,7 +886,7 @@ export function SoaInstallmentsFields({
                 Remove
               </Button>
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-[160px_1fr_1fr]">
+            <div className="grid gap-3 sm:grid-cols-[160px_1fr_1fr]">
               <FormField
                 control={form.control}
                 name={`installments.${index}.dueDate`}
@@ -901,7 +907,7 @@ export function SoaInstallmentsFields({
                   <FormItem>
                     <FormLabel>Amount</FormLabel>
                     <FormControl>
-                      <Input {...numberInputProps(field)} min={0} prefix="₱" placeholder="0.00" />
+                      <Input {...numberInputProps(field, form.getValues(field.name))} min={0} prefix="₱" placeholder="0.00" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -911,7 +917,7 @@ export function SoaInstallmentsFields({
                 control={form.control}
                 name={`installments.${index}.label`}
                 render={({ field }) => (
-                  <FormItem className="col-span-2 sm:col-span-1">
+                  <FormItem>
                     <FormLabel>Description (optional)</FormLabel>
                     <FormControl>
                       <Input
@@ -990,7 +996,7 @@ export function SoaServiceChargeField() {
         <FormItem className="sm:max-w-xs">
           <FormLabel>Service charge (optional)</FormLabel>
           <FormControl>
-            <Input {...numberInputProps(field)} min={0} prefix="₱" placeholder="0.00" />
+            <Input {...numberInputProps(field, form.getValues(field.name))} min={0} prefix="₱" placeholder="0.00" />
           </FormControl>
           <FormDescription>
             A fixed amount added after taxes. It isn&apos;t taxed or discounted.

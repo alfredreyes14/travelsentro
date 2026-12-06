@@ -16,8 +16,10 @@ import { logError, logInfo } from "@/lib/log";
  * daily follow-up emails.
  *
  * - Customer message: saves the chat for staff; links it to the contact
- *   whose email/phone it contains; a linked lead replying moves New/Lost ->
- *   Inquiry (record_messenger_inbound()).
+ *   whose email/phone it (or an earlier message in the chat) contains; a
+ *   linked lead replying moves New/Lost -> Inquiry
+ *   (record_messenger_inbound()). A lead that reaches the CRM after its
+ *   chat links on arrival (link_waiting_chat()).
  * - Staff message: a saved-reply phrase moves the lead forward; a picture
  *   (staff quote with package posters) flags "Mark as Quotation?" for
  *   staff to confirm (record_messenger_staff_message()).

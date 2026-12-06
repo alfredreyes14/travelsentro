@@ -14,6 +14,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import type { RequestRemove } from "./remove-confirmation";
+import { numberFieldValue } from "@/components/admin/number-field-value";
 
 export function TravelDatesFields({
   onRequestRemove,
@@ -91,7 +92,7 @@ export function TravelDatesFields({
                 <FormControl>
                   <Input
                     {...field}
-                    value={field.value ?? ""}
+                    value={numberFieldValue(form.getValues(field.name))}
                     type="number"
                     min={1}
                     prefix="₱"

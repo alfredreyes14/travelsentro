@@ -74,18 +74,21 @@ async function uploadFile(file: File): Promise<SoaFileChange | { error: string }
   return { action: "replace", key: started.key, fileName: file.name };
 }
 
-function moneyInputProps(field: {
-  name: string;
-  value: unknown;
-  onBlur: () => void;
-  onChange: (value: number | undefined) => void;
-  ref: React.Ref<HTMLInputElement>;
-}) {
+/** `stored` must be `form.getValues(field.name)`; see wholeNumberInputProps. */
+function moneyInputProps(
+  field: {
+    name: string;
+    onBlur: () => void;
+    onChange: (value: number | undefined) => void;
+    ref: React.Ref<HTMLInputElement>;
+  },
+  stored: unknown
+) {
   return {
     name: field.name,
     ref: field.ref,
     onBlur: field.onBlur,
-    value: typeof field.value === "number" && Number.isFinite(field.value) ? field.value : "",
+    value: typeof stored === "number" && Number.isFinite(stored) ? stored : "",
     type: "number" as const,
     inputMode: "decimal" as const,
     step: "0.01",
@@ -261,7 +264,7 @@ export function PreviousSoaForm({
                 <FormItem>
                   <FormLabel>Total amount</FormLabel>
                   <FormControl>
-                    <Input {...moneyInputProps(field)} />
+                    <Input {...moneyInputProps(field, form.getValues(field.name))} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
