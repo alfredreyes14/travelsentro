@@ -36,6 +36,8 @@ import { receiptToPayment, receiptValuesToRow, sortPayments } from "../lib/recei
 import { isBlankSoaLineItem, mapPosterToSoaLineItems } from "../lib/soa/poster-mapping";
 import type { PosterExtraction } from "../lib/packages/poster-prompt";
 import { convertPosterToPhp } from "../lib/packages/poster-currency";
+import { buildScheduleFromRules } from "../lib/payment-terms/schedule";
+import { paymentRulesSchema, type PaymentRule } from "../lib/payment-terms/schema";
 
 type CheckResult = { name: string; pass: boolean; detail: string };
 const results: CheckResult[] = [];
@@ -519,6 +521,86 @@ function checkInstallments(): void {
   );
 }
 
+function checkPaymentTerms(): void {
+  const plan: PaymentRule[] = [
+    { label: "Downpayment", amountType: "percent", amount: 50, dueType: "soa_date" },
+    { label: "Balance", amountType: "balance", dueType: "days_before_departure", days: 30 },
+  ];
+  const base = { rules: plan, issueDate: "2026-12-06", today: "2026-12-06" };
+
+  const odd = buildScheduleFromRules({ ...base, total: 10001.01, travelStart: "2027-03-01" });
+  record(
+    "payment terms: a % split puts the leftover centavo on the balance",
+    odd.ok &&
+      odd.installments[0].amount === 5000.51 &&
+      odd.installments[1].amount === 5000.5 &&
+      odd.installments[0].dueDate === "2026-12-06" &&
+      odd.installments[1].dueDate === "2027-01-30",
+    JSON.stringify(odd)
+  );
+
+  const lastMinute = buildScheduleFromRules({ ...base, total: 1000, travelStart: "2026-12-16" });
+  record(
+    "payment terms: a due date already passed becomes today",
+    lastMinute.ok && lastMinute.installments[1].dueDate === "2026-12-06",
+    JSON.stringify(lastMinute)
+  );
+
+  const noDeparture = buildScheduleFromRules({ ...base, total: 1000 });
+  const noTotal = buildScheduleFromRules({ ...base, total: 0, travelStart: "2027-03-01" });
+  record(
+    "payment terms: asks for the departure date and a total first",
+    !noDeparture.ok && /departure date/.test(noDeparture.error) && !noTotal.ok,
+    JSON.stringify([noDeparture, noTotal])
+  );
+
+  const perPax: PaymentRule[] = [
+    { amountType: "per_pax", amount: 5000, dueType: "days_after_soa", days: 3 },
+    { amountType: "balance", dueType: "days_after_soa", days: 60 },
+  ];
+  const noPax = buildScheduleFromRules({ ...base, rules: perPax, total: 30000 });
+  const tooMuch = buildScheduleFromRules({ ...base, rules: perPax, total: 15000, pax: 4 });
+  const exact = buildScheduleFromRules({ ...base, rules: perPax, total: 20000, pax: 4 });
+  record(
+    "payment terms: per-pax needs pax, can't exceed the total, and a ₱0 balance is left out",
+    !noPax.ok &&
+      !tooMuch.ok &&
+      exact.ok &&
+      exact.installments.length === 1 &&
+      exact.installments[0].amount === 20000 &&
+      exact.installments[0].dueDate === "2026-12-09",
+    JSON.stringify([noPax, tooMuch, exact])
+  );
+
+  const built = buildScheduleFromRules({
+    ...base,
+    total: computeSoaTotals(WITH_SCHEDULE).total,
+    travelStart: "2027-03-01",
+  });
+  record(
+    "payment terms: a built schedule passes the SOA form's add-up rule",
+    built.ok &&
+      soaFormSchema.safeParse({ ...WITH_SCHEDULE, installments: built.installments }).success,
+    JSON.stringify(built)
+  );
+
+  const bad: Array<[string, PaymentRule[]]> = [
+    ["no balance last", [plan[0]]],
+    ["balance not last", [plan[1], plan[0]]],
+    ["percent 100", [{ ...plan[0], amount: 100 }, plan[1]]],
+    ["percents sum to 100", [{ ...plan[0], amount: 60 }, { ...plan[0], amount: 40 }, plan[1]]],
+    ["days missing", [plan[0], { ...plan[1], days: undefined }]],
+  ];
+  const accepted = bad.filter(([, rules]) => paymentRulesSchema.safeParse(rules).success);
+  record(
+    "payment terms: the plan rules reject bad plans and accept empty or valid ones",
+    accepted.length === 0 &&
+      paymentRulesSchema.safeParse([]).success &&
+      paymentRulesSchema.safeParse(plan).success,
+    `accepted: ${accepted.map(([name]) => name).join(", ") || "none"}`
+  );
+}
+
 async function checkPdf(outPath: string | undefined): Promise<void> {
   const logo = join(process.cwd(), "public", "logo.png");
   const buffer = await renderSoaPdf(
@@ -531,6 +613,8 @@ async function checkPdf(outPath: string | undefined): Promise<void> {
         travelStart: "2026-12-10",
         travelEnd: "2026-12-12",
         taxes: [],
+        paymentTerms:
+          "50% non-refundable downpayment upon booking.\nBalance due 30 days before departure.",
       },
     },
     logo
@@ -655,6 +739,7 @@ async function main(): Promise<void> {
   checkFileKeys();
   checkEmailSchema();
   checkInstallments();
+  checkPaymentTerms();
   checkPosterMapping();
   checkTaxes();
   checkFees();

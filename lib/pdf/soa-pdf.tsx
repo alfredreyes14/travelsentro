@@ -567,6 +567,13 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
           </View>
         ) : null}
 
+        {values.paymentTerms?.trim() ? (
+          <View style={styles.remarks} wrap={false}>
+            <Text style={styles.sectionLabel}>PAYMENT TERMS</Text>
+            <Lines text={values.paymentTerms.trim()} style={styles.paragraph} />
+          </View>
+        ) : null}
+
         {values.remarks ? (
           <View style={styles.remarks} wrap={false}>
             <Text style={styles.sectionLabel}>REMARKS</Text>

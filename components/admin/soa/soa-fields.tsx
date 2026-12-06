@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useState } from "react";
 import {
   useFieldArray,
   useFormContext,
@@ -17,6 +17,7 @@ import {
   type SoaLineSection,
   type SoaPayment,
   type SoaTax,
+  todayInManila,
 } from "./soa-form-schema";
 import { wholeNumberInputProps } from "./whole-number-input";
 import type { RequestRemove } from "@/components/admin/itinerary-fields/remove-confirmation";
@@ -33,6 +34,19 @@ import {
   type InstallmentStatus,
 } from "@/lib/soa/totals";
 import type { SoaFeeOption, SoaTaxOption, SoaVoucherOption } from "@/lib/soa/soa-options";
+import type { PaymentTermOption } from "@/lib/payment-terms/schema";
+import { buildScheduleFromRules } from "@/lib/payment-terms/schedule";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
@@ -811,6 +825,163 @@ export function SoaFeesFields({ fees: available }: { fees: SoaFeeOption[] }) {
           </label>
         );
       })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Payment terms (from Settings > Variables > Payment Terms)
+// ---------------------------------------------------------------------------
+
+const NO_TERMS = "none";
+
+/**
+ * Pick payment terms: their wording fills in (and can be edited for this
+ * SOA), and their payment plan fills in the payment schedule from the
+ * current total, SOA date, departure date and pax. An empty schedule is
+ * filled straight away; a schedule already there is only replaced when
+ * staff ask (and confirm).
+ */
+export function SoaPaymentTermsFields({ terms }: { terms: PaymentTermOption[] }) {
+  const form = useFormContext<SoaFormValues>();
+  const totals = useLiveTotals();
+  const [termsId, issueDate, travelStart, pax] = useWatch({
+    control: form.control,
+    name: ["paymentTermsId", "issueDate", "travelStart", "pax"],
+  });
+  const [message, setMessage] = useState<string | null>(null);
+  const [confirmReplace, setConfirmReplace] = useState(false);
+
+  const selected = terms.find((term) => term.id === termsId);
+  const items = [
+    { value: NO_TERMS, label: "None" },
+    ...terms.map((term) => ({ value: term.id, label: term.name })),
+  ];
+
+  /** Fills the schedule from the term's plan; false (with a message) if it can't. */
+  function fillSchedule(term: PaymentTermOption): boolean {
+    const built = buildScheduleFromRules({
+      rules: term.rules,
+      total: totals.total,
+      pax,
+      issueDate,
+      travelStart,
+      today: todayInManila(),
+    });
+    if (!built.ok) {
+      setMessage(built.error);
+      return false;
+    }
+    form.setValue("installments", built.installments, {
+      shouldDirty: true,
+      shouldValidate: form.formState.isSubmitted,
+    });
+    setMessage(null);
+    return true;
+  }
+
+  function pick(value: string | null) {
+    const term = terms.find((t) => t.id === value);
+    form.setValue("paymentTermsId", term?.id ?? "", { shouldDirty: true });
+    form.setValue("paymentTerms", term?.termsText ?? "", { shouldDirty: true });
+    setMessage(null);
+    if (term && term.rules.length > 0 && form.getValues("installments").length === 0) {
+      fillSchedule(term);
+    }
+  }
+
+  function requestFill() {
+    if (!selected) return;
+    if (form.getValues("installments").length > 0) setConfirmReplace(true);
+    else fillSchedule(selected);
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {terms.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          No payment terms are set up yet. An Admin can add them in Settings → Variables →
+          Payment Terms. You can still type terms below.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <span className="text-sm font-medium">Terms</span>
+          <Select
+            items={items}
+            value={selected ? selected.id : NO_TERMS}
+            onValueChange={(value) => pick(value as string | null)}
+          >
+            <SelectTrigger className="w-full sm:w-80" aria-label="Payment terms">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {items.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+
+      <FormField
+        control={form.control}
+        name="paymentTerms"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>Wording on the SOA</FormLabel>
+            <FormControl>
+              <Textarea
+                {...field}
+                value={field.value ?? ""}
+                rows={3}
+                placeholder="50% non-refundable downpayment upon booking. Balance due 30 days before departure."
+              />
+            </FormControl>
+            <FormDescription>
+              Changes here only affect this SOA. Leave blank to print no terms.
+            </FormDescription>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+
+      {selected && selected.rules.length > 0 ? (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="self-start"
+          onClick={requestFill}
+        >
+          Fill in payment schedule from terms
+        </Button>
+      ) : null}
+      {message ? <p className="text-sm text-destructive">{message}</p> : null}
+
+      <AlertDialog open={confirmReplace} onOpenChange={setConfirmReplace}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Replace the payment schedule?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The payments already in the schedule will be replaced with ones worked out from
+              {selected ? ` ${selected.name}` : " the terms"} and the current total.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (selected) fillSchedule(selected);
+                setConfirmReplace(false);
+              }}
+            >
+              Replace
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

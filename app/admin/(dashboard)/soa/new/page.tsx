@@ -36,14 +36,24 @@ export default async function NewSoaPage({
   const isPrevious = kind === "previous";
 
   const supabase = await createClient();
-  const { contacts, vouchers, quotes, packages, taxes, fees, paymentOptions, existingTags } =
-    await loadSoaFormOptions(supabase);
+  const {
+    contacts,
+    vouchers,
+    quotes,
+    packages,
+    taxes,
+    fees,
+    paymentTerms,
+    paymentOptions,
+    existingTags,
+  } = await loadSoaFormOptions(supabase);
   const defaultTaxes = taxes
     .filter((tax) => tax.defaultOn)
     .map((tax) => ({ taxId: tax.id, name: tax.name, rate: tax.rate }));
   const defaultFees = fees
     .filter((fee) => fee.defaultOn)
     .map((fee) => ({ feeId: fee.id, name: fee.name, type: fee.type, value: fee.value }));
+  const defaultTerms = paymentTerms.find((term) => term.isDefault);
   const canCreateContact = can(profile, "leads", "create");
 
   // Only a quote the user can see is linked.
@@ -106,11 +116,12 @@ export default async function NewSoaPage({
           packages={packages}
           taxes={taxes}
           fees={fees}
+          paymentTerms={paymentTerms}
           paymentOptions={paymentOptions}
           existingTags={existingTags}
           canCreateContact={canCreateContact}
           defaultValues={{
-            ...emptySoaValues(defaultTaxes, defaultFees),
+            ...emptySoaValues(defaultTaxes, defaultFees, defaultTerms),
             ...presetFields,
             ...quoteFields,
           }}

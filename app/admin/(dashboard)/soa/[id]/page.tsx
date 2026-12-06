@@ -199,6 +199,7 @@ export default async function EditSoaPage({
           vouchers={options.vouchers}
           taxes={options.taxes}
           fees={options.fees}
+          paymentTerms={options.paymentTerms}
           paymentOptions={options.paymentOptions}
           defaultValues={generatedValues!}
         />

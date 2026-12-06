@@ -20,6 +20,7 @@ import {
   SoaInstallmentsFields,
   SoaLineItemsFields,
   SoaPaymentsProvider,
+  SoaPaymentTermsFields,
   SoaServiceChargeField,
   SoaSummary,
   SoaTaxesFields,
@@ -29,6 +30,7 @@ import type { LinkableReceipt } from "@/lib/receipts/receipt-options";
 import { useSoaQuotePrefill } from "./soa-quote-prefill";
 import { SoaPosterImportCard } from "./soa-poster-import";
 import type { PaymentOptionForPdf } from "@/lib/payment-options/schema";
+import type { PaymentTermOption } from "@/lib/payment-terms/schema";
 import {
   SoaActionBar,
   SoaBillToFields,
@@ -66,6 +68,7 @@ export function SoaForm({
   packages,
   taxes,
   fees,
+  paymentTerms,
   existingTags,
   canCreateContact,
   emailDefaults,
@@ -82,6 +85,8 @@ export function SoaForm({
   packages: SoaPackageOption[];
   taxes: SoaTaxOption[];
   fees: SoaFeeOption[];
+  /** Active terms from Settings → Variables → Payment Terms. */
+  paymentTerms: PaymentTermOption[];
   existingTags: string[];
   canCreateContact: boolean;
   emailDefaults?: SoaEmailDefaults;
@@ -253,6 +258,13 @@ export function SoaForm({
             </SoaSection>
 
             <SoaSection
+              title="Payment terms"
+              description="From Settings → Variables → Payment Terms. The wording prints on the SOA under the payment schedule, and the terms can fill in the schedule for you."
+            >
+              <SoaPaymentTermsFields terms={paymentTerms} />
+            </SoaSection>
+
+            <SoaSection
               title="Payment schedule (optional)"
               description="Split the total into dated payments. Receipts are applied to the earliest unpaid installment first."
             >
@@ -261,7 +273,7 @@ export function SoaForm({
 
             <SoaSection
               title="Remarks"
-              description="e.g. payment terms. Printed at the bottom. Bank / e-wallet details print on their own from Payment Options."
+              description="Anything else for the customer. Printed at the bottom. Bank / e-wallet details print on their own from Payment Options."
             >
               <SoaRemarksField />
             </SoaSection>
