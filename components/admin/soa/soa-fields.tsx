@@ -248,7 +248,7 @@ export function SoaLineItemsFields({
                   </FormItem>
                 )}
               />
-              <div className="flex flex-wrap items-center gap-1 sm:h-8 sm:flex-nowrap">
+              <div className="flex flex-wrap items-center gap-x-1 gap-y-2 sm:h-8 sm:flex-nowrap">
                 {isNote ? (
                   <Badge variant="outline" className="mr-2">
                     Small note
@@ -265,7 +265,7 @@ export function SoaLineItemsFields({
                 )}
                 {!isNote && section === "exclusion" ? (
                   <label
-                    className={`mr-2 flex w-30 items-center gap-2 text-sm whitespace-nowrap ${
+                    className={`mr-2 flex items-center gap-2 text-sm whitespace-nowrap sm:w-30 ${
                       line?.optional ? "font-semibold text-red-600" : ""
                     }`}
                   >
@@ -281,41 +281,43 @@ export function SoaLineItemsFields({
                     {line?.optional ? "*OPTIONAL" : "Optional"}
                   </label>
                 ) : null}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Move ${title} up`}
-                  disabled={position === 0}
-                  onClick={() => items.swap(index, indexes[position - 1])}
-                >
-                  <ArrowUpIcon className="size-4" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Move ${title} down`}
-                  disabled={position === indexes.length - 1}
-                  onClick={() => items.swap(index, indexes[position + 1])}
-                >
-                  <ArrowDownIcon className="size-4" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Remove ${title}`}
-                  onClick={() =>
-                    onRequestRemove(
-                      Boolean(form.getValues(`lineItems.${index}.description`)),
-                      title,
-                      () => items.remove(index)
-                    )
-                  }
-                >
-                  <Trash2Icon className="size-4" />
-                </Button>
+                <div className="ml-auto flex items-center gap-1 sm:ml-0">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Move ${title} up`}
+                    disabled={position === 0}
+                    onClick={() => items.swap(index, indexes[position - 1])}
+                  >
+                    <ArrowUpIcon className="size-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Move ${title} down`}
+                    disabled={position === indexes.length - 1}
+                    onClick={() => items.swap(index, indexes[position + 1])}
+                  >
+                    <ArrowDownIcon className="size-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Remove ${title}`}
+                    onClick={() =>
+                      onRequestRemove(
+                        Boolean(form.getValues(`lineItems.${index}.description`)),
+                        title,
+                        () => items.remove(index)
+                      )
+                    }
+                  >
+                    <Trash2Icon className="size-4" />
+                  </Button>
+                </div>
               </div>
             </div>
             {priced ? (
@@ -861,8 +863,8 @@ export function SoaInstallmentsFields({
             className="flex flex-col gap-3 rounded-lg border border-input bg-muted/30 p-3"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2 font-heading text-[16px] leading-[1.2] font-semibold">
-                Installment {index + 1}
+              <span className="flex flex-wrap items-center gap-2 font-heading text-[16px] leading-[1.2] font-semibold">
+                <span className="whitespace-nowrap">Installment {index + 1}</span>
                 <Badge variant={INSTALLMENT_STATUS[status].variant}>
                   {INSTALLMENT_STATUS[status].label}
                 </Badge>
@@ -884,7 +886,7 @@ export function SoaInstallmentsFields({
                 Remove
               </Button>
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-[160px_1fr_1fr]">
+            <div className="grid gap-3 sm:grid-cols-[160px_1fr_1fr]">
               <FormField
                 control={form.control}
                 name={`installments.${index}.dueDate`}
@@ -915,7 +917,7 @@ export function SoaInstallmentsFields({
                 control={form.control}
                 name={`installments.${index}.label`}
                 render={({ field }) => (
-                  <FormItem className="col-span-2 sm:col-span-1">
+                  <FormItem>
                     <FormLabel>Description (optional)</FormLabel>
                     <FormControl>
                       <Input
