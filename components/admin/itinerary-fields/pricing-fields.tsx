@@ -30,11 +30,16 @@ export function PricingFields() {
             <FormControl>
               <Input
                 {...field}
+                value={numberFieldValue(form.getValues(field.name))}
                 type="number"
                 min={1}
                 prefix="₱"
                 onChange={(event) =>
-                  field.onChange(event.target.valueAsNumber)
+                  field.onChange(
+                    event.target.value === ""
+                      ? undefined
+                      : event.target.valueAsNumber
+                  )
                 }
               />
             </FormControl>
