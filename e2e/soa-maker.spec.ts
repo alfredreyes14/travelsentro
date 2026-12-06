@@ -192,7 +192,7 @@ test("installments must add up to the total", async ({ page }) => {
   await expect(amount).toHaveValue("1000");
   await amount.fill("600");
   await saveExpectingErrors(page, "Create Statement");
-  await expect(page.getByText("The installments must add up to the total amount.")).toBeVisible();
+  await expect(page.getByText("The payment schedule must add up to the total amount.")).toBeVisible();
 
   await page.getByRole("button", { name: "Add installment" }).click();
   await expect(page.locator('input[name="installments.1.amount"]')).toHaveValue("400");
