@@ -27,6 +27,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import { numberFieldValue } from "@/components/admin/number-field-value";
 
 export function UsdRateForm({ rate }: { rate: UsdRate | null }) {
   const router = useRouter();
@@ -80,11 +81,7 @@ export function UsdRateForm({ rate }: { rate: UsdRate | null }) {
                       min={0}
                       prefix="₱"
                       placeholder="58.00"
-                      value={
-                        typeof field.value === "number" && Number.isFinite(field.value)
-                          ? field.value
-                          : ""
-                      }
+                      value={numberFieldValue(form.getValues(field.name))}
                       onChange={(event) =>
                         field.onChange(
                           event.target.value === "" ? undefined : event.target.valueAsNumber

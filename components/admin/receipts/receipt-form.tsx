@@ -52,6 +52,7 @@ import {
   ComboboxItem,
 } from "@/components/ui/combobox";
 import { useCan } from "@/components/admin/permissions-provider";
+import { numberFieldValue } from "@/components/admin/number-field-value";
 
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
@@ -285,11 +286,7 @@ export function ReceiptForm({
                         name={field.name}
                         ref={field.ref}
                         onBlur={field.onBlur}
-                        value={
-                          typeof field.value === "number" && Number.isFinite(field.value)
-                            ? field.value
-                            : ""
-                        }
+                        value={numberFieldValue(form.getValues(field.name))}
                         type="number"
                         inputMode="decimal"
                         step="0.01"

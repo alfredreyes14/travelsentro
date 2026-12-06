@@ -53,6 +53,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import { numberFieldValue } from "@/components/admin/number-field-value";
 
 const TYPE_ITEMS = FEE_TYPES.map((value) => ({ value, label: FEE_TYPE_LABELS[value] }));
 
@@ -155,11 +156,7 @@ function FeeForm({ fee, onSaved }: { fee: FeeRow | null; onSaved: () => void }) 
                     step={isPercent ? "0.001" : "0.01"}
                     min={0}
                     {...(isPercent ? { suffix: "%" } : { prefix: "₱" })}
-                    value={
-                      typeof field.value === "number" && Number.isFinite(field.value)
-                        ? field.value
-                        : ""
-                    }
+                    value={numberFieldValue(form.getValues(field.name))}
                     onChange={(event) =>
                       field.onChange(
                         event.target.value === "" ? undefined : event.target.valueAsNumber
