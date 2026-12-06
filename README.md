@@ -113,8 +113,9 @@ Every 15 minutes the CRM reads new Messenger messages through the
 Conversations API (`lib/meta-sync/poll.ts`).
 - **Linking:** a chat links to its contact automatically when the lead's
   email or phone appears in it (the lead form's first message has both).
-  Otherwise staff link it by hand on the contact page, which also gets an
-  **Open chat** button.
+  If the lead isn't in the CRM yet, the chat keeps a hash of those details
+  for 14 days and links as soon as the lead arrives. Otherwise staff link
+  it by hand on the contact page, which also gets an **Open chat** button.
 - **Replies:** a linked lead who writes again moves from New/Lost to
   **Inquiry**.
 - **Quotes:** staff sending a picture in a linked chat (they quote with
@@ -123,8 +124,10 @@ Conversations API (`lib/meta-sync/poll.ts`).
   settings) are an optional extra.
 
 **Schedule:** Vercel Cron calls `/api/cron/messenger-sync` every 15
-minutes (needs Vercel Pro; Hobby only runs crons once a day). It runs on
-production only, and once more right before the daily follow-up emails.
+minutes (needs Vercel Pro; Hobby only runs crons once a day). Each run
+first pulls the last day of Meta ad leads, then reads chats, so new leads
+are in the CRM before their first message is read. It runs on production
+only, and once more right before the daily follow-up emails.
 Messenger settings shows when it last ran, so you can tell it's working.
 
 **Inbox labels ↔ stage:** built, but Meta blocks labels on customers' chats

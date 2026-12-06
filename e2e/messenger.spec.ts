@@ -8,11 +8,13 @@ import {
   contact,
   daysAgo,
   db,
+  metaLead,
   resetMock,
   rewindMessengerSync,
   runCron,
   seedLead,
   setConversations,
+  setLeadForms,
   unique,
 } from "./helpers";
 
@@ -61,6 +63,111 @@ test("the Messenger check links a Facebook lead, adds their phone, and tracks re
 
   await page.goto(`/admin/crm/${lead.id}`);
   await expect(page.getByRole("link", { name: "Open chat" })).toHaveAttribute("href", chatUrl(psid));
+});
+
+test("a Facebook lead that reaches the CRM after its chat was read still links, and their reply counts", async ({ request }) => {
+  const psid = newPsid();
+  const name = unique("Late Lead");
+  const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, ".")}@example.com`;
+  await setConversations([
+    chat(psid, name, [
+      {
+        from: "customer",
+        text: `Hello! I filled out your form and would like to know more about your business.\nEmail: ${email}\nPhone number: 0917 555 0000`,
+        minutesAgo: 50,
+      },
+      { from: "customer", text: "Morning. 4 pax po.", minutesAgo: 40 },
+    ]),
+  ]);
+  await rewindMessengerSync(60);
+
+  await test.step("the chat is read before the lead exists: nothing to link to yet", async () => {
+    const { status, body } = await runCron(request, "/api/cron/messenger-sync");
+    expect(status, JSON.stringify(body)).toBe(200);
+    expect(body).toMatchObject({ linked: 0, movedToInquiry: 0, errors: 0 });
+    const { data: thread } = await db()
+      .from("messenger_threads")
+      .select("contact_id, contact_keys")
+      .eq("psid", psid)
+      .single();
+    expect(thread!.contact_id).toBeNull();
+    // Hashes only: the email itself isn't kept on the chat.
+    expect(thread!.contact_keys).toHaveLength(2);
+    expect(JSON.stringify(thread!.contact_keys)).not.toContain("@");
+  });
+
+  await test.step("the next 15-minute run pulls the lead, links the chat and counts the reply", async () => {
+    const leadId = `${randomUUID().slice(0, 8)}-late`;
+    await setLeadForms([{ id: `${leadId}-form`, name: "E2E Late Form", leads: [metaLead(leadId, `${leadId}-form`, name)] }]);
+    const { status, body } = await runCron(request, "/api/cron/messenger-sync");
+    expect(status, JSON.stringify(body)).toBe(200);
+    expect(body.leads).toMatchObject({ status: "success", added: 1 });
+
+    const { data: lead } = await db()
+      .from("contacts")
+      .select("id, stage, messenger_psid")
+      .eq("email", email)
+      .single();
+    expect(lead).toMatchObject({ stage: "inquiry", messenger_psid: psid });
+
+    const { data: thread } = await db()
+      .from("messenger_threads")
+      .select("contact_id, contact_keys")
+      .eq("psid", psid)
+      .single();
+    expect(thread).toMatchObject({ contact_id: lead!.id, contact_keys: [] });
+
+    // Meta Ads hears "New lead" and then "Inquiry" for this lead.
+    const { data: events } = await db()
+      .from("meta_outbox")
+      .select("payload")
+      .eq("contact_id", lead!.id)
+      .eq("kind", "capi_event")
+      .order("id");
+    expect(events!.map((e) => (e.payload as { stage: string }).stage)).toEqual(["new", "inquiry"]);
+
+    const { data: run } = await db()
+      .from("meta_lead_sync_runs")
+      .select("trigger, status, added, lookback_days")
+      .order("started_at", { ascending: false })
+      .limit(1)
+      .single();
+    expect(run).toMatchObject({ trigger: "auto", status: "success", added: 1, lookback_days: 1 });
+  });
+
+  await test.step("a 15-minute run with no new leads leaves no log entry", async () => {
+    const { count: before } = await db().from("meta_lead_sync_runs").select("id", { count: "exact", head: true });
+    await runCron(request, "/api/cron/messenger-sync");
+    const { count: after } = await db().from("meta_lead_sync_runs").select("id", { count: "exact", head: true });
+    expect(after).toBe(before);
+  });
+});
+
+test("a lead's chat links on a later message, through the details its first message gave", async ({ request }) => {
+  const psid = newPsid();
+  const name = unique("Quiet Lead");
+  const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, ".")}@example.com`;
+  const formMessage = {
+    from: "customer" as const,
+    text: `Hello! I filled out your form and would like to know more about your business.\nEmail: ${email}`,
+    minutesAgo: 120,
+  };
+  await setConversations([chat(psid, name, [formMessage])]);
+  await rewindMessengerSync(130);
+  await runCron(request, "/api/cron/messenger-sync");
+
+  // Added without an inquiry (e.g. typed in by staff), so nothing links it
+  // when it arrives.
+  const lead = await seedLead({ name, email, inquiry: false, daysOld: 1 });
+  expect((await contact(lead.id)).messenger_psid).toBeNull();
+
+  await setConversations([
+    chat(psid, name, [formMessage, { from: "customer", text: "Hi po, available pa Dec 20?", minutesAgo: 1 }]),
+  ]);
+  await rewindMessengerSync(5);
+  const { body } = await runCron(request, "/api/cron/messenger-sync");
+  expect(body).toMatchObject({ linked: 1, movedToInquiry: 1, errors: 0 });
+  expect(await contact(lead.id)).toMatchObject({ messenger_psid: psid, stage: "inquiry" });
 });
 
 test("a saved-reply phrase moves a linked lead straight to Quotation", async ({ request }) => {

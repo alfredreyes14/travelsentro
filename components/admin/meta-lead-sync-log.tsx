@@ -11,7 +11,7 @@ export type SyncRunStatus = "success" | "partial" | "failed" | "running" | "time
 
 export type SyncRunItem = {
   id: string;
-  trigger: "cron" | "manual";
+  trigger: "cron" | "auto" | "manual";
   triggeredByName: string | null;
   status: SyncRunStatus;
   startedAt: string;
@@ -103,7 +103,9 @@ function SyncRunCard({ run }: { run: SyncRunItem }) {
         <span className="text-muted-foreground">
           {run.trigger === "cron"
             ? "Nightly sync"
-            : `Manual sync${run.triggeredByName ? ` by ${run.triggeredByName}` : ""}`}
+            : run.trigger === "auto"
+              ? "15-minute check"
+              : `Manual sync${run.triggeredByName ? ` by ${run.triggeredByName}` : ""}`}
         </span>
         <span className="text-muted-foreground">
           {[
@@ -219,8 +221,9 @@ export function MetaLeadSyncLog({
               Meta Lead Sync Log
             </h1>
             <p className="text-base leading-[1.5] text-muted-foreground">
-              Every pull of Facebook lead ad leads into the CRM, nightly at 11:59 PM and on demand.
-              PARTIAL means some leads were saved and some failed.
+              Every pull of Facebook lead ad leads into the CRM: nightly at 11:59 PM, on demand, and
+              every 15 minutes (shown only when it finds new leads or fails). PARTIAL means some leads
+              were saved and some failed.
             </p>
           </div>
           {canSync ? <MetaLeadSyncButton enabled={syncEnabled} /> : null}
