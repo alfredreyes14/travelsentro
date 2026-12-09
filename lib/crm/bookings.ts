@@ -3,7 +3,7 @@ import { SERVICE_KEYS, SERVICE_LABELS, type ServiceKey } from "@/lib/crm/service
 /**
  * A lead's bookings are their confirmed SOAs: no separate bookings table.
  * One trip = one confirmed SOA for B2C leads (database rule,
- * 20261212120000_one_booking_per_trip.sql).
+ * 20261215120000_one_booking_per_trip.sql).
  */
 export type Booking = {
   soaId: string;

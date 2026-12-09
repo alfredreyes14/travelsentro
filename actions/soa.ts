@@ -53,7 +53,7 @@ const SEND_ERROR_MESSAGE = "Couldn't send the email. Please try again.";
 const GONE_MESSAGE = "That statement no longer exists or was deleted.";
 
 /**
- * The one-booking-per-trip rule (20261212120000_one_booking_per_trip.sql):
+ * The one-booking-per-trip rule (20261215120000_one_booking_per_trip.sql):
  * a B2C lead can't have two confirmed SOAs for the same service, package
  * and departure date. `details` is the other SOA's number.
  */
