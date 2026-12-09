@@ -10,6 +10,7 @@ import { LeadRetentionForm } from "@/components/admin/lead-retention-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { RETENTION_CHOICES } from "@/lib/privacy/erase";
 import { logError } from "@/lib/log";
+import { LOG_RETENTION_DAYS } from "@/lib/logs/tabs";
 
 export const metadata: Metadata = {
   title: "Data Clean-up | TravelSentro Admin",
@@ -101,12 +102,14 @@ export default async function DataCleanupPage() {
                 <>
                   Last lead deleted by the clean-up on{" "}
                   {format(new Date(lastRunResult.data.created_at), "MMM d, yyyy")}.{" "}
-                  <Link href="/admin/activity?action=auto_cleanup" className="text-primary underline underline-offset-2">
+                  <Link href="/admin/logs?tab=activity&action=auto_cleanup" className="text-primary underline underline-offset-2">
                     See all
                   </Link>
                 </>
               ) : (
-                "The clean-up hasn't deleted any leads yet."
+                // The activity log keeps 30 days (lib/logs/retention.ts), so an
+                // older run is no longer there to show.
+                `The clean-up hasn't deleted any leads in the last ${LOG_RETENTION_DAYS} days.`
               )}
             </p>
           </div>
