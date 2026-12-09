@@ -67,6 +67,10 @@ const IN_HOUSE_VALUE = "";
 
 export type VoucherPartnerOption = { id: string; name: string };
 export type VoucherContactOption = { id: string; name: string; email: string | null; phone: string | null };
+export type VoucherTemplateOption = { id: string; name: string; isArchived: boolean };
+
+const NO_TEMPLATE_VALUE = "";
+const NO_TEMPLATE_LABEL = "No design (can't be printed or emailed)";
 
 // A DB-shaped record (nullable relation/optional fields as `null`, matching
 // the vouchers table), distinct from VoucherFormValues (RHF's internal
@@ -74,6 +78,7 @@ export type VoucherContactOption = { id: string; name: string; email: string | n
 // converts between the two.
 export type VoucherRecord = {
   id: string;
+  voucherNo: string;
   type: VoucherType;
   partnerId: string | null;
   title: string;
@@ -82,11 +87,14 @@ export type VoucherRecord = {
   contactId: string | null;
   status: VoucherStatus;
   expiresAt: string | null;
+  templateId: string | null;
+  batchId: string | null;
 };
 
 type VoucherFormProps = {
   partners: VoucherPartnerOption[];
   contacts: VoucherContactOption[];
+  templates: VoucherTemplateOption[];
   onSuccess: () => void;
 } & ({ mode: "create" } | { mode: "edit"; voucher: VoucherRecord });
 
@@ -100,6 +108,7 @@ export function VoucherForm(props: VoucherFormProps) {
       <CreateVoucherForm
         partners={props.partners}
         contacts={props.contacts}
+        templates={props.templates}
         onSuccess={props.onSuccess}
       />
     );
@@ -110,6 +119,7 @@ export function VoucherForm(props: VoucherFormProps) {
       voucher={props.voucher}
       partners={props.partners}
       contacts={props.contacts}
+      templates={props.templates}
       onSuccess={props.onSuccess}
     />
   );
@@ -118,16 +128,19 @@ export function VoucherForm(props: VoucherFormProps) {
 function CreateVoucherForm({
   partners,
   contacts,
+  templates,
   onSuccess,
 }: {
   partners: VoucherPartnerOption[];
   contacts: VoucherContactOption[];
+  templates: VoucherTemplateOption[];
   onSuccess: () => void;
 }) {
   return (
     <VoucherFormBody
       partners={partners}
       contacts={contacts}
+      templates={templates}
       defaultValues={{
         type: "digital",
         partnerId: IN_HOUSE_VALUE,
@@ -137,6 +150,7 @@ function CreateVoucherForm({
         contactId: "",
         status: "available",
         expiresAt: "",
+        templateId: templates.find((t) => !t.isArchived)?.id ?? NO_TEMPLATE_VALUE,
       }}
       submitLabel="Add Voucher"
       onSubmit={async (values) => {
@@ -156,17 +170,20 @@ function EditVoucherForm({
   voucher,
   partners,
   contacts,
+  templates,
   onSuccess,
 }: {
   voucher: VoucherRecord;
   partners: VoucherPartnerOption[];
   contacts: VoucherContactOption[];
+  templates: VoucherTemplateOption[];
   onSuccess: () => void;
 }) {
   return (
     <VoucherFormBody
       partners={partners}
       contacts={contacts}
+      templates={templates}
       defaultValues={{
         type: voucher.type,
         partnerId: voucher.partnerId ?? IN_HOUSE_VALUE,
@@ -176,6 +193,7 @@ function EditVoucherForm({
         contactId: voucher.contactId ?? "",
         status: voucher.status,
         expiresAt: voucher.expiresAt ?? "",
+        templateId: voucher.templateId ?? NO_TEMPLATE_VALUE,
       }}
       submitLabel="Save Changes"
       onSubmit={async (values) => {
@@ -194,12 +212,14 @@ function EditVoucherForm({
 function VoucherFormBody({
   partners,
   contacts,
+  templates,
   defaultValues,
   submitLabel,
   onSubmit,
 }: {
   partners: VoucherPartnerOption[];
   contacts: VoucherContactOption[];
+  templates: VoucherTemplateOption[];
   defaultValues: VoucherFormValues;
   submitLabel: string;
   onSubmit: (values: VoucherFormValues) => Promise<void>;
@@ -213,6 +233,15 @@ function VoucherFormBody({
 
   const selectedContact =
     contacts.find((c) => c.id === form.watch("contactId")) ?? null;
+
+  // Archived designs can't be picked, except the one already set.
+  const templateItems = templates
+    .filter((t) => !t.isArchived || t.id === defaultValues.templateId)
+    .map((t) => ({ value: t.id, label: t.isArchived ? `${t.name} (archived)` : t.name }));
+  const templateSelectItems = [
+    { value: NO_TEMPLATE_VALUE, label: NO_TEMPLATE_LABEL },
+    ...templateItems,
+  ];
 
   async function handleSubmit(values: VoucherFormValues) {
     setIsSubmitting(true);
@@ -320,6 +349,35 @@ function VoucherFormBody({
           )}
         />
 
+        <FormField
+          control={form.control}
+          name="templateId"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Design</FormLabel>
+              <Select
+                items={templateSelectItems}
+                value={field.value || NO_TEMPLATE_VALUE}
+                onValueChange={field.onChange}
+              >
+                <FormControl>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder={NO_TEMPLATE_LABEL} />
+                  </SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  {templateSelectItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
         <div className="grid grid-cols-2 gap-4">
           <FormField
             control={form.control}
@@ -357,9 +415,9 @@ function VoucherFormBody({
             name="code"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Code / serial (optional)</FormLabel>
+                <FormLabel>Partner code (optional)</FormLabel>
                 <FormControl>
-                  <Input {...field} type="text" placeholder="TS-2026-0001" />
+                  <Input {...field} type="text" placeholder="Partner's own code, if any" />
                 </FormControl>
                 <FormMessage />
               </FormItem>

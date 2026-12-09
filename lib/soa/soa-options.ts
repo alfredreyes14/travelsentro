@@ -52,6 +52,7 @@ const isFeeType = (value: string): value is FeeType =>
 
 export type SoaVoucherOption = {
   id: string;
+  voucherNo: string;
   title: string;
   valueLabel: string;
   code: string | null;
@@ -90,7 +91,7 @@ export async function loadSoaFormOptions(
     supabase.from("contacts").select("id, name, email, phone, client_type").order("name"),
     supabase
       .from("vouchers")
-      .select("id, title, value_label, code, status, contact_id")
+      .select("id, voucher_no, title, value_label, code, status, contact_id")
       .in("status", ["available", "assigned", "redeemed"])
       .order("created_at", { ascending: false }),
     supabase.rpc("list_contact_tags"),
@@ -161,6 +162,7 @@ export async function loadSoaFormOptions(
     vouchers: (vouchersResult.data ?? []).map((row) => ({
       id: row.id,
       title: row.title,
+      voucherNo: row.voucher_no,
       valueLabel: row.value_label,
       code: row.code,
       status: row.status,

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
-import { SearchIcon } from "lucide-react";
+import { FileDownIcon, MailIcon, SearchIcon } from "lucide-react";
 import {
   useReactTable,
   getCoreRowModel,
@@ -18,7 +18,10 @@ import {
   type VoucherPartnerOption,
   type VoucherContactOption,
   type VoucherRecord,
+  type VoucherTemplateOption,
 } from "./voucher-form";
+import { VoucherBatchForm } from "./voucher-batch-form";
+import { VoucherSendDialog, type VoucherEmailTarget } from "./voucher-send-dialog";
 import { DataTableToolbar } from "@/components/admin/data-table-toolbar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,6 +44,7 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -58,6 +62,7 @@ import { useCan } from "@/components/admin/permissions-provider";
 export type VoucherListItem = VoucherRecord & {
   partnerName: string | null;
   contactLabel: string | null;
+  contactEmail: string | null;
   createdAt: string;
 };
 
@@ -68,78 +73,128 @@ const STATUS_FILTER_ITEMS = {
   ...VOUCHER_STATUS_LABELS,
 };
 
-const columns: ColumnDef<VoucherListItem>[] = [
-  {
-    accessorKey: "title",
-    header: "Title",
-    cell: ({ row }) => (
-      <div>
-        <p className="font-medium">{row.original.title}</p>
-        <p className="text-sm text-muted-foreground">
-          {row.original.valueLabel}
-        </p>
-      </div>
-    ),
-  },
-  {
-    accessorKey: "type",
-    header: "Type",
-    cell: ({ row }) => (
-      <Badge variant="outline">{VOUCHER_TYPE_LABELS[row.original.type]}</Badge>
-    ),
-  },
-  {
-    id: "partner",
-    header: "Partner",
-    cell: ({ row }) => row.original.partnerName ?? "In-house",
-  },
-  {
-    accessorKey: "code",
-    header: "Code",
-    cell: ({ row }) => row.original.code ?? "—",
-  },
-  {
-    id: "contact",
-    header: "Assigned to",
-    cell: ({ row }) => row.original.contactLabel ?? "Unassigned",
-  },
-  {
-    accessorKey: "status",
-    header: "Status",
-    filterFn: (row, columnId, filterValue) => {
-      if (!filterValue || filterValue === STATUS_FILTER_ALL) return true;
-      return row.getValue(columnId) === filterValue;
+function voucherColumns({
+  canUpdate,
+  onEmail,
+}: {
+  canUpdate: boolean;
+  onEmail: (voucher: VoucherListItem) => void;
+}): ColumnDef<VoucherListItem>[] {
+  return [
+    {
+      accessorKey: "voucherNo",
+      header: "Voucher no.",
+      cell: ({ row }) => <span className="font-medium whitespace-nowrap">{row.original.voucherNo}</span>,
     },
-    cell: ({ row }) => {
-      const status = row.original.status;
-      return (
-        <Badge
-          variant={VOUCHER_STATUS_BADGE_VARIANT[status]}
-          className={VOUCHER_STATUS_BADGE_CLASSNAME[status]}
-        >
-          {VOUCHER_STATUS_LABELS[status]}
-        </Badge>
-      );
+    {
+      accessorKey: "title",
+      header: "Title",
+      cell: ({ row }) => (
+        <div>
+          <p className="font-medium">{row.original.title}</p>
+          <p className="text-sm text-muted-foreground">
+            {row.original.valueLabel}
+          </p>
+        </div>
+      ),
     },
-  },
-  {
-    accessorKey: "expiresAt",
-    header: "Expires",
-    cell: ({ row }) =>
-      row.original.expiresAt
-        ? format(new Date(row.original.expiresAt), "MMM d, yyyy")
-        : "—",
-  },
-];
+    {
+      accessorKey: "type",
+      header: "Type",
+      cell: ({ row }) => (
+        <Badge variant="outline">{VOUCHER_TYPE_LABELS[row.original.type]}</Badge>
+      ),
+    },
+    {
+      id: "partner",
+      header: "Partner",
+      cell: ({ row }) => row.original.partnerName ?? "In-house",
+    },
+    {
+      accessorKey: "code",
+      header: "Partner code",
+      cell: ({ row }) => row.original.code ?? "—",
+    },
+    {
+      id: "contact",
+      header: "Assigned to",
+      cell: ({ row }) => row.original.contactLabel ?? "Unassigned",
+    },
+    {
+      accessorKey: "status",
+      header: "Status",
+      filterFn: (row, columnId, filterValue) => {
+        if (!filterValue || filterValue === STATUS_FILTER_ALL) return true;
+        return row.getValue(columnId) === filterValue;
+      },
+      cell: ({ row }) => {
+        const status = row.original.status;
+        return (
+          <Badge
+            variant={VOUCHER_STATUS_BADGE_VARIANT[status]}
+            className={VOUCHER_STATUS_BADGE_CLASSNAME[status]}
+          >
+            {VOUCHER_STATUS_LABELS[status]}
+          </Badge>
+        );
+      },
+    },
+    {
+      accessorKey: "expiresAt",
+      header: "Expires",
+      cell: ({ row }) =>
+        row.original.expiresAt
+          ? format(new Date(row.original.expiresAt), "MMM d, yyyy")
+          : "—",
+    },
+    {
+      id: "actions",
+      header: () => <span className="sr-only">Actions</span>,
+      cell: ({ row }) => {
+        const voucher = row.original;
+        if (!voucher.templateId) {
+          return <span className="text-sm whitespace-nowrap text-muted-foreground">No design</span>;
+        }
+        return (
+          // Clicks here open the PDF or email dialog, not the edit dialog.
+          <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Open voucher ${voucher.voucherNo} PDF`}
+              title="Open PDF"
+              render={<a href={`/admin/vouchers/${voucher.id}/pdf`} target="_blank" rel="noreferrer" />}
+            >
+              <FileDownIcon />
+            </Button>
+            {canUpdate ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Email voucher ${voucher.voucherNo}`}
+                title="Email"
+                onClick={() => onEmail(voucher)}
+              >
+                <MailIcon />
+              </Button>
+            ) : null}
+          </div>
+        );
+      },
+    },
+  ];
+}
 
 export function VoucherTable({
   vouchers,
   partners,
   contacts,
+  templates,
 }: {
   vouchers: VoucherListItem[];
   partners: VoucherPartnerOption[];
   contacts: VoucherContactOption[];
+  templates: VoucherTemplateOption[];
 }) {
   const canCreate = useCan("vouchers", "create");
   const canUpdate = useCan("vouchers", "update");
@@ -150,6 +205,20 @@ export function VoucherTable({
   const [editingVoucher, setEditingVoucher] = useState<VoucherListItem | null>(
     null
   );
+  const [isBatchOpen, setIsBatchOpen] = useState(false);
+  const [emailing, setEmailing] = useState<VoucherEmailTarget | null>(null);
+
+  const columns = voucherColumns({
+    canUpdate,
+    onEmail: (voucher) =>
+      setEmailing({
+        id: voucher.id,
+        voucherNo: voucher.voucherNo,
+        title: voucher.title,
+        valueLabel: voucher.valueLabel,
+        contactEmail: voucher.contactEmail,
+      }),
+  });
 
   const table = useReactTable({
     data: vouchers,
@@ -163,6 +232,7 @@ export function VoucherTable({
     globalFilterFn: (row, _columnId, filterValue) => {
       const q = String(filterValue).toLowerCase();
       return (
+        row.original.voucherNo.toLowerCase().includes(q) ||
         row.original.title.toLowerCase().includes(q) ||
         (row.original.code?.toLowerCase().includes(q) ?? false) ||
         (row.original.partnerName?.toLowerCase().includes(q) ?? false) ||
@@ -198,7 +268,7 @@ export function VoucherTable({
           <Input
             value={globalFilter}
             onChange={(e) => setGlobalFilter(e.target.value)}
-            placeholder="Search by title, code, partner, or contact..."
+            placeholder="Search by voucher no., title, code, partner, or contact..."
             className="pl-8"
           />
         </div>
@@ -224,9 +294,38 @@ export function VoucherTable({
           </SelectContent>
         </Select>
         {canCreate ? (
+          <Dialog
+            open={isBatchOpen}
+            onOpenChange={(open) => {
+              setIsBatchOpen(open);
+              if (!open) router.refresh();
+            }}
+          >
+            <DialogTrigger render={<Button variant="outline" />}>Generate Vouchers</DialogTrigger>
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle>Generate Vouchers</DialogTitle>
+                <DialogDescription>
+                  A print run of new vouchers on one design, as one PDF.
+                </DialogDescription>
+              </DialogHeader>
+              {isBatchOpen ? (
+                <VoucherBatchForm
+                  partners={partners}
+                  templates={templates}
+                  onDone={() => {
+                    setIsBatchOpen(false);
+                    router.refresh();
+                  }}
+                />
+              ) : null}
+            </DialogContent>
+          </Dialog>
+        ) : null}
+        {canCreate ? (
           <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
             <DialogTrigger render={<Button />}>Add Voucher</DialogTrigger>
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
               <DialogHeader>
                 <DialogTitle>Add Voucher</DialogTitle>
               </DialogHeader>
@@ -234,6 +333,7 @@ export function VoucherTable({
                 mode="create"
                 partners={partners}
                 contacts={contacts}
+                templates={templates}
                 onSuccess={handleMutationSuccess}
               />
             </DialogContent>
@@ -295,9 +395,23 @@ export function VoucherTable({
         open={editingVoucher !== null}
         onOpenChange={(open) => !open && setEditingVoucher(null)}
       >
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Edit Voucher</DialogTitle>
+            <DialogTitle>Edit Voucher {editingVoucher?.voucherNo}</DialogTitle>
+            {editingVoucher?.batchId ? (
+              <DialogDescription>
+                Part of a print run.{" "}
+                <a
+                  className="underline"
+                  href={`/admin/vouchers/batches/${editingVoucher.batchId}/pdf`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open the whole print run as a PDF
+                </a>
+                .
+              </DialogDescription>
+            ) : null}
           </DialogHeader>
           {editingVoucher && (
             <VoucherForm
@@ -305,11 +419,14 @@ export function VoucherTable({
               voucher={editingVoucher}
               partners={partners}
               contacts={contacts}
+              templates={templates}
               onSuccess={handleMutationSuccess}
             />
           )}
         </DialogContent>
       </Dialog>
+
+      <VoucherSendDialog voucher={emailing} onOpenChange={(open) => !open && setEmailing(null)} />
     </div>
   );
 }
