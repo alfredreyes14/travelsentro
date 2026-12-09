@@ -36,7 +36,6 @@ export type SoaRowPatch = Pick<
   | "line_items"
   | "discounts"
   | "installments"
-  | "payment_terms_id"
   | "payment_terms"
   | "remarks"
   | "original_no"
@@ -67,7 +66,6 @@ export type SoaContentRow = Pick<
   | "line_items"
   | "discounts"
   | "installments"
-  | "payment_terms_id"
   | "payment_terms"
   | "remarks"
   | "taxes"
@@ -304,7 +302,6 @@ export function soaValuesToRow(values: SoaFormValues): SoaRowPatch {
       amount: installment.amount,
       ...(installment.label?.trim() ? { label: installment.label.trim() } : {}),
     })),
-    payment_terms_id: values.paymentTermsId || null,
     payment_terms: blankToNull(values.paymentTerms),
     line_items: lineItemsToRow(values.lineItems),
     discounts: values.discounts.map((discount) => ({
@@ -340,7 +337,6 @@ export function previousSoaValuesToRow(values: PreviousSoaFormValues): SoaRowPat
     line_items: [],
     discounts: [],
     installments: [],
-    payment_terms_id: null,
     payment_terms: null,
     taxes: [],
     fees: [],
@@ -370,7 +366,6 @@ export function soaRowToFormValues(row: SoaContentRow): SoaFormValues {
       ...installment,
       label: installment.label ?? "",
     })),
-    paymentTermsId: row.payment_terms_id ?? "",
     paymentTerms: row.payment_terms ?? "",
     taxes: stored.taxes,
     fees: stored.fees,

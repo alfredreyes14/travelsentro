@@ -3,7 +3,6 @@ import {
   BrushCleaningIcon,
   HistoryIcon,
   CalendarDaysIcon,
-  CalendarClockIcon,
   ContactIcon,
   DollarSignIcon,
   FileTextIcon,
@@ -26,11 +25,7 @@ import {
 } from "lucide-react";
 
 import { can, isAdmin, type PermissionSubject } from "@/lib/auth/permissions";
-import {
-  PAYMENT_TERMS_PATH,
-  TAXES_AND_FEES_PATH,
-  USD_CONVERSION_PATH,
-} from "@/lib/variables/paths";
+import { TAXES_AND_FEES_PATH, USD_CONVERSION_PATH } from "@/lib/variables/paths";
 
 /** The signed-in account; each link shows when it may read that module. */
 export type AdminPermissions = PermissionSubject;
@@ -110,7 +105,6 @@ export const ADMIN_NAV: NavSection[] = [
         items: [
           { href: TAXES_AND_FEES_PATH, label: "Taxes and Fees", icon: PercentIcon, show: (p) => isAdmin(p) },
           { href: USD_CONVERSION_PATH, label: "USD Conversion", icon: DollarSignIcon, show: (p) => isAdmin(p) },
-          { href: PAYMENT_TERMS_PATH, label: "Payment Terms", icon: CalendarClockIcon, show: (p) => isAdmin(p) },
         ],
       },
       { href: "/admin/payment-options", label: "Payment Options", icon: LandmarkIcon, show: (p) => isAdmin(p) },

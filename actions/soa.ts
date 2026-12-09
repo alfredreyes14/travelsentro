@@ -318,32 +318,7 @@ async function prepareSoaValues(
         "A tax or fee on this statement changed on the Taxes & Fees settings page. Refresh the page and check the total.",
     };
   }
-
-  const paymentTermsId = await resolvePaymentTermsId(supabase, reparsed.data.paymentTermsId);
-  if (paymentTermsId === null) return { ok: false, error: GENERIC_ERROR_MESSAGE };
-  return { ok: true, values: { ...reparsed.data, paymentTermsId } };
-}
-
-/**
- * The picked payment terms, if they still exist ("" if not or none picked).
- * It's only a link back to the settings: the wording is saved on the SOA
- * either way. null = the check itself failed.
- */
-async function resolvePaymentTermsId(
-  supabase: Supabase,
-  id: string | undefined
-): Promise<string | null> {
-  if (!id || !idSchema.safeParse(id).success) return "";
-  const { data, error } = await supabase
-    .from("payment_terms")
-    .select("id")
-    .eq("id", id)
-    .maybeSingle();
-  if (error) {
-    logError("resolvePaymentTermsId failed", error);
-    return null;
-  }
-  return data?.id ?? "";
+  return { ok: true, values: reparsed.data };
 }
 
 const savedTaxesSchema = z.array(
