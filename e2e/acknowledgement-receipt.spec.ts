@@ -5,12 +5,15 @@ import { db, mockRequests, resetMock, unique } from "./helpers";
 
 /**
  * Acknowledgement Receipts (ARs) are their own records: made in the
- * Receipts module, each for one SOA, numbered <year>-000001. A receipt
+ * Receipts module, each for one SOA, numbered <2-digit year>-100001. A receipt
  * shows only its own payment (never the SOA total or balance), on half a
  * short bond sheet; the SOA counts its receipts as paid.
  */
 
 const DAY = "2026-11-02";
+
+/** Last two digits of a year, as in AR/SOA numbers (2026 -> "26"). */
+const yy = (year: number) => String(year % 100).padStart(2, "0");
 
 async function addSoa(o: { name: string; total: number; previous?: boolean }) {
   const { data, error } = await db()
@@ -160,7 +163,7 @@ test("a receipt is made in the Receipts module for an SOA, and shows only the am
     .eq("statement_id", soa.id)
     .single();
   expect(receipt).toMatchObject({ purpose: "Downpayment – Boracay 3D2N", method: "gcash", reference: "GC-555" });
-  expect(receipt!.receipt_no).toMatch(/^2026-\d{6}$/);
+  expect(receipt!.receipt_no).toMatch(/^26-\d{6,}$/);
   expect(await paid(soa.id)).toEqual({ amount_paid: 10000, balance: 90000 });
 
   const pdf = await emailReceipt(page, receipt!.receipt_no);
@@ -203,17 +206,19 @@ test("a bare receipt has no For or Paid by line, and centavos print as /100", as
 });
 
 test("receipt numbers start with the year, count up, and restart each year", async () => {
-  // A year no other test uses, so its numbers start at 000001.
+  // A year no other test uses, so its numbers start at 100001.
   const year = 2100 + Math.floor(Math.random() * 800);
   const soa = await addSoa({ name: unique("AR Numbering"), total: 1000 });
+  // SOA numbers follow the same rule, by the year the SOA is made.
+  expect(soa.soa_no).toMatch(/^\d{2}-\d{6,}$/);
 
   const first = await addReceipt(soa.id, { amount: 1, date: `${year}-03-01` });
   const second = await addReceipt(soa.id, { amount: 2, date: `${year}-12-31` });
   const nextYear = await addReceipt(soa.id, { amount: 3, date: `${year + 1}-01-01` });
   expect([first.receipt_no, second.receipt_no, nextYear.receipt_no]).toEqual([
-    `${year}-000001`,
-    `${year}-000002`,
-    `${year + 1}-000001`,
+    `${yy(year)}-100001`,
+    `${yy(year)}-100002`,
+    `${yy(year + 1)}-100001`,
   ]);
   expect(await paid(soa.id)).toEqual({ amount_paid: 6, balance: 994 });
 
@@ -223,7 +228,7 @@ test("receipt numbers start with the year, count up, and restart each year", asy
   const out = await db().from("receipts").update({ receipt_date: `${year + 1}-01-02` }).eq("id", first.id);
   expect(out.error?.message).toContain(`receipt date must stay in ${year}`);
   const renumber = await db().from("receipts").update({ receipt_no: "X" }).eq("id", first.id).select("receipt_no").single();
-  expect(renumber.data?.receipt_no).toBe(`${year}-000001`);
+  expect(renumber.data?.receipt_no).toBe(`${yy(year)}-100001`);
 
   await cleanUp(soa.id);
 });

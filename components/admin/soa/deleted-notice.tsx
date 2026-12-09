@@ -22,7 +22,7 @@ export function RestoreButton({
 }: {
   kind: "soa" | "receipt";
   id: string;
-  /** e.g. "SOA-000012" or "Receipt 2026-000003", for the toast. */
+  /** e.g. "26-100012" or "Receipt 26-100003", for the toast. */
   label: string;
   size?: "sm" | "lg";
 }) {

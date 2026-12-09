@@ -76,7 +76,7 @@ export async function GET(
   return new Response(new Uint8Array(buffer), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${soa.soa_no}.pdf"`,
+      "Content-Disposition": `${download ? "attachment" : "inline"}; filename="SOA-${soa.soa_no}.pdf"`,
       "Cache-Control": "private, no-store",
     },
   });

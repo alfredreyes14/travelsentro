@@ -171,7 +171,7 @@ const PREVIOUS = {
 };
 
 const PREVIOUS_PAYMENTS = [
-  { receiptId: "r-1", receiptNo: "2025-000001", date: "2025-08-05", amount: 30000, method: "gcash" as const, reference: "123" },
+  { receiptId: "r-1", receiptNo: "25-100001", date: "2025-08-05", amount: 30000, method: "gcash" as const, reference: "123" },
   { receiptId: "r-2", receiptNo: "2025-000002", date: "2025-08-20", amount: 20000 },
 ];
 
@@ -317,8 +317,8 @@ function checkReceipts(): void {
   });
   const sorted = sortPayments([
     { receiptId: "b", receiptNo: "2026-000002", date: "2026-11-02", amount: 1 },
-    { receiptId: "c", receiptNo: "2026-000003", date: "2026-11-01", amount: 1 },
-    { receiptId: "a", receiptNo: "2026-000001", date: "2026-11-01", amount: 1 },
+    { receiptId: "c", receiptNo: "26-100003", date: "2026-11-01", amount: 1 },
+    { receiptId: "a", receiptNo: "26-100001", date: "2026-11-01", amount: 1 },
   ]);
   record(
     "a receipt reads back as a payment; payments print oldest first",
@@ -364,14 +364,14 @@ async function checkReceiptPdf(): Promise<void> {
   const logo = join(process.cwd(), "public", "logo.png");
   const buffer = await renderReceiptPdf(
     {
-      receiptNo: "2026-000001",
-      soaNo: "SOA-000001",
+      receiptNo: "26-100001",
+      soaNo: "26-100001",
       originalNo: null,
       billToName: "Maria Santos",
       billToDetails: "maria@example.com",
       payment: {
         receiptId: "r",
-        receiptNo: "2026-000001",
+        receiptNo: "26-100001",
         date: "2026-11-01",
         amount: 5000,
         method: "gcash",
@@ -605,7 +605,7 @@ async function checkPdf(outPath: string | undefined): Promise<void> {
   const logo = join(process.cwd(), "public", "logo.png");
   const buffer = await renderSoaPdf(
     {
-      soaNo: "SOA-000001",
+      soaNo: "26-100001",
       quoteNo: "TSQ-000012",
       values: {
         ...WITH_SCHEDULE,

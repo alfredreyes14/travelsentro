@@ -32,5 +32,5 @@ export const SAMPLE: SoaFormValues = {
 
 /** SAMPLE's Acknowledgement Receipts (payments live in the receipts table). */
 export const SAMPLE_PAYMENTS: SoaPayment[] = [
-  { receiptId: "r-1", receiptNo: "2026-000001", date: "2026-11-01", amount: 10000, method: "gcash" },
+  { receiptId: "r-1", receiptNo: "26-100001", date: "2026-11-01", amount: 10000, method: "gcash" },
 ];

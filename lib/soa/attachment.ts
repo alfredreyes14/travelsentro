@@ -39,5 +39,5 @@ export async function buildSoaAttachment(
     },
     logoSrc
   );
-  return { filename: `${soa.soa_no}.pdf`, content, contentType: "application/pdf" };
+  return { filename: `SOA-${soa.soa_no}.pdf`, content, contentType: "application/pdf" };
 }

@@ -95,7 +95,7 @@ test("an SOA with VAT is confirmed, costed, receipted and shows on the dashboard
     .single();
   const year = manilaDay().slice(0, 4);
   expect(receipt).toMatchObject({ receipt_date: manilaDay(), amount: 5000, method: "gcash", reference: "GC-123" });
-  expect(receipt!.receipt_no).toMatch(new RegExp(`^${year}-\\d{6}$`));
+  expect(receipt!.receipt_no).toMatch(new RegExp(`^${year.slice(2)}-\\d{6,}$`));
   const { data: paid } = await db().from("statements").select("amount_paid, balance").eq("id", soa!.id).single();
   expect(paid).toEqual({ amount_paid: 5000, balance: 17400 });
 
