@@ -539,7 +539,7 @@ export async function deleteSoa(id: string): Promise<ActionResult> {
     return {
       ok: false,
       error:
-        "This statement has acknowledgement receipts. Move them to another statement or delete them first.",
+        "This statement has acknowledgement receipts, so it can't be deleted. Cancel it instead, or move its receipts to another statement.",
     };
   }
   if (error) {

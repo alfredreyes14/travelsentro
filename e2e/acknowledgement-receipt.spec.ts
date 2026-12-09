@@ -261,7 +261,7 @@ test("an AR is linked to an SOA from the SOA maker, moving it off its old SOA", 
   await cleanUp(from.id, to.id);
 });
 
-test("an SOA with receipts can't be deleted until they are moved or deleted", async ({ page }) => {
+test("an SOA with receipts can't be deleted", async ({ page }) => {
   const name = unique("AR Keep SOA");
   const soa = await addSoa({ name, total: 1000 });
   await addReceipt(soa.id, { amount: 100 });
@@ -269,28 +269,27 @@ test("an SOA with receipts can't be deleted until they are moved or deleted", as
   await page.goto("/admin/soa");
   await page.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Delete" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
-  await expect(page.getByText("This statement has acknowledgement receipts.").first()).toBeVisible();
+  await expect(page.getByText(/^This statement has acknowledgement receipts, so it can't be deleted\./).first()).toBeVisible();
   const { data } = await db().from("statements").select("id, deleted_at").eq("id", soa.id);
   expect(data).toEqual([{ id: soa.id, deleted_at: null }]);
 
   await cleanUp(soa.id);
 });
 
-test("deleting a receipt or an SOA is a soft delete: kept on record, read-only, and restorable", async ({ page }) => {
+test("receipts can't be deleted; deleting an SOA is a soft delete: kept on record, read-only, and restorable", async ({ page }) => {
   const name = unique("AR Soft Delete");
   const soa = await addSoa({ name, total: 1000 });
   const receipt = await addReceipt(soa.id, { amount: 400 });
 
-  // Delete the receipt: it stays in the database but stops counting.
+  // A receipt on an SOA has no Delete button.
   await page.goto("/admin/receipts");
-  await page.getByRole("row").filter({ hasText: receipt.receipt_no }).getByRole("button", { name: "Delete" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
-  await expect(page.getByText(`Receipt ${receipt.receipt_no} deleted.`)).toBeVisible();
-  const { data: deletedReceipt } = await db().from("receipts").select("deleted_at, deleted_by").eq("id", receipt.id).single();
-  expect(deletedReceipt!.deleted_at).not.toBeNull();
-  expect(deletedReceipt!.deleted_by).not.toBeNull();
+  const row = page.getByRole("row").filter({ hasText: receipt.receipt_no });
+  await expect(row).toBeVisible();
+  await expect(row.getByRole("button", { name: "Delete" })).toHaveCount(0);
+
+  // A receipt deleted before that rule stays deleted and stops counting.
+  await db().from("receipts").update({ deleted_at: new Date().toISOString() }).eq("id", receipt.id);
   expect(await paid(soa.id)).toEqual({ amount_paid: 0, balance: 1000 });
-  await expect(page.getByRole("row").filter({ hasText: receipt.receipt_no })).toHaveCount(0);
 
   // Now the SOA can be deleted too.
   await page.goto("/admin/soa");

@@ -185,11 +185,6 @@ export default async function SalesDashboardPage({
           <div className="flex flex-col gap-1.5">
             <Line label="Collected on confirmed SOAs" value={formatPeso(current.collected.confirmed)} />
             <Line
-              label="Collected on not-yet-confirmed SOAs"
-              value={formatPeso(current.collected.unconfirmed)}
-              muted
-            />
-            <Line
               label="Collected on cancelled SOAs"
               value={formatPeso(current.collected.cancelled)}
               muted

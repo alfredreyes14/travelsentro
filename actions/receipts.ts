@@ -138,33 +138,8 @@ export async function updateReceipt(
   return { ok: true };
 }
 
-/**
- * Soft delete: the AR is kept (with its number) and hidden; it no longer
- * counts as paid on its SOA. It can be restored. Its number is never
- * reused.
- */
-export async function deleteReceipt(id: string): Promise<ActionResult> {
-  await requireModule("soa", "delete");
-
-  if (!idSchema.safeParse(id).success) return { ok: false, error: INVALID_MESSAGE };
-
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("receipts")
-    .update({ deleted_at: new Date().toISOString() })
-    .eq("id", id)
-    .is("deleted_at", null)
-    .select("statement_id");
-
-  if (error) {
-    logError("deleteReceipt failed", error);
-    return { ok: false, error: "Something went wrong deleting that receipt. Please try again." };
-  }
-  if (!data || data.length === 0) return { ok: false, error: GONE_MESSAGE };
-
-  revalidateReceipts(id, [data[0].statement_id]);
-  return { ok: true };
-}
+// ARs tied to an SOA can't be deleted (database rule, receipt_on_soa).
+// ARs deleted before that rule can still be restored.
 
 /** Undoes a soft delete. Its SOA must not be deleted (database rule). */
 export async function restoreReceipt(id: string): Promise<ActionResult> {
