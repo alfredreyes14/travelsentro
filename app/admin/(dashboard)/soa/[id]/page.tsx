@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 
 import { requireModuleOrRedirect } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
@@ -25,6 +25,7 @@ import {
 import { SoaStatusCard } from "@/components/admin/soa/soa-status-card";
 import { SoaCostsCard } from "@/components/admin/soa/soa-costs-card";
 import { DeletedNotice } from "@/components/admin/soa/deleted-notice";
+import { PaymentRemindersCard } from "@/components/admin/payment-reminders/payment-reminders-card";
 import { costLineSchema } from "@/lib/soa/costs";
 import { toSoaStatus } from "@/lib/soa/status";
 import { z } from "zod";
@@ -119,6 +120,10 @@ export default async function EditSoaPage({
 
   const status = toSoaStatus(soa.status);
   const day = (value: string | null) => (value ? format(new Date(value), "MMM d, yyyy") : null);
+  const nextDueLabel =
+    soa.next_due_date && Number(soa.balance) > 0
+      ? format(parseISO(soa.next_due_date), "MMM d, yyyy")
+      : null;
 
   const shared = {
     soaId: soa.id,
@@ -214,6 +219,16 @@ export default async function EditSoaPage({
         />
       ) : null}
 
+      {!isDeleted && status !== "cancelled" ? (
+        <PaymentRemindersCard
+          soaId={soa.id}
+          soaNo={soa.soa_no}
+          paused={soa.reminders_paused}
+          isConfirmed={status === "confirmed"}
+          nextDueLabel={nextDueLabel}
+        />
+      ) : null}
+
       <Card>
         <CardHeader>
           <CardTitle>Email history</CardTitle>
@@ -231,7 +246,9 @@ export default async function EditSoaPage({
                   <span className="min-w-0 flex-1 truncate">
                     {email.kind === "receipt"
                       ? `Receipt ${email.receiptNo ?? ""} · `
-                      : "Statement · "}
+                      : email.kind === "reminder"
+                        ? "Payment reminder · "
+                        : "Statement · "}
                     {email.sent_to}
                   </span>
                   <span className="text-muted-foreground">

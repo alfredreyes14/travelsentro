@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { ArrowDownRightIcon, ArrowUpRightIcon } from "lucide-react";
@@ -134,14 +135,19 @@ export function BreakdownList({ rows, empty }: { rows: BreakdownRow[]; empty: st
   );
 }
 
+type SoaLinkRow = { id: string; soaNo: string; name: string; date: string; amount: number; extra?: string };
+
 export function SoaLinkList({
   rows,
   empty,
   dateLabel,
+  action,
 }: {
-  rows: Array<{ id: string; soaNo: string; name: string; date: string; amount: number; extra?: string }>;
+  rows: SoaLinkRow[];
   empty: string;
   dateLabel: (date: string) => string;
+  /** Shown under a row, e.g. a "Send reminder" button. */
+  action?: (row: SoaLinkRow) => ReactNode;
 }) {
   if (rows.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
   return (
@@ -164,6 +170,7 @@ export function SoaLinkList({
               {row.extra ? ` · ${row.extra}` : ""}
             </span>
           </div>
+          {action ? <div className="flex justify-end pt-1">{action(row)}</div> : null}
         </li>
       ))}
     </ul>

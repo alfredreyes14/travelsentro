@@ -1555,6 +1555,8 @@ export type Database = {
           kind: string;
           provider_message_id: string | null;
           receipt_id: string | null;
+          reminder_due_date: string | null;
+          reminder_step: string | null;
           sent_by: string | null;
           sent_by_name: string | null;
           sent_to: string;
@@ -1568,6 +1570,8 @@ export type Database = {
           kind?: string;
           provider_message_id?: string | null;
           receipt_id?: string | null;
+          reminder_due_date?: string | null;
+          reminder_step?: string | null;
           sent_by?: string | null;
           sent_by_name?: string | null;
           sent_to: string;
@@ -1581,6 +1585,8 @@ export type Database = {
           kind?: string;
           provider_message_id?: string | null;
           receipt_id?: string | null;
+          reminder_due_date?: string | null;
+          reminder_step?: string | null;
           sent_by?: string | null;
           sent_by_name?: string | null;
           sent_to?: string;
@@ -1648,6 +1654,7 @@ export type Database = {
           payment_terms_id: string | null;
           quote_id: string | null;
           remarks: string | null;
+          reminders_paused: boolean;
           description: string | null;
           service_charge: number;
           service_type: string | null;
@@ -1698,6 +1705,7 @@ export type Database = {
           payment_terms_id?: string | null;
           quote_id?: string | null;
           remarks?: string | null;
+          reminders_paused?: boolean;
           description?: string | null;
           service_charge?: number;
           service_type?: string | null;
@@ -1748,6 +1756,7 @@ export type Database = {
           payment_terms_id?: string | null;
           quote_id?: string | null;
           remarks?: string | null;
+          reminders_paused?: boolean;
           description?: string | null;
           service_charge?: number;
           service_type?: string | null;
@@ -2158,6 +2167,7 @@ export type Database = {
           sequence: string;
         }[];
       };
+      emails_sent_last_day: { Args: Record<PropertyKey, never>; Returns: number };
       mark_follow_ups_sent: { Args: { p_message_ids: string[] }; Returns: undefined };
       log_activity: {
         Args: { p_action: string; p_contact_ids: string[]; p_details?: Json };

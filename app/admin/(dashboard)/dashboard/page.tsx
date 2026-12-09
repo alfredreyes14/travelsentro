@@ -18,6 +18,7 @@ import {
   SoaLinkList,
   shortDate,
 } from "@/components/admin/dashboard/dashboard-parts";
+import { SendReminderButton } from "@/components/admin/payment-reminders/send-reminder-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -312,6 +313,7 @@ export default async function SalesDashboardPage({
           <SoaLinkList
             empty="Nothing overdue."
             dateLabel={(d) => `due ${shortDate(d)}`}
+            action={(row) => <SendReminderButton soaId={row.id} soaNo={row.soaNo} />}
             rows={current.overdue.map((row) => ({
               id: row.id,
               soaNo: row.soa_no,
@@ -325,6 +327,7 @@ export default async function SalesDashboardPage({
           <SoaLinkList
             empty="No payments due in the next 14 days."
             dateLabel={(d) => `due ${shortDate(d)}`}
+            action={(row) => <SendReminderButton soaId={row.id} soaNo={row.soaNo} />}
             rows={current.due_soon.map((row) => ({
               id: row.id,
               soaNo: row.soa_no,
