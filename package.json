@@ -51,6 +51,9 @@
     "verify:meta-sync": "tsx scripts/verify-meta-sync.ts",
     "setup:meta-sync": "tsx --env-file=.env.local scripts/setup-meta-sync.ts",
     "check:messenger-access": "tsx --env-file=.env.local scripts/check-messenger-access.ts",
+    "migration:new": "node scripts/migrations.mjs new",
+    "migration:redate": "node scripts/migrations.mjs redate",
+    "migration:check": "node scripts/migrations.mjs check --base origin/staging",
     "e2e": "playwright test",
     "e2e:build": "tsx e2e/build.ts"
   },

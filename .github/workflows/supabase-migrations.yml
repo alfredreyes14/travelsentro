@@ -16,17 +16,47 @@ on:
     branches: [staging, master]
     paths:
       - "supabase/migrations/**"
+      - "scripts/migrations.mjs"
   pull_request:
     branches: [staging, master]
     paths:
       - "supabase/migrations/**"
+      - "scripts/migrations.mjs"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  # Blocks duplicate or out-of-order migration dates (see scripts/migrations.mjs).
+  # PRs compare against the target branch; pushes compare against the commit
+  # before the push, so a direct push to staging is checked before db push runs.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check migration dates
+        env:
+          BASE_BRANCH: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [ -n "$BASE_BRANCH" ]; then
+            git fetch --quiet --depth=1 origin "$BASE_BRANCH"
+            node scripts/migrations.mjs check --base FETCH_HEAD
+          elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            git fetch --quiet --depth=1 origin "$BEFORE_SHA"
+            node scripts/migrations.mjs check --base FETCH_HEAD
+          else
+            node scripts/migrations.mjs check
+          fi
+
   migrate:
+    needs: check
     # Manual runs only from staging/master, so a feature branch can't push to staging.
     if: github.event_name == 'pull_request' || github.ref_name == 'staging' || github.ref_name == 'master'
     runs-on: ubuntu-latest
