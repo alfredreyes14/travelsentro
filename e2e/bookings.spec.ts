@@ -4,7 +4,7 @@ import { db, seedLead, unique } from "./helpers";
 
 /**
  * A lead's Bookings card (their confirmed SOAs) and the one-booking-per-trip
- * guardrail (20261215120000_one_booking_per_trip.sql): a B2C lead can't have
+ * guardrail (20261217130000_one_booking_per_trip.sql): a B2C lead can't have
  * two confirmed SOAs for the same service, package and departure date.
  * B2B leads (agencies) can.
  */
