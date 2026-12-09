@@ -52,6 +52,19 @@ const UPLOAD_ERROR_MESSAGE =
 const SEND_ERROR_MESSAGE = "Couldn't send the email. Please try again.";
 const GONE_MESSAGE = "That statement no longer exists or was deleted.";
 
+/**
+ * The one-booking-per-trip rule (20261215120000_one_booking_per_trip.sql):
+ * a B2C lead can't have two confirmed SOAs for the same service, package
+ * and departure date. `details` is the other SOA's number.
+ */
+function duplicateBookingMessage(
+  error: { hint?: string | null; details?: string | null } | null
+): string | null {
+  if (error?.hint !== "duplicate_booking") return null;
+  const other = error.details ? ` (${error.details})` : "";
+  return `This lead already has a confirmed booking for this trip${other}: same service, package and departure date. Update that SOA instead of confirming a second one.`;
+}
+
 const idSchema = z.uuid();
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -415,6 +428,8 @@ export async function updateSoa(
     .is("deleted_at", null)
     .select("id");
 
+  const duplicate = duplicateBookingMessage(error);
+  if (duplicate) return { ok: false, error: duplicate };
   if (error) {
     logError("updateSoa failed", error);
     return { ok: false, error: GENERIC_ERROR_MESSAGE };
@@ -502,6 +517,11 @@ export async function updatePreviousSoa(
     .eq("id", id)
     .is("deleted_at", null);
 
+  const duplicate = duplicateBookingMessage(error);
+  if (duplicate) {
+    if (filePatch?.file_storage_key) await removeStored(filePatch.file_storage_key);
+    return { ok: false, error: duplicate };
+  }
   if (error) {
     logError("updatePreviousSoa failed", error);
     if (filePatch?.file_storage_key) await removeStored(filePatch.file_storage_key);
@@ -572,6 +592,8 @@ export async function restoreSoa(id: string): Promise<ActionResult> {
     .not("deleted_at", "is", null)
     .select("id");
 
+  const duplicate = duplicateBookingMessage(error);
+  if (duplicate) return { ok: false, error: duplicate };
   if (error) {
     logError("restoreSoa failed", error);
     return { ok: false, error: "Something went wrong restoring that statement. Please try again." };
@@ -609,6 +631,8 @@ export async function linkSoaToContact(
     .is("contact_id", null)
     .select("id");
 
+  const duplicate = duplicateBookingMessage(error);
+  if (duplicate) return { ok: false, error: duplicate };
   if (error) {
     logError("linkSoaToContact failed", error);
     return { ok: false, error: GENERIC_ERROR_MESSAGE };
@@ -758,6 +782,8 @@ export async function setSoaStatus(
   if (status === "issued") query = query.eq("status", "cancelled");
   const { data, error } = await query.select("id");
 
+  const duplicate = duplicateBookingMessage(error);
+  if (duplicate) return { ok: false, error: duplicate };
   if (error) {
     logError("setSoaStatus failed", error);
     return { ok: false, error: GENERIC_ERROR_MESSAGE };

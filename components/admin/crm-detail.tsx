@@ -113,6 +113,7 @@ export function CrmDetail({
   canEdit,
   quotesSlot,
   documentsSlot,
+  bookingsSlot,
   soaSlot,
   travelDocumentsSlot,
   deleteCustomer,
@@ -139,6 +140,8 @@ export function CrmDetail({
   quotesSlot?: ReactNode;
   documentsSlot?: ReactNode;
   /** Statements of Account -- shown for both client types. */
+  /** The lead's confirmed SOAs (needs SOA View; the page decides). */
+  bookingsSlot?: ReactNode;
   soaSlot?: ReactNode;
   /** Passport copies and visa documents -- shown for both client types. */
   travelDocumentsSlot?: ReactNode;
@@ -461,6 +464,8 @@ export function CrmDetail({
       ) : (
         quotesSlot
       )}
+
+      {bookingsSlot}
 
       {soaSlot}
 
