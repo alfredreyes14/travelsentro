@@ -19,6 +19,7 @@ import { receiptEmailSchema, type ReceiptEmailValues } from "@/lib/soa/email-sch
 import { getSiteOrigin } from "@/actions/auth";
 import { logError } from "@/lib/log";
 import { formatReceiptNo } from "@/lib/receipts/receipt-number";
+import { duplicateBookingMessage } from "@/lib/soa/duplicate-booking";
 
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
@@ -26,6 +27,8 @@ const INVALID_MESSAGE =
   "Some fields are invalid. Please review the form and try again.";
 const GONE_MESSAGE = "That receipt no longer exists or was deleted.";
 const NO_SOA_MESSAGE = "That statement no longer exists or was deleted. Pick another one.";
+// An SOA's first AR confirms it, which the one-booking-per-trip rule can refuse.
+const DUPLICATE_BOOKING_FIX = "Add this receipt to that SOA instead.";
 
 const idSchema = z.uuid();
 
@@ -47,7 +50,12 @@ function revalidateReceipts(id?: string, statementIds: Array<string | null | und
 }
 
 /** Maps the database's own refusals to something staff can act on. */
-function saveError(error: { code?: string; hint?: string } | null, where: string): string {
+function saveError(
+  error: { code?: string; hint?: string; details?: string } | null,
+  where: string
+): string {
+  const duplicate = duplicateBookingMessage(error, DUPLICATE_BOOKING_FIX);
+  if (duplicate) return duplicate;
   if (error?.hint === "receipt_year_locked") {
     return "The receipt number is for its year, so the date has to stay in that year.";
   }
@@ -165,6 +173,8 @@ export async function restoreReceipt(id: string): Promise<ActionResult> {
       error: "Its statement is deleted. Restore the statement first.",
     };
   }
+  const duplicate = duplicateBookingMessage(error, DUPLICATE_BOOKING_FIX);
+  if (duplicate) return { ok: false, error: duplicate };
   if (error) {
     logError("restoreReceipt failed", error);
     return { ok: false, error: "Something went wrong restoring that receipt. Please try again." };
