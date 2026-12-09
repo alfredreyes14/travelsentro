@@ -624,30 +624,6 @@ export async function linkSoaToContact(
   return { ok: true };
 }
 
-/** Removes an SOA's link to this contact. The SOA itself is untouched. */
-export async function unlinkSoaFromContact(
-  soaId: string,
-  contactId: string
-): Promise<ActionResult> {
-  await requireModule("soa", "update");
-
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("statements")
-    .update({ contact_id: null })
-    .eq("id", soaId)
-    .is("deleted_at", null)
-    .eq("contact_id", contactId);
-
-  if (error) {
-    logError("unlinkSoaFromContact failed", error);
-    return { ok: false, error: GENERIC_ERROR_MESSAGE };
-  }
-
-  revalidateSoa(soaId);
-  return { ok: true };
-}
-
 // ---------------------------------------------------------------------------
 // Email
 // ---------------------------------------------------------------------------

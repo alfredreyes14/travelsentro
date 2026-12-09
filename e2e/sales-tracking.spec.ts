@@ -1,6 +1,16 @@
 import { expect, test } from "@playwright/test";
 
-import { createStaff, db, logIn, mockRequests, resetMock, setUpTwoStep, unique } from "./helpers";
+import {
+  createStaff,
+  db,
+  logIn,
+  mockRequests,
+  pickCustomer,
+  resetMock,
+  seedLead,
+  setUpTwoStep,
+  unique,
+} from "./helpers";
 
 /** YYYY-MM-DD in Manila, `offset` days from today. */
 function manilaDay(offset = 0): string {
@@ -13,9 +23,11 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   await resetMock();
   const billTo = unique("Sales E2E");
   const departure = manilaDay(10);
+  const customer = await seedLead({ name: unique("Sales Customer"), inquiry: false });
 
   // --- Create: booking details, a line item and VAT ---------------------------
   await page.goto("/admin/soa/new");
+  await pickCustomer(page, customer.name);
   await page.getByLabel("Bill to", { exact: true }).fill(billTo);
   await page.getByRole("combobox", { name: "Service" }).click();
   await page.getByRole("option", { name: "Tour Package" }).click();
@@ -145,6 +157,7 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   // Receipts first: an SOA with receipts can't be removed.
   await db().from("receipts").delete().eq("statement_id", soa!.id);
   await db().from("statements").delete().eq("id", soa!.id);
+  await db().from("contacts").delete().eq("id", customer.id);
 });
 
 test("staff without Costs can't see costs, and only admins see the dashboard and taxes", async ({ browser }) => {

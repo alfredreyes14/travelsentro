@@ -93,7 +93,7 @@ export async function loadLinkableReceipts(
   statementId: string
 ): Promise<LinkableReceipt[]> {
   const [{ data: soa, error: soaError }, { data, error }] = await Promise.all([
-    supabase.from("statements").select("contact_id, bill_to_name").eq("id", statementId).maybeSingle(),
+    supabase.from("statements").select("contact_id").eq("id", statementId).maybeSingle(),
     supabase
       .from("receipts")
       .select(
@@ -108,7 +108,7 @@ export async function loadLinkableReceipts(
   if (soaError) logError("Failed to load SOA for linking receipts", soaError);
   if (error) logError("Failed to load receipts to link", error);
   if (!soa) return [];
-  const customer = { contactId: soa.contact_id, billToName: soa.bill_to_name };
+  const customer = { contactId: soa.contact_id };
 
   const rows = (data ?? []) as unknown as Array<{
     id: string;
@@ -123,10 +123,7 @@ export async function loadLinkableReceipts(
     .filter(
       (row) =>
         row.statements &&
-        sameCustomer(customer, {
-          contactId: row.statements.contact_id,
-          billToName: row.statements.bill_to_name,
-        })
+        sameCustomer(customer, { contactId: row.statements.contact_id })
     )
     .map((row) => ({
       id: row.id,

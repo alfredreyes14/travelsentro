@@ -128,7 +128,9 @@ export function ReceiptForm({
   const selected = statements.find((s) => s.id === statementId) ?? null;
   // A saved AR can only move to another SOA for the same customer.
   const savedSoa = saved ? statements.find((s) => s.id === saved.statementId) : undefined;
-  const choices = savedSoa ? statements.filter((s) => sameCustomer(savedSoa, s)) : statements;
+  const choices = savedSoa
+    ? statements.filter((s) => s.id === savedSoa.id || sameCustomer(savedSoa, s))
+    : statements;
 
   // What the SOA has from its other ARs: the saved amount of this AR only
   // counts there while it's still on the same SOA.
@@ -223,7 +225,9 @@ export function ReceiptForm({
                     </FormDescription>
                   ) : saved && !readOnly ? (
                     <FormDescription>
-                      It can only move to another SOA for the same customer.
+                      {savedSoa?.contactId
+                        ? "It can only move to another SOA for the same customer."
+                        : "Its SOA isn't linked to a customer, so it can't move to another SOA. Link the SOA to a customer first."}
                     </FormDescription>
                   ) : null}
                   <FormMessage />

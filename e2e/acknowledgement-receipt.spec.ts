@@ -1,7 +1,7 @@
 import { inflateSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 
-import { db, mockRequests, resetMock, unique } from "./helpers";
+import { db, mockRequests, resetMock, seedLead, unique } from "./helpers";
 
 /**
  * Acknowledgement Receipts (ARs) are their own records: made in the
@@ -12,11 +12,12 @@ import { db, mockRequests, resetMock, unique } from "./helpers";
 
 const DAY = "2026-11-02";
 
-async function addSoa(o: { name: string; total: number; previous?: boolean }) {
+async function addSoa(o: { name: string; total: number; previous?: boolean; contactId?: string }) {
   const { data, error } = await db()
     .from("statements")
     .insert({
       bill_to_name: o.name,
+      contact_id: o.contactId ?? null,
       bill_to_details: "client@example.com",
       issue_date: DAY,
       subtotal_amount: o.total,
@@ -229,10 +230,12 @@ test("receipt numbers start with the year, count up, and restart each year", asy
 });
 
 test("an AR moves only between SOAs for the same customer, and every move is logged", async ({ page }) => {
-  const name = unique("AR Link");
-  const from = await addSoa({ name, total: 10000 });
-  const to = await addSoa({ name, total: 20000 });
-  const other = await addSoa({ name: unique("AR Other Customer"), total: 500 });
+  const customer = await seedLead({ name: unique("AR Link"), inquiry: false });
+  const otherCustomer = await seedLead({ name: customer.name, email: null, inquiry: false });
+  const from = await addSoa({ name: customer.name, total: 10000, contactId: customer.id });
+  const to = await addSoa({ name: customer.name, total: 20000, contactId: customer.id });
+  // Same name, but another customer in the CRM.
+  const other = await addSoa({ name: customer.name, total: 500, contactId: otherCustomer.id });
   const receipt = await addReceipt(from.id, { amount: 3000, purpose: "Downpayment" });
   const otherReceipt = await addReceipt(other.id, { amount: 100 });
   expect(await paid(from.id)).toEqual({ amount_paid: 3000, balance: 7000 });
@@ -287,6 +290,7 @@ test("an AR moves only between SOAs for the same customer, and every move is log
   await expect(page.getByText("No statements found.")).toBeVisible();
 
   await cleanUp(from.id, to.id, other.id);
+  await db().from("contacts").delete().in("id", [customer.id, otherCustomer.id]);
 });
 
 test("an SOA with receipts can't be deleted", async ({ page }) => {
