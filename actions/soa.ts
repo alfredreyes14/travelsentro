@@ -42,7 +42,7 @@ import { loadQuotePrefill } from "@/lib/soa/quote-prefill";
 import { loadActivePaymentOptions } from "@/lib/payment-options/load";
 import type { SoaQuotePrefill } from "@/lib/soa/quote-mapping";
 import { logError } from "@/lib/log";
-import { formatSoaNo } from "@/lib/soa/soa-number";
+import { duplicateBookingMessage } from "@/lib/soa/duplicate-booking";
 
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
@@ -53,18 +53,7 @@ const UPLOAD_ERROR_MESSAGE =
 const SEND_ERROR_MESSAGE = "Couldn't send the email. Please try again.";
 const GONE_MESSAGE = "That statement no longer exists or was deleted.";
 
-/**
- * The one-booking-per-trip rule (20261217130000_one_booking_per_trip.sql):
- * a B2C lead can't have two confirmed SOAs for the same service, package
- * and departure date. `details` is the other SOA's number.
- */
-function duplicateBookingMessage(
-  error: { hint?: string | null; details?: string | null } | null
-): string | null {
-  if (error?.hint !== "duplicate_booking") return null;
-  const other = error.details ? ` (${formatSoaNo(error.details)})` : "";
-  return `This lead already has a confirmed booking for this trip${other}: same service, package and departure date. Update that SOA instead of confirming a second one.`;
-}
+const DUPLICATE_BOOKING_FIX = "Update that SOA instead of confirming a second one.";
 
 const idSchema = z.uuid();
 
@@ -404,7 +393,7 @@ export async function updateSoa(
     .is("deleted_at", null)
     .select("id");
 
-  const duplicate = duplicateBookingMessage(error);
+  const duplicate = duplicateBookingMessage(error, DUPLICATE_BOOKING_FIX);
   if (duplicate) return { ok: false, error: duplicate };
   if (error) {
     logError("updateSoa failed", error);
@@ -493,7 +482,7 @@ export async function updatePreviousSoa(
     .eq("id", id)
     .is("deleted_at", null);
 
-  const duplicate = duplicateBookingMessage(error);
+  const duplicate = duplicateBookingMessage(error, DUPLICATE_BOOKING_FIX);
   if (duplicate) {
     if (filePatch?.file_storage_key) await removeStored(filePatch.file_storage_key);
     return { ok: false, error: duplicate };
@@ -568,7 +557,7 @@ export async function restoreSoa(id: string): Promise<ActionResult> {
     .not("deleted_at", "is", null)
     .select("id");
 
-  const duplicate = duplicateBookingMessage(error);
+  const duplicate = duplicateBookingMessage(error, DUPLICATE_BOOKING_FIX);
   if (duplicate) return { ok: false, error: duplicate };
   if (error) {
     logError("restoreSoa failed", error);
@@ -607,7 +596,7 @@ export async function linkSoaToContact(
     .is("contact_id", null)
     .select("id");
 
-  const duplicate = duplicateBookingMessage(error);
+  const duplicate = duplicateBookingMessage(error, DUPLICATE_BOOKING_FIX);
   if (duplicate) return { ok: false, error: duplicate };
   if (error) {
     logError("linkSoaToContact failed", error);
@@ -758,7 +747,7 @@ export async function setSoaStatus(
   if (status === "issued") query = query.eq("status", "cancelled");
   const { data, error } = await query.select("id");
 
-  const duplicate = duplicateBookingMessage(error);
+  const duplicate = duplicateBookingMessage(error, DUPLICATE_BOOKING_FIX);
   if (duplicate) return { ok: false, error: duplicate };
   if (error) {
     logError("setSoaStatus failed", error);

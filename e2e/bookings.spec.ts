@@ -49,15 +49,37 @@ async function statusOf(id: string) {
   return data?.status;
 }
 
-async function confirmOnSoaPage(page: Page, id: string) {
-  await page.goto(`/admin/soa/${id}`);
-  await page.getByRole("button", { name: "Confirm booking" }).click();
+async function receiptCount(statementId: string) {
+  const { count } = await db()
+    .from("receipts")
+    .select("id", { count: "exact", head: true })
+    .eq("statement_id", statementId);
+  return count ?? 0;
+}
+
+/**
+ * Staff confirm a booking by adding its first AR (20261214130000_ar_confirms_soa.sql).
+ * Leaves the page on the receipt form, so a refusal shows there.
+ */
+async function addReceiptInUi(page: Page, statementId: string) {
+  await page.goto(`/admin/receipts/new?soa=${statementId}`);
+  await page.getByLabel("Date received").fill(manilaDay());
+  await page.getByLabel("Amount").fill("5000");
+  await page.getByRole("combobox", { name: "Method" }).click();
+  await page.getByRole("option", { name: "GCash" }).click();
+  await page.getByRole("button", { name: "Create Receipt" }).click();
+}
+
+async function confirmWithReceipt(page: Page, statementId: string) {
+  await addReceiptInUi(page, statementId);
+  await page.waitForURL(/\/admin\/receipts\/[0-9a-f-]{36}$/);
+  expect(await statusOf(statementId)).toBe("confirmed");
 }
 
 const bookingsCard = (page: Page) =>
   page.locator('[data-slot="card"]').filter({ has: page.getByText("Bookings", { exact: true }) });
 
-test("confirmed SOAs show as bookings, and a 2nd SOA for the same trip can't be confirmed", async ({ page }) => {
+test("confirmed SOAs show as bookings, and an AR can't confirm a 2nd SOA for the same trip", async ({ page }) => {
   const lead = await seedLead({ name: unique("E2E Booker") });
   const departure = manilaDay(20);
   const first = await addSoa({ contactId: lead.id, name: lead.name, departure });
@@ -67,9 +89,8 @@ test("confirmed SOAs show as bookings, and a 2nd SOA for the same trip can't be 
   await page.goto(`/admin/crm/${lead.id}`);
   await expect(bookingsCard(page)).toContainText("No bookings yet.");
 
-  // --- First SOA confirmed: one booking ------------------------------------
-  await confirmOnSoaPage(page, first.id);
-  await expect(page.getByText("Booking confirmed. It now counts as a sale.")).toBeVisible();
+  // --- First SOA confirmed by its AR: one booking ---------------------------
+  await confirmWithReceipt(page, first.id);
 
   await page.goto(`/admin/crm/${lead.id}`);
   const card = bookingsCard(page);
@@ -80,20 +101,21 @@ test("confirmed SOAs show as bookings, and a 2nd SOA for the same trip can't be 
   await expect(card.getByRole("listitem").first()).toContainText("Upcoming");
   await expect(card.getByRole("link", { name: formatSoaNo(first.soa_no) })).toBeVisible();
 
-  // --- Second SOA, same trip: blocked --------------------------------------
-  await confirmOnSoaPage(page, second.id);
+  // --- Second SOA, same trip: its AR is refused -----------------------------
+  await addReceiptInUi(page, second.id);
   await expect(
     page.getByText(`This lead already has a confirmed booking for this trip (${formatSoaNo(first.soa_no)})`)
   ).toBeVisible();
+  await expect(page.getByText("Add this receipt to that SOA instead.")).toBeVisible();
   expect(await statusOf(second.id)).toBe("issued");
+  expect(await receiptCount(second.id)).toBe(0);
 
   await page.goto(`/admin/crm/${lead.id}`);
   await expect(bookingsCard(page).getByRole("listitem")).toHaveCount(1);
 
   // --- A different departure is a different trip: allowed ------------------
   await db().from("statements").update({ travel_start: manilaDay(40) }).eq("id", second.id);
-  await confirmOnSoaPage(page, second.id);
-  await expect(page.getByText("Booking confirmed. It now counts as a sale.")).toBeVisible();
+  await confirmWithReceipt(page, second.id);
 
   await page.goto(`/admin/crm/${lead.id}`);
   await expect(bookingsCard(page)).toContainText("2 bookings");
@@ -129,6 +151,15 @@ test("the database blocks every way of making a duplicate booking for a B2C lead
   const loose = await addSoa({ contactId: null, name: lead.name, departure, status: "confirmed" });
   const link = await db().from("statements").update({ contact_id: lead.id }).eq("id", loose.id);
   expect(link.error?.hint).toBe("duplicate_booking");
+
+  // An AR confirming an issued SOA for the same trip (the trigger used to
+  // run before the AR's confirm, so this got through).
+  const pending = await addSoa({ contactId: lead.id, name: lead.name, departure });
+  const receipt = await db()
+    .from("receipts")
+    .insert({ statement_id: pending.id, receipt_date: manilaDay(), amount: 1000 });
+  expect(receipt.error?.hint).toBe("duplicate_booking");
+  expect(await statusOf(pending.id)).toBe("issued");
 
   // Restoring a deleted confirmed SOA for the same trip.
   const parked = await addSoa({ contactId: lead.id, name: lead.name, departure: manilaDay(45), status: "confirmed" });
