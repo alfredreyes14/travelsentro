@@ -4,15 +4,16 @@ import { createStaff, daysAgo, db, logIn, runCron, setUpTwoStep } from "./helper
 
 /**
  * The admin Logs page (/admin/logs): admin-only, and the nightly clean-up
- * deletes its entries after 30 days (lib/logs/retention.ts).
+ * deletes activity entries after 180 days and run entries after 30 days
+ * (lib/logs/retention.ts).
  */
 
-test("the nightly clean-up deletes Logs page entries older than 30 days", async ({ request }) => {
+test("the nightly clean-up deletes old Logs page entries", async ({ request }) => {
   const { data: activity, error: activityError } = await db()
     .from("activity_log")
     .insert([
-      { created_at: daysAgo(31), action: "bulk_email", contact_ids: [], details: { e2e: "old" } },
-      { created_at: daysAgo(29), action: "bulk_email", contact_ids: [], details: { e2e: "recent" } },
+      { created_at: daysAgo(181), action: "bulk_email", contact_ids: [], details: { e2e: "old" } },
+      { created_at: daysAgo(179), action: "bulk_email", contact_ids: [], details: { e2e: "recent" } },
     ])
     .select("id");
   if (activityError) throw activityError;

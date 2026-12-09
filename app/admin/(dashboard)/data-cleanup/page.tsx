@@ -10,7 +10,6 @@ import { LeadRetentionForm } from "@/components/admin/lead-retention-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { RETENTION_CHOICES } from "@/lib/privacy/erase";
 import { logError } from "@/lib/log";
-import { LOG_RETENTION_DAYS } from "@/lib/logs/tabs";
 
 export const metadata: Metadata = {
   title: "Data Clean-up | TravelSentro Admin",
@@ -28,21 +27,11 @@ export default async function DataCleanupPage() {
   await requireAdminOrRedirect();
 
   const supabase = await createClient();
-  const [settingsResult, lastRunResult] = await Promise.all([
-    supabase
-      .from("privacy_settings")
-      .select("lost_lead_retention_months, updated_at, updated_by_name")
-      .maybeSingle(),
-    supabase
-      .from("activity_log")
-      .select("created_at")
-      .eq("action", "auto_cleanup")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-  ]);
+  const settingsResult = await supabase
+    .from("privacy_settings")
+    .select("lost_lead_retention_months, updated_at, updated_by_name, last_cleanup_erased_at")
+    .maybeSingle();
   if (settingsResult.error) logError("Failed to load privacy settings", settingsResult.error);
-  if (lastRunResult.error) logError("Failed to load the last clean-up", lastRunResult.error);
 
   // The preview uses the same query as the nightly job. list_cleanup_candidates
   // is service-role only; this page is admin-only (checked above).
@@ -98,18 +87,16 @@ export default async function DataCleanupPage() {
               </p>
             ) : null}
             <p>
-              {lastRunResult.data ? (
+              {settings?.last_cleanup_erased_at ? (
                 <>
                   Last lead deleted by the clean-up on{" "}
-                  {format(new Date(lastRunResult.data.created_at), "MMM d, yyyy")}.{" "}
+                  {format(new Date(settings.last_cleanup_erased_at), "MMM d, yyyy")}.{" "}
                   <Link href="/admin/logs?tab=activity&action=auto_cleanup" className="text-primary underline underline-offset-2">
                     See all
                   </Link>
                 </>
               ) : (
-                // The activity log keeps 30 days (lib/logs/retention.ts), so an
-                // older run is no longer there to show.
-                `The clean-up hasn't deleted any leads in the last ${LOG_RETENTION_DAYS} days.`
+                "The clean-up hasn't deleted any leads yet."
               )}
             </p>
           </div>

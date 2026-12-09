@@ -1,5 +1,5 @@
 import { MetaLeadSyncButton } from "./meta-lead-sync-button";
-import { LOG_RETENTION_DAYS } from "@/lib/logs/tabs";
+import { RUN_LOG_RETENTION_DAYS } from "@/lib/logs/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -205,7 +205,7 @@ export function MetaLeadSyncLog({
         <p className="max-w-3xl text-sm text-muted-foreground">
           Every pull of Facebook lead ad leads into the CRM: nightly at 11:59 PM, on demand, and
           every 15 minutes (shown only when it finds new leads or fails). PARTIAL means some leads
-          were saved and some failed. Syncs are deleted after {LOG_RETENTION_DAYS} days.
+          were saved and some failed. Syncs are deleted after {RUN_LOG_RETENTION_DAYS} days.
         </p>
         {canSync ? <MetaLeadSyncButton enabled={syncEnabled} canViewLog /> : null}
       </div>

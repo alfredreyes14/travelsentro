@@ -19,7 +19,7 @@ import {
 } from "@/lib/privacy/activity-actions";
 import { cn } from "@/lib/utils";
 import { logError } from "@/lib/log";
-import { LOG_RETENTION_DAYS, logsHref } from "@/lib/logs/tabs";
+import { ACTIVITY_LOG_RETENTION_DAYS, logsHref } from "@/lib/logs/tabs";
 import { LogPagination, toPage } from "./log-pagination";
 
 const PAGE_SIZE = 50;
@@ -113,7 +113,7 @@ export async function ActivityLogView({
     <div className="flex flex-col gap-6">
       <p className="text-sm text-muted-foreground">
         Who opened, downloaded, bulk-messaged or deleted customer records. Entries can&apos;t be
-        edited, and are deleted after {LOG_RETENTION_DAYS} days.
+        edited, and are deleted after {ACTIVITY_LOG_RETENTION_DAYS} days (about 6 months).
       </p>
 
       <nav aria-label="Filter by action" className="flex flex-wrap gap-2">

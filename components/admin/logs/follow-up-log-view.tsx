@@ -17,7 +17,12 @@ import {
 } from "@/lib/follow-ups/templates";
 import { cn } from "@/lib/utils";
 import { logError } from "@/lib/log";
-import { LOG_RETENTION_DAYS, logsHref } from "@/lib/logs/tabs";
+import {
+  FOLLOW_UP_LOG_VISIBLE_DAYS,
+  RUN_LOG_RETENTION_DAYS,
+  followUpLogVisibleSince,
+  logsHref,
+} from "@/lib/logs/tabs";
 import { LogPagination, toPage } from "./log-pagination";
 
 const PAGE_SIZE = 50;
@@ -179,13 +184,14 @@ export async function FollowUpLogView({
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 async function SentView({ supabase, filters }: { supabase: Supabase; filters: Filters }) {
+  // Leads whose follow-up cycle is over are hidden (never deleted).
   let query = supabase
-    .from("messages")
+    .from("follow_up_log")
     .select(
-      "id, created_at, contact_id, channel, subject, status, failure_reason, sent_by, sent_by_name, follow_up_sequence, follow_up_step, click_count, contacts(name)",
+      "id, created_at, contact_id, channel, subject, status, failure_reason, sent_by, sent_by_name, follow_up_sequence, follow_up_step, click_count, contact_name",
       { count: "exact" }
     )
-    .eq("kind", "follow_up")
+    .gte("last_follow_up_at", followUpLogVisibleSince())
     .order("created_at", { ascending: false })
     .range((filters.page - 1) * PAGE_SIZE, filters.page * PAGE_SIZE - 1);
   if (filters.status) query = query.eq("status", filters.status);
@@ -196,21 +202,7 @@ async function SentView({ supabase, filters }: { supabase: Supabase; filters: Fi
   const { data, count, error } = await query;
   if (error) logError("Failed to load the follow-up log", error);
 
-  const rows = (data ?? []) as unknown as {
-    id: string;
-    created_at: string;
-    contact_id: string;
-    channel: string;
-    subject: string | null;
-    status: string;
-    failure_reason: string | null;
-    sent_by: string | null;
-    sent_by_name: string | null;
-    follow_up_sequence: string | null;
-    follow_up_step: number | null;
-    click_count: number;
-    contacts: { name: string } | null;
-  }[];
+  const rows = data ?? [];
 
   return (
     <>
@@ -240,6 +232,8 @@ async function SentView({ supabase, filters }: { supabase: Supabase; filters: Fi
 
       <p className="text-sm text-muted-foreground">
         SENT means the email or SMS provider accepted the message. It doesn&apos;t confirm it reached the inbox.
+        A lead&apos;s follow-ups are hidden here {FOLLOW_UP_LOG_VISIBLE_DAYS} days after the last one, when
+        its follow-up cycle is over. They stay on the lead&apos;s page.
       </p>
 
       {error ? (
@@ -277,12 +271,12 @@ async function SentView({ supabase, filters }: { supabase: Supabase; filters: Fi
                     {dateTimeFormat.format(new Date(row.created_at))}
                   </TableCell>
                   <TableCell>
-                    {row.contacts?.name ? (
+                    {row.contact_name ? (
                       <Link
                         href={`/admin/crm/${row.contact_id}`}
                         className="text-primary underline-offset-2 hover:underline"
                       >
-                        {row.contacts.name}
+                        {row.contact_name}
                       </Link>
                     ) : (
                       <span className="text-muted-foreground">Deleted customer</span>
@@ -355,7 +349,7 @@ async function RunsView({ supabase, filters }: { supabase: Supabase; filters: Fi
     <>
       <p className="text-sm text-muted-foreground">
         The automatic run happens once a day at about 9:07 AM (Manila time), on the live site only. A
-        missing day means it didn&apos;t run. Runs are deleted after {LOG_RETENTION_DAYS} days.
+        missing day means it didn&apos;t run. Runs are deleted after {RUN_LOG_RETENTION_DAYS} days.
       </p>
 
       {error ? (

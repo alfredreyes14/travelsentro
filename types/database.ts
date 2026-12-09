@@ -1304,18 +1304,21 @@ export type Database = {
       privacy_settings: {
         Row: {
           id: boolean;
+          last_cleanup_erased_at: string | null;
           lost_lead_retention_months: number | null;
           updated_at: string;
           updated_by_name: string | null;
         };
         Insert: {
           id?: boolean;
+          last_cleanup_erased_at?: string | null;
           lost_lead_retention_months?: number | null;
           updated_at?: string;
           updated_by_name?: string | null;
         };
         Update: {
           id?: boolean;
+          last_cleanup_erased_at?: string | null;
           lost_lead_retention_months?: number | null;
           updated_at?: string;
           updated_by_name?: string | null;
@@ -2055,6 +2058,25 @@ export type Database = {
           contact_id: string | null;
           last_contacted_at: string | null;
           last_inquiry_at: string | null;
+        };
+        Relationships: [];
+      };
+      follow_up_log: {
+        Row: {
+          channel: string;
+          click_count: number;
+          contact_id: string;
+          contact_name: string | null;
+          created_at: string;
+          failure_reason: string | null;
+          follow_up_sequence: string | null;
+          follow_up_step: number | null;
+          id: string;
+          last_follow_up_at: string;
+          sent_by: string | null;
+          sent_by_name: string | null;
+          status: string;
+          subject: string | null;
         };
         Relationships: [];
       };
