@@ -10,7 +10,8 @@
 -- (3) soa_no -- same rule, by the year the SOA is created (Manila time).
 --     Replaces SOA-000001 (soa_no_seq). The number never changes.
 -- (4) Existing ARs and SOAs are renumbered (staging data only): ARs by
---     receipt date, SOAs by creation time.
+--     receipt date, SOAs by creation time. The AR move log's SOA numbers
+--     follow.
 
 -- ============================================================================
 -- (1) doc_counters
@@ -139,6 +140,11 @@ begin
   end loop;
 end;
 $$;
+
+-- The AR move log keeps SOA numbers as text: point them at the new ones.
+update public.receipt_moves m
+set from_soa_no = coalesce((select s.soa_no from public.statements s where s.id = m.from_statement_id), m.from_soa_no),
+    to_soa_no = coalesce((select s.soa_no from public.statements s where s.id = m.to_statement_id), m.to_soa_no);
 
 alter table public.receipts enable trigger receipts_set_receipt_no;
 alter table public.statements enable trigger statements_set_soa_no;

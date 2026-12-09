@@ -10,6 +10,8 @@ import { TravelDocumentsCard } from "@/components/admin/travel-documents-card";
 import { isRequestOpen } from "@/lib/documents/request-status";
 import { ContactQuotesCard } from "@/components/admin/contact-quotes-card";
 import { ContactSoaCard } from "@/components/admin/contact-soa-card";
+import { ContactBookingsCard } from "@/components/admin/contact-bookings-card";
+import { toBookings, type BookingSourceRow } from "@/lib/crm/bookings";
 import { CrmDetail, type CrmDetailContact } from "@/components/admin/crm-detail";
 import {
   ContactMessengerLink,
@@ -328,14 +330,16 @@ export default async function CrmContactPage({
   }
 
   // Statements of Account, for B2C and B2B alike. Needs SOA View.
+  // Bookings are the confirmed ones, so they need SOA View too.
   let soaSlot: React.ReactNode = null;
+  let bookingsSlot: React.ReactNode = null;
   let soaEmails: CrmDetailSoaEmail[] = [];
   if (can(profile, "soa", "read")) {
     const [linkedResult, unlinkedResult] = await Promise.all([
       supabase
         .from("statements")
         .select(
-          "id, soa_no, kind, status, original_no, issue_date, total_amount, balance, next_due_date, statement_emails(id, sent_to, subject, status, sent_by_name, created_at)"
+          "id, soa_no, kind, status, original_no, issue_date, total_amount, balance, next_due_date, service_type, travel_start, travel_end, pax, packages(name), statement_emails(id, sent_to, subject, status, sent_by_name, created_at)"
         )
         .eq("contact_id", id)
         .is("deleted_at", null)
@@ -366,6 +370,13 @@ export default async function CrmContactPage({
         created_at: email.created_at,
         sent_by_name: email.sent_by_name,
       }))
+    );
+
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+    bookingsSlot = (
+      <ContactBookingsCard
+        bookings={toBookings((linkedResult.data ?? []) satisfies BookingSourceRow[], today)}
+      />
     );
 
     soaSlot = (
@@ -511,6 +522,7 @@ export default async function CrmContactPage({
       canEdit={canEdit}
       quotesSlot={quotesSlot}
       documentsSlot={documentsSlot}
+      bookingsSlot={bookingsSlot}
       soaSlot={soaSlot}
       travelDocumentsSlot={travelDocumentsSlot}
     />

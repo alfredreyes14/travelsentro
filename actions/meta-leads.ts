@@ -36,12 +36,12 @@ export async function syncMetaLeadsNow(): Promise<MetaLeadSyncActionResult> {
     });
     // New Meta leads queue their first Conversions API event; send them.
     scheduleMetaSync();
-    // "layout" also covers /admin/crm/sync-log.
     revalidatePath("/admin/crm", "layout");
+    revalidatePath("/admin/logs");
     return { ok: true, result };
   } catch (err) {
     logError("Manual Meta lead sync failed", err);
-    revalidatePath("/admin/crm/sync-log");
+    revalidatePath("/admin/logs");
     return {
       ok: false,
       error:

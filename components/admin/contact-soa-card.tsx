@@ -5,7 +5,7 @@ import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { toast } from "sonner";
 
-import { linkSoaToContact, unlinkSoaFromContact } from "@/actions/soa";
+import { linkSoaToContact } from "@/actions/soa";
 import { BalanceCell, NextDueCell } from "@/components/admin/soa/soa-table";
 import { formatPeso } from "@/lib/soa/totals";
 import { SOA_STATUS_LABELS, type SoaStatus } from "@/lib/soa/status";
@@ -174,18 +174,6 @@ export function ContactSoaCard({
                   >
                     View
                   </Button>
-                  {canUpdate ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={isPending}
-                      onClick={() =>
-                        run(() => unlinkSoaFromContact(soa.id, contactId), `${soa.soaNo} unlinked.`)
-                      }
-                    >
-                      Unlink
-                    </Button>
-                  ) : null}
                 </li>
               ))}
             </ul>

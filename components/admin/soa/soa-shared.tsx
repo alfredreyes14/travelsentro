@@ -158,7 +158,7 @@ export function SoaBillToFields({
 
   function selectContact(contact: SoaContactOption | null) {
     const opts = { shouldDirty: true };
-    form.setValue("contactId", contact?.id ?? "", opts);
+    form.setValue("contactId", contact?.id ?? "", { ...opts, shouldValidate: form.formState.isSubmitted });
     if (!contact) return;
     if (!form.getValues("billToName")) form.setValue("billToName", contact.name, opts);
     if (!form.getValues("billToDetails")) {
@@ -172,47 +172,54 @@ export function SoaBillToFields({
 
   return (
     <>
-      <FormItem>
-        <FormLabel>CRM contact (optional)</FormLabel>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Combobox
-            items={contacts}
-            value={selectedContact}
-            onValueChange={(contact: SoaContactOption | null) => selectContact(contact)}
-            itemToStringLabel={optionLabel}
-          >
-            <ComboboxInputGroup className="flex-1">
-              <ComboboxInput placeholder="Not linked..." />
-              {selectedContact ? <ComboboxClear /> : <ComboboxTrigger />}
-            </ComboboxInputGroup>
-            <ComboboxPortal>
-              <ComboboxPositioner>
-                <ComboboxPopup>
-                  <ComboboxEmpty>No contacts found.</ComboboxEmpty>
-                  <ComboboxList>
-                    {(contact: SoaContactOption) => (
-                      <ComboboxItem key={contact.id} value={contact}>
-                        {optionLabel(contact)}
-                      </ComboboxItem>
-                    )}
-                  </ComboboxList>
-                </ComboboxPopup>
-              </ComboboxPositioner>
-            </ComboboxPortal>
-          </Combobox>
-          {canCreateContact ? (
-            <Button type="button" variant="secondary" onClick={() => setIsAddOpen(true)}>
-              <PlusIcon className="size-4" />
-              New contact
-            </Button>
-          ) : null}
-        </div>
-        <FormDescription>
-          {canCreateContact
-            ? "Not in the CRM yet? Add them as a new contact, or save without one and link it later from the contact's page."
-            : "Not in the CRM yet? Save without a contact and link it later from the contact's page."}
-        </FormDescription>
-      </FormItem>
+      <FormField
+        control={form.control}
+        name="contactId"
+        render={() => (
+          <FormItem>
+            <FormLabel>Customer</FormLabel>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Combobox
+                items={contacts}
+                value={selectedContact}
+                onValueChange={(contact: SoaContactOption | null) => selectContact(contact)}
+                itemToStringLabel={optionLabel}
+              >
+                <ComboboxInputGroup className="flex-1">
+                  <ComboboxInput placeholder="Pick a customer from the CRM..." />
+                  {selectedContact ? <ComboboxClear /> : <ComboboxTrigger />}
+                </ComboboxInputGroup>
+                <ComboboxPortal>
+                  <ComboboxPositioner>
+                    <ComboboxPopup>
+                      <ComboboxEmpty>No contacts found.</ComboboxEmpty>
+                      <ComboboxList>
+                        {(contact: SoaContactOption) => (
+                          <ComboboxItem key={contact.id} value={contact}>
+                            {optionLabel(contact)}
+                          </ComboboxItem>
+                        )}
+                      </ComboboxList>
+                    </ComboboxPopup>
+                  </ComboboxPositioner>
+                </ComboboxPortal>
+              </Combobox>
+              {canCreateContact ? (
+                <Button type="button" variant="secondary" onClick={() => setIsAddOpen(true)}>
+                  <PlusIcon className="size-4" />
+                  New contact
+                </Button>
+              ) : null}
+            </div>
+            <FormDescription>
+              {canCreateContact
+                ? "Every SOA is for a customer in the CRM. Not in the CRM yet? Add them as a new contact."
+                : "Every SOA is for a customer in the CRM. Not in the CRM yet? Ask someone who can add contacts to add them first."}
+            </FormDescription>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
 
       <StopSubmit>
       <ContactAddDialog

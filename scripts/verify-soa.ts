@@ -172,7 +172,7 @@ const PREVIOUS = {
 
 const PREVIOUS_PAYMENTS = [
   { receiptId: "r-1", receiptNo: "25-100001", date: "2025-08-05", amount: 30000, method: "gcash" as const, reference: "123" },
-  { receiptId: "r-2", receiptNo: "2025-000002", date: "2025-08-20", amount: 20000 },
+  { receiptId: "r-2", receiptNo: "25-100002", date: "2025-08-20", amount: 20000 },
 ];
 
 function checkPreviousRoundTrip(): void {
@@ -308,7 +308,7 @@ function checkReceipts(): void {
 
   const payment = receiptToPayment({
     id: "r",
-    receipt_no: "2026-000007",
+    receipt_no: "26-100007",
     receipt_date: "2026-11-01",
     amount: 5000.5,
     method: "not-a-method",
@@ -325,7 +325,7 @@ function checkReceipts(): void {
     payment.amount === 5000.5 &&
       payment.method === "" &&
       payment.reference === "" &&
-      payment.receiptNo === "2026-000007" &&
+      payment.receiptNo === "26-100007" &&
       sorted.map((p) => p.receiptId).join() === "a,c,b",
     JSON.stringify({ payment, sorted: sorted.map((p) => p.receiptId) })
   );

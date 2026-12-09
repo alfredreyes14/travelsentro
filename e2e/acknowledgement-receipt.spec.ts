@@ -1,7 +1,7 @@
 import { inflateSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 
-import { db, mockRequests, resetMock, unique } from "./helpers";
+import { db, mockRequests, resetMock, seedLead, unique } from "./helpers";
 
 /**
  * Acknowledgement Receipts (ARs) are their own records: made in the
@@ -15,11 +15,12 @@ const DAY = "2026-11-02";
 /** Last two digits of a year, as in AR/SOA numbers (2026 -> "26"). */
 const yy = (year: number) => String(year % 100).padStart(2, "0");
 
-async function addSoa(o: { name: string; total: number; previous?: boolean }) {
+async function addSoa(o: { name: string; total: number; previous?: boolean; contactId?: string }) {
   const { data, error } = await db()
     .from("statements")
     .insert({
       bill_to_name: o.name,
+      contact_id: o.contactId ?? null,
       bill_to_details: "client@example.com",
       issue_date: DAY,
       subtotal_amount: o.total,
@@ -233,14 +234,28 @@ test("receipt numbers start with the year, count up, and restart each year", asy
   await cleanUp(soa.id);
 });
 
-test("an AR is linked to an SOA from the SOA maker, moving it off its old SOA", async ({ page }) => {
-  const from = await addSoa({ name: unique("AR Link From"), total: 10000 });
-  const to = await addSoa({ name: unique("AR Link To"), total: 20000 });
+test("an AR moves only between SOAs for the same customer, and every move is logged", async ({ page }) => {
+  const customer = await seedLead({ name: unique("AR Link"), inquiry: false });
+  // Same name, own email (a contact needs an email, phone or Messenger).
+  const otherCustomer = await seedLead({
+    name: customer.name,
+    email: `${unique("other").replace(" ", ".")}@example.com`,
+    inquiry: false,
+  });
+  const from = await addSoa({ name: customer.name, total: 10000, contactId: customer.id });
+  const to = await addSoa({ name: customer.name, total: 20000, contactId: customer.id });
+  // Same name, but another customer in the CRM.
+  const other = await addSoa({ name: customer.name, total: 500, contactId: otherCustomer.id });
   const receipt = await addReceipt(from.id, { amount: 3000, purpose: "Downpayment" });
+  const otherReceipt = await addReceipt(other.id, { amount: 100 });
   expect(await paid(from.id)).toEqual({ amount_paid: 3000, balance: 7000 });
 
   await page.goto(`/admin/soa/${to.id}`);
   await expect(page.getByText("No receipts for this statement yet.")).toBeVisible();
+  // Another customer's receipt isn't offered.
+  await page.getByPlaceholder("Search by receipt no., SOA or name...").fill(otherReceipt.receipt_no);
+  await expect(page.getByText("No receipts found.")).toBeVisible();
+  await page.getByPlaceholder("Search by receipt no., SOA or name...").clear();
   await page.getByPlaceholder("Search by receipt no., SOA or name...").fill(receipt.receipt_no);
   await page.getByRole("option", { name: new RegExp(`^${receipt.receipt_no} ·`) }).click();
   await expect(page.getByText(`${receipt.receipt_no} moves from ${from.soa_no} to this statement`)).toBeVisible();
@@ -263,10 +278,32 @@ test("an AR is linked to an SOA from the SOA maker, moving it off its old SOA", 
   expect(await paid(from.id)).toEqual({ amount_paid: 3000, balance: 7000 });
   expect(await paid(to.id)).toEqual({ amount_paid: 0, balance: 20000 });
 
-  await cleanUp(from.id, to.id);
+  // Both moves are on record, newest first.
+  await page.reload();
+  const history = page.locator("[data-slot='card']").filter({ hasText: "Move history" });
+  await expect(history.getByRole("listitem")).toHaveCount(2);
+  await expect(history.getByRole("listitem").first()).toContainText(`Moved from ${to.soa_no} to ${from.soa_no}`);
+  await expect(history.getByRole("listitem").last()).toContainText(`Moved from ${from.soa_no} to ${to.soa_no}`);
+  const { data: moves } = await db()
+    .from("receipt_moves")
+    .select("from_statement_id, to_statement_id, moved_by")
+    .eq("receipt_id", receipt.id)
+    .order("moved_at");
+  expect(moves).toEqual([
+    { from_statement_id: from.id, to_statement_id: to.id, moved_by: expect.any(String) },
+    { from_statement_id: to.id, to_statement_id: from.id, moved_by: expect.any(String) },
+  ]);
+
+  // The receipt's own page offers only this customer's SOAs.
+  await page.getByPlaceholder("Search by SOA no. or name...").clear();
+  await page.getByPlaceholder("Search by SOA no. or name...").fill(other.soa_no);
+  await expect(page.getByText("No statements found.")).toBeVisible();
+
+  await cleanUp(from.id, to.id, other.id);
+  await db().from("contacts").delete().in("id", [customer.id, otherCustomer.id]);
 });
 
-test("an SOA with receipts can't be deleted until they are moved or deleted", async ({ page }) => {
+test("an SOA with receipts can't be deleted", async ({ page }) => {
   const name = unique("AR Keep SOA");
   const soa = await addSoa({ name, total: 1000 });
   await addReceipt(soa.id, { amount: 100 });
@@ -274,28 +311,27 @@ test("an SOA with receipts can't be deleted until they are moved or deleted", as
   await page.goto("/admin/soa");
   await page.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Delete" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
-  await expect(page.getByText("This statement has acknowledgement receipts.").first()).toBeVisible();
+  await expect(page.getByText(/^This statement has acknowledgement receipts, so it can't be deleted\./).first()).toBeVisible();
   const { data } = await db().from("statements").select("id, deleted_at").eq("id", soa.id);
   expect(data).toEqual([{ id: soa.id, deleted_at: null }]);
 
   await cleanUp(soa.id);
 });
 
-test("deleting a receipt or an SOA is a soft delete: kept on record, read-only, and restorable", async ({ page }) => {
+test("receipts can't be deleted; deleting an SOA is a soft delete: kept on record, read-only, and restorable", async ({ page }) => {
   const name = unique("AR Soft Delete");
   const soa = await addSoa({ name, total: 1000 });
   const receipt = await addReceipt(soa.id, { amount: 400 });
 
-  // Delete the receipt: it stays in the database but stops counting.
+  // A receipt on an SOA has no Delete button.
   await page.goto("/admin/receipts");
-  await page.getByRole("row").filter({ hasText: receipt.receipt_no }).getByRole("button", { name: "Delete" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
-  await expect(page.getByText(`Receipt ${receipt.receipt_no} deleted.`)).toBeVisible();
-  const { data: deletedReceipt } = await db().from("receipts").select("deleted_at, deleted_by").eq("id", receipt.id).single();
-  expect(deletedReceipt!.deleted_at).not.toBeNull();
-  expect(deletedReceipt!.deleted_by).not.toBeNull();
+  const row = page.getByRole("row").filter({ hasText: receipt.receipt_no });
+  await expect(row).toBeVisible();
+  await expect(row.getByRole("button", { name: "Delete" })).toHaveCount(0);
+
+  // A receipt deleted before that rule stays deleted and stops counting.
+  await db().from("receipts").update({ deleted_at: new Date().toISOString() }).eq("id", receipt.id);
   expect(await paid(soa.id)).toEqual({ amount_paid: 0, balance: 1000 });
-  await expect(page.getByRole("row").filter({ hasText: receipt.receipt_no })).toHaveCount(0);
 
   // Now the SOA can be deleted too.
   await page.goto("/admin/soa");
@@ -310,7 +346,7 @@ test("deleting a receipt or an SOA is a soft delete: kept on record, read-only, 
   await page.goto(`/admin/soa/${soa.id}`);
   await expect(page.getByText(/^Deleted .+/).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Save Changes" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Confirm booking" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
 
   // Its receipt can't come back before the SOA does.
   await page.goto(`/admin/receipts/${receipt.id}`);

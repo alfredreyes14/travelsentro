@@ -3,9 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { format, parseISO } from "date-fns";
-import { toast } from "sonner";
 
-import { deleteReceipt } from "@/actions/receipts";
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from "@/components/admin/soa/soa-form-schema";
 import { formatPeso } from "@/lib/soa/totals";
 import { Button } from "@/components/ui/button";
@@ -17,17 +15,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { useCan } from "@/components/admin/permissions-provider";
 import { RestoreButton } from "@/components/admin/soa/deleted-notice";
 
 export type ReceiptListItem = {
@@ -44,30 +31,10 @@ export type ReceiptListItem = {
 };
 
 export function ReceiptsTable({ receipts }: { receipts: ReceiptListItem[] }) {
-  const canDelete = useCan("soa", "delete");
-  const [pendingDelete, setPendingDelete] = useState<ReceiptListItem | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleted, setShowDeleted] = useState(false);
   const live = receipts.filter((r) => !r.deletedAt);
   const deleted = receipts.filter((r) => r.deletedAt);
   const shown = showDeleted ? deleted : live;
-
-  async function confirmDelete() {
-    if (!pendingDelete) return;
-    setIsDeleting(true);
-    try {
-      const result = await deleteReceipt(pendingDelete.id);
-      if (result.ok) {
-        toast.success(`Receipt ${pendingDelete.receiptNo} deleted. It can be restored from Deleted.`);
-      }
-      else toast.error(result.error);
-    } catch {
-      toast.error("Something went wrong deleting that receipt. Please try again.");
-    } finally {
-      setIsDeleting(false);
-      setPendingDelete(null);
-    }
-  }
 
   if (receipts.length === 0) {
     return (
@@ -169,10 +136,6 @@ export function ReceiptsTable({ receipts }: { receipts: ReceiptListItem[] }) {
                       id={receipt.id}
                       label={`Receipt ${receipt.receiptNo}`}
                     />
-                  ) : canDelete ? (
-                    <Button variant="destructive" size="sm" onClick={() => setPendingDelete(receipt)}>
-                      Delete
-                    </Button>
                   ) : null}
                 </div>
               </TableCell>
@@ -180,29 +143,6 @@ export function ReceiptsTable({ receipts }: { receipts: ReceiptListItem[] }) {
           ))}
         </TableBody>
       </Table>
-
-      <AlertDialog
-        open={pendingDelete !== null}
-        onOpenChange={(open) => !open && !isDeleting && setPendingDelete(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete receipt {pendingDelete?.receiptNo}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The payment of {pendingDelete ? formatPeso(pendingDelete.amount) : ""} stops counting
-              on {pendingDelete?.statement.soaNo}, so its balance goes up by that amount. The
-              receipt is moved to Deleted: kept on record with its number, and it can be
-              restored. Receipts already sent or downloaded are not affected.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={isDeleting} onClick={confirmDelete}>
-              {isDeleting ? "Deleting..." : "Delete"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   );
 }

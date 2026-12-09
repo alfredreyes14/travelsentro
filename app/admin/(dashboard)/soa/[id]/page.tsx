@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 
 import { requireModuleOrRedirect } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
@@ -25,6 +25,7 @@ import {
 import { SoaStatusCard } from "@/components/admin/soa/soa-status-card";
 import { SoaCostsCard } from "@/components/admin/soa/soa-costs-card";
 import { DeletedNotice } from "@/components/admin/soa/deleted-notice";
+import { PaymentRemindersCard } from "@/components/admin/payment-reminders/payment-reminders-card";
 import { costLineSchema } from "@/lib/soa/costs";
 import { toSoaStatus } from "@/lib/soa/status";
 import { z } from "zod";
@@ -53,8 +54,15 @@ export default async function EditSoaPage({
   const canSeeCosts = can(profile, "costs", "read");
   const canLinkReceipts = can(profile, "soa", "update");
 
-  const [soaResult, options, emailsResult, receiptsResult, linkableReceipts, costsResult] =
-    await Promise.all([
+  const [
+    soaResult,
+    options,
+    emailsResult,
+    receiptsResult,
+    linkableReceipts,
+    costsResult,
+    customerChangesResult,
+  ] = await Promise.all([
     supabase
       .from("statements")
       .select("*, deleter:profiles!statements_deleted_by_fkey(name, email)")
@@ -75,6 +83,11 @@ export default async function EditSoaPage({
     canSeeCosts
       ? supabase.from("statement_costs").select("lines").eq("statement_id", id).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
+    supabase
+      .from("statement_contact_changes")
+      .select("id, from_contact_id, to_contact_id, had_from, has_to, changed_by_name, changed_at")
+      .eq("statement_id", id)
+      .order("changed_at", { ascending: false }),
   ]);
 
   if (soaResult.error) logError("Failed to load statement", soaResult.error);
@@ -82,6 +95,9 @@ export default async function EditSoaPage({
   if (emailsResult.error) logError("Failed to load SOA emails", emailsResult.error);
   if (receiptsResult.error) logError("Failed to load SOA receipts", receiptsResult.error);
   if (costsResult.error) logError("Failed to load SOA costs", costsResult.error);
+  if (customerChangesResult.error) {
+    logError("Failed to load SOA customer changes", customerChangesResult.error);
+  }
 
   const { deleter, ...soa } = soaResult.data as typeof soaResult.data & {
     deleter: { name: string | null; email: string } | null;
@@ -107,6 +123,13 @@ export default async function EditSoaPage({
     const receiptNo = (Array.isArray(receipt) ? receipt[0] : receipt)?.receipt_no ?? null;
     return { ...email, receiptNo };
   });
+  const customerChanges = customerChangesResult.data ?? [];
+  /** A customer in the history: linked by name if still in the CRM. */
+  function customerName(contactId: string | null, had: boolean): string {
+    if (!had) return "no customer";
+    if (!contactId) return "an erased customer";
+    return options.contacts.find((c) => c.id === contactId)?.name ?? "a customer you can't view";
+  }
   const payments = sortPayments((receiptsResult.data ?? []).map(receiptToPayment));
 
   // Throws on malformed stored jsonb -> the admin error boundary, never a half-filled form.
@@ -119,6 +142,10 @@ export default async function EditSoaPage({
 
   const status = toSoaStatus(soa.status);
   const day = (value: string | null) => (value ? format(new Date(value), "MMM d, yyyy") : null);
+  const nextDueLabel =
+    soa.next_due_date && Number(soa.balance) > 0
+      ? format(parseISO(soa.next_due_date), "MMM d, yyyy")
+      : null;
 
   const shared = {
     soaId: soa.id,
@@ -214,6 +241,42 @@ export default async function EditSoaPage({
         />
       ) : null}
 
+      {!isDeleted && status !== "cancelled" ? (
+        <PaymentRemindersCard
+          soaId={soa.id}
+          soaNo={soa.soa_no}
+          paused={soa.reminders_paused}
+          isConfirmed={status === "confirmed"}
+          nextDueLabel={nextDueLabel}
+        />
+      ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Customer history</CardTitle>
+        </CardHeader>
+        <CardContent className="text-sm">
+          {customerChanges.length === 0 ? (
+            <p className="text-muted-foreground">The customer hasn&apos;t been changed.</p>
+          ) : (
+            <ul className="flex flex-col divide-y divide-border">
+              {customerChanges.map((change) => (
+                <li key={change.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                  <span className="min-w-0 flex-1">
+                    Changed from {customerName(change.from_contact_id, change.had_from)} to{" "}
+                    {customerName(change.to_contact_id, change.has_to)}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {format(new Date(change.changed_at), "MMM d, yyyy h:mm a")}
+                    {change.changed_by_name ? ` · ${change.changed_by_name}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle>Email history</CardTitle>
@@ -231,7 +294,9 @@ export default async function EditSoaPage({
                   <span className="min-w-0 flex-1 truncate">
                     {email.kind === "receipt"
                       ? `Receipt ${email.receiptNo ?? ""} · `
-                      : "Statement · "}
+                      : email.kind === "reminder"
+                        ? "Payment reminder · "
+                        : "Statement · "}
                     {email.sent_to}
                   </span>
                   <span className="text-muted-foreground">
