@@ -181,7 +181,7 @@ export function CrmContactsView({
           <Button
             variant="ghost"
             nativeButton={false}
-            render={<Link href="/admin/crm/sync-log" />}
+            render={<Link href="/admin/logs?tab=meta-sync" />}
           >
             <HistoryIcon className="size-4" />
             Sync log

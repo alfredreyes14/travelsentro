@@ -18,7 +18,7 @@ export function MetaLeadSyncButton({ enabled }: { enabled: boolean }) {
   const [isPending, startTransition] = useTransition();
   const logAction = {
     label: "View log",
-    onClick: () => router.push("/admin/crm/sync-log"),
+    onClick: () => router.push("/admin/logs?tab=meta-sync"),
   };
 
   function handleClick() {
