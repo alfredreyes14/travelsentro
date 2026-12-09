@@ -16,6 +16,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { RestoreButton } from "@/components/admin/soa/deleted-notice";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 export type ReceiptListItem = {
   id: string;
@@ -101,7 +102,7 @@ export function ReceiptsTable({ receipts }: { receipts: ReceiptListItem[] }) {
                   href={`/admin/soa/${receipt.statement.id}`}
                   className="font-mono text-primary underline-offset-4 hover:underline"
                 >
-                  {receipt.statement.soaNo}
+                  {formatSoaNo(receipt.statement.soaNo)}
                 </Link>
               </TableCell>
               <TableCell className="text-sm">

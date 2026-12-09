@@ -32,6 +32,7 @@ import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { logError } from "@/lib/log";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 export const metadata: Metadata = {
   title: "Edit SOA | TravelSentro Admin",
@@ -163,7 +164,7 @@ export default async function EditSoaPage({
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title={`SOA ${soa.soa_no}`}
+        title={formatSoaNo(soa.soa_no)}
         description={
           kind === "previous"
             ? `Previous SOA${soa.original_no ? ` ${soa.original_no}` : ""} · ${soa.bill_to_name}`
@@ -194,7 +195,7 @@ export default async function EditSoaPage({
         <DeletedNotice
           kind="soa"
           id={soa.id}
-          label={soa.soa_no}
+          label={formatSoaNo(soa.soa_no)}
           deletedLabel={`Deleted ${day(soa.deleted_at)}${
             deleter ? ` by ${deleter.name?.trim() || deleter.email}` : ""
           }`}

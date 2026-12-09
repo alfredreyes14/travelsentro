@@ -31,6 +31,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 function ReminderForm({
   soaId,
@@ -53,7 +54,7 @@ function ReminderForm({
     try {
       const result = await sendPaymentReminder(soaId, values);
       if (result.ok) {
-        toast.success(`Reminder for ${draft.soaNo} sent to ${values.to}.`);
+        toast.success(`Reminder for ${formatSoaNo(draft.soaNo)} sent to ${values.to}.`);
         onSent();
         router.refresh();
       } else {
@@ -174,7 +175,7 @@ export function SendReminderButton({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Payment reminder for {soaNo}</DialogTitle>
+            <DialogTitle>Payment reminder for {formatSoaNo(soaNo)}</DialogTitle>
             <DialogDescription>Check the email, then send it. The SOA is attached.</DialogDescription>
           </DialogHeader>
           {error ? (

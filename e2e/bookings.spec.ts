@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { db, seedLead, unique } from "./helpers";
+import { formatSoaNo } from "../lib/soa/soa-number";
 
 /**
  * A lead's Bookings card (their confirmed SOAs) and the one-booking-per-trip
@@ -77,12 +78,12 @@ test("confirmed SOAs show as bookings, and a 2nd SOA for the same trip can't be 
   await expect(card.getByRole("listitem").first()).toContainText("Custom Tour");
   await expect(card.getByRole("listitem").first()).toContainText("2 pax");
   await expect(card.getByRole("listitem").first()).toContainText("Upcoming");
-  await expect(card.getByRole("link", { name: first.soa_no })).toBeVisible();
+  await expect(card.getByRole("link", { name: formatSoaNo(first.soa_no) })).toBeVisible();
 
   // --- Second SOA, same trip: blocked --------------------------------------
   await confirmOnSoaPage(page, second.id);
   await expect(
-    page.getByText(`This lead already has a confirmed booking for this trip (${first.soa_no})`)
+    page.getByText(`This lead already has a confirmed booking for this trip (${formatSoaNo(first.soa_no)})`)
   ).toBeVisible();
   expect(await statusOf(second.id)).toBe("issued");
 
@@ -98,7 +99,7 @@ test("confirmed SOAs show as bookings, and a 2nd SOA for the same trip can't be 
   await expect(bookingsCard(page)).toContainText("2 bookings");
   await expect(bookingsCard(page).getByRole("listitem")).toHaveCount(2);
   // Soonest trip first.
-  await expect(bookingsCard(page).getByRole("listitem").first()).toContainText(first.soa_no);
+  await expect(bookingsCard(page).getByRole("listitem").first()).toContainText(formatSoaNo(first.soa_no));
 });
 
 test("the database blocks every way of making a duplicate booking for a B2C lead", async () => {

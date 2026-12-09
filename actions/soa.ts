@@ -42,6 +42,7 @@ import { loadQuotePrefill } from "@/lib/soa/quote-prefill";
 import { loadActivePaymentOptions } from "@/lib/payment-options/load";
 import type { SoaQuotePrefill } from "@/lib/soa/quote-mapping";
 import { logError } from "@/lib/log";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
@@ -61,7 +62,7 @@ function duplicateBookingMessage(
   error: { hint?: string | null; details?: string | null } | null
 ): string | null {
   if (error?.hint !== "duplicate_booking") return null;
-  const other = error.details ? ` (${error.details})` : "";
+  const other = error.details ? ` (${formatSoaNo(error.details)})` : "";
   return `This lead already has a confirmed booking for this trip${other}: same service, package and departure date. Update that SOA instead of confirming a second one.`;
 }
 

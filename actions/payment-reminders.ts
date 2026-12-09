@@ -19,6 +19,7 @@ import { fetchSoaForPdf, type StatementForPdf } from "@/lib/pdf/soa-pdf";
 import { soaEmailSchema, type SoaEmailValues } from "@/lib/soa/email-schema";
 import { createClient } from "@/lib/supabase/server";
 import { logError } from "@/lib/log";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 /**
  * Staff-sent payment reminders (dashboard and SOA page), and the switch
@@ -54,7 +55,7 @@ function draftText(soa: StatementForPdf, today: string) {
   const balance = Number(soa.balance);
   const dueDate = soa.next_due_date as string;
   return reminderEmailText({
-    soaNo: soa.original_no ?? soa.soa_no,
+    soaNo: soa.original_no ?? formatSoaNo(soa.soa_no),
     dueDate,
     today,
     amountDue: amountDueNow({

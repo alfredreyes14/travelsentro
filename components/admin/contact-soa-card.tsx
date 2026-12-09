@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useCan } from "@/components/admin/permissions-provider";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 const SOA_ERROR_MESSAGE =
   "Something went wrong updating that statement. Please try again.";
@@ -69,7 +70,7 @@ export function ContactSoaCard({
   const previousSoaHref = `/admin/soa/new?kind=previous&contactId=${contactId}`;
   const query = search.trim().toLowerCase();
   const matches = unlinkedStatements.filter((soa) =>
-    [soa.soaNo, soa.originalNo, soa.billToName].some((value) =>
+    [formatSoaNo(soa.soaNo), soa.originalNo, soa.billToName].some((value) =>
       value?.toLowerCase().includes(query)
     )
   );
@@ -146,7 +147,7 @@ export function ContactSoaCard({
                     href={`/admin/soa/${soa.id}`}
                     className="font-medium text-primary underline-offset-4 hover:underline"
                   >
-                    {soa.soaNo}
+                    {formatSoaNo(soa.soaNo)}
                   </Link>
                   <Badge variant={STATUS_BADGE[soa.status]}>{SOA_STATUS_LABELS[soa.status]}</Badge>
                   {soa.isPrevious ? (
@@ -207,7 +208,7 @@ export function ContactSoaCard({
                 <li key={soa.id} className="flex items-center gap-3 py-2">
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">
-                      {soa.soaNo}
+                      {formatSoaNo(soa.soaNo)}
                       {soa.originalNo ? ` · ${soa.originalNo}` : ""}
                     </p>
                     <p className="truncate text-muted-foreground">
@@ -218,7 +219,7 @@ export function ContactSoaCard({
                     size="sm"
                     disabled={isPending}
                     onClick={() =>
-                      run(() => linkSoaToContact(soa.id, contactId), `${soa.soaNo} linked.`)
+                      run(() => linkSoaToContact(soa.id, contactId), `${formatSoaNo(soa.soaNo)} linked.`)
                     }
                   >
                     Link

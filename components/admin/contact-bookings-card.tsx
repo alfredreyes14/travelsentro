@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Booking } from "@/lib/crm/bookings";
 import { formatPeso } from "@/lib/soa/totals";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 function travelDates(start: string | null, end: string | null): string {
   if (!start) return "No departure date";
@@ -64,7 +65,7 @@ export function ContactBookingsCard({ bookings }: { bookings: Booking[] }) {
                     href={`/admin/soa/${booking.soaId}`}
                     className="font-medium text-primary underline-offset-4 hover:underline"
                   >
-                    {booking.soaNo}
+                    {formatSoaNo(booking.soaNo)}
                   </Link>
                 </li>
               ))}

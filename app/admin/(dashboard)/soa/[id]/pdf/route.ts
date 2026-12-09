@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { loadActivePaymentOptions } from "@/lib/payment-options/load";
 import { logError } from "@/lib/log";
 import { logActivity } from "@/lib/privacy/activity";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 /**
  * Opens an SOA in the browser (default) or downloads it (?download=1).
@@ -76,7 +77,7 @@ export async function GET(
   return new Response(new Uint8Array(buffer), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `${download ? "attachment" : "inline"}; filename="SOA-${soa.soa_no}.pdf"`,
+      "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${formatSoaNo(soa.soa_no)}.pdf"`,
       "Cache-Control": "private, no-store",
     },
   });

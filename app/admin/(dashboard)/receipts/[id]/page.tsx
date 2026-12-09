@@ -13,6 +13,7 @@ import { DeletedNotice } from "@/components/admin/soa/deleted-notice";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { logError } from "@/lib/log";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 export const metadata: Metadata = {
   title: "Receipt | TravelSentro Admin",
@@ -67,14 +68,14 @@ export default async function EditReceiptPage({
     <div className="flex flex-col gap-6">
       <PageHeader
         title={`Receipt ${receipt.receipt_no}`}
-        description={soa ? `${soa.billToName} · ${soa.soaNo}` : "Acknowledgement Receipt"}
+        description={soa ? `${soa.billToName} · ${formatSoaNo(soa.soaNo)}` : "Acknowledgement Receipt"}
       >
         {soa ? (
           <Link
             href={`/admin/soa/${soa.id}`}
             className="text-sm text-primary underline-offset-4 hover:underline"
           >
-            Open SOA: {soa.soaNo}
+            Open {formatSoaNo(soa.soaNo)}
           </Link>
         ) : null}
       </PageHeader>
@@ -87,7 +88,7 @@ export default async function EditReceiptPage({
           deletedLabel={`Deleted ${format(new Date(receipt.deleted_at!), "MMM d, yyyy")}${
             deleter ? ` by ${deleter.name?.trim() || deleter.email}` : ""
           }`}
-          note={`It doesn't count as paid on ${soa?.soaNo ?? "its SOA"}.`}
+          note={`It doesn't count as paid on ${soa ? formatSoaNo(soa.soaNo) : "its SOA"}.`}
         />
       ) : null}
 
@@ -160,13 +161,13 @@ export default async function EditReceiptPage({
 }
 
 function SoaLink({ id, soaNo }: { id: string | null; soaNo: string }) {
-  if (!id) return <span className="font-mono">{soaNo}</span>;
+  if (!id) return <span className="font-mono">{formatSoaNo(soaNo)}</span>;
   return (
     <Link
       href={`/admin/soa/${id}`}
       className="font-mono text-primary underline-offset-4 hover:underline"
     >
-      {soaNo}
+      {formatSoaNo(soaNo)}
     </Link>
   );
 }

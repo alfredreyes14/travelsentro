@@ -26,11 +26,12 @@ import {
   ComboboxItem,
 } from "@/components/ui/combobox";
 import { useCan } from "@/components/admin/permissions-provider";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 const day = (date: string) => format(parseISO(date), "MMM d, yyyy");
 
 function linkableLabel(receipt: LinkableReceipt): string {
-  return `${receipt.receiptNo} · ${formatPeso(receipt.amount)} · ${day(receipt.date)} · now on ${receipt.soaNo} (${receipt.billToName})`;
+  return `${receipt.receiptNo} · ${formatPeso(receipt.amount)} · ${day(receipt.date)} · now on ${formatSoaNo(receipt.soaNo)} (${receipt.billToName})`;
 }
 
 /**
@@ -174,8 +175,8 @@ export function SoaReceiptsSection({
           </div>
           {picked ? (
             <p className="text-sm text-muted-foreground">
-              {picked.receiptNo} moves from {picked.soaNo} to this statement:{" "}
-              {picked.soaNo}&apos;s balance goes up by {formatPeso(picked.amount)} and this
+              {picked.receiptNo} moves from {formatSoaNo(picked.soaNo)} to this statement:{" "}
+              {formatSoaNo(picked.soaNo)}&apos;s balance goes up by {formatPeso(picked.amount)} and this
               one&apos;s goes down.
             </p>
           ) : null}

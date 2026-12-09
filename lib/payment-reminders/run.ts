@@ -20,6 +20,7 @@ import {
   type AutoReminderStep,
 } from "./schedule";
 import { parseInstallments, reminderRecipients, sendPaymentReminderEmail } from "./send";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 /**
  * The daily payment reminder run, called from the daily cron
@@ -219,7 +220,7 @@ export async function runPaymentReminders(): Promise<PaymentReminderRunResult> {
       today,
     });
     const { subject, message } = reminderEmailText({
-      soaNo: soa.original_no ?? `SOA ${soa.soa_no}`,
+      soaNo: soa.original_no ?? formatSoaNo(soa.soa_no),
       dueDate: candidate.next_due_date,
       today,
       amountDue,

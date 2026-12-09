@@ -45,6 +45,7 @@ import {
 } from "@/lib/follow-ups/templates";
 import { formatPeso } from "@/lib/soa/totals";
 import { useCan } from "@/components/admin/permissions-provider";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 export type CrmDetailInquiry = {
   id: string;
@@ -359,7 +360,7 @@ function SoaEmailEntry({ item }: { item: CrmDetailSoaEmail }) {
           href={`/admin/soa/${item.soaId}`}
           className="font-semibold text-primary underline-offset-4 hover:underline"
         >
-          {item.soaNo}
+          {formatSoaNo(item.soaNo)}
         </Link>{" "}
         · {item.subject}
       </p>

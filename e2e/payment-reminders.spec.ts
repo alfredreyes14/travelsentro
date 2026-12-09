@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { db, mockRequests, resetMock, runCron, seedLead, unique } from "./helpers";
+import { formatSoaNo } from "../lib/soa/soa-number";
 
 /**
  * SOA payment reminders (lib/payment-reminders, actions/payment-reminders.ts):
@@ -101,10 +102,10 @@ test("the daily run reminds confirmed SOAs once per step, and skips the rest", a
 
     const [email, ...more] = await singleEmailsTo(lead.email!);
     expect(more).toHaveLength(0);
-    expect(email.subject).toContain(`Payment reminder: ${due.soa_no} is due on`);
+    expect(email.subject).toContain(`Payment reminder: ${formatSoaNo(due.soa_no)} is due on`);
     expect(email.html).toContain("₱10,000.00");
     expect(email.html).toContain("₱30,000.00");
-    expect(email.attachments?.[0].filename).toBe(`${due.soa_no}.pdf`);
+    expect(email.attachments?.[0].filename).toBe(`${formatSoaNo(due.soa_no)}.pdf`);
 
     const log = await reminderLog(due.id);
     expect(log).toHaveLength(1);
@@ -154,7 +155,7 @@ test("the daily run reminds confirmed SOAs once per step, and skips the rest", a
     await resetMock();
     await runCron(request, "/api/cron/follow-ups");
     const [email] = await singleEmailsTo(lead.email!);
-    expect(email.subject).toBe(`Payment due today: ${due.soa_no}`);
+    expect(email.subject).toBe(`Payment due today: ${formatSoaNo(due.soa_no)}`);
     expect((await reminderLog(due.id)).map((r) => r.reminder_step)).toEqual(["before", "due"]);
   });
 
@@ -186,13 +187,13 @@ test("staff can send a reminder by hand and pause automatic ones", async ({ page
     await page.getByRole("button", { name: "Send reminder" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByLabel("To")).toHaveValue(lead.email!);
-    await expect(dialog.getByLabel("Subject")).toHaveValue(`Overdue payment: ${soa.soa_no}`);
+    await expect(dialog.getByLabel("Subject")).toHaveValue(`Overdue payment: ${formatSoaNo(soa.soa_no)}`);
     await expect(dialog.getByLabel("Message")).toHaveValue(/Your payment of ₱10,000\.00/);
     await dialog.getByRole("button", { name: "Send reminder" }).click();
-    await expect(page.getByText(`Reminder for ${soa.soa_no} sent to ${lead.email}.`)).toBeVisible();
+    await expect(page.getByText(`Reminder for ${formatSoaNo(soa.soa_no)} sent to ${lead.email}.`)).toBeVisible();
 
     const [email] = await singleEmailsTo(lead.email!);
-    expect(email.attachments?.[0].filename).toBe(`${soa.soa_no}.pdf`);
+    expect(email.attachments?.[0].filename).toBe(`${formatSoaNo(soa.soa_no)}.pdf`);
     const [log] = await reminderLog(soa.id);
     expect(log).toMatchObject({ kind: "reminder", status: "sent", reminder_step: "manual" });
     await expect(page.getByText(`Payment reminder · ${lead.email}`)).toBeVisible();
@@ -207,7 +208,7 @@ test("staff can send a reminder by hand and pause automatic ones", async ({ page
 
   await test.step("the dashboard's overdue list has the button too", async () => {
     await page.goto("/admin/dashboard");
-    const row = page.getByRole("listitem").filter({ hasText: soa.soa_no });
+    const row = page.getByRole("listitem").filter({ hasText: formatSoaNo(soa.soa_no) });
     await expect(row.getByRole("button", { name: "Send reminder" })).toBeVisible();
   });
 });

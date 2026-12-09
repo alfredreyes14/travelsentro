@@ -4,6 +4,7 @@ import { renderSoaPdf, type StatementForPdf } from "@/lib/pdf/soa-pdf";
 import { statementToPrintValues } from "@/lib/soa/soa-row";
 import { getPrivateObjectBytes } from "@/lib/storage/r2-private";
 import type { PaymentOptionForPdf } from "@/lib/payment-options/schema";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 /** The extension a stored file name should end with, from its content type. */
 function withExtension(fileName: string, fallbackExt: string): string {
@@ -39,5 +40,5 @@ export async function buildSoaAttachment(
     },
     logoSrc
   );
-  return { filename: `SOA-${soa.soa_no}.pdf`, content, contentType: "application/pdf" };
+  return { filename: `${formatSoaNo(soa.soa_no)}.pdf`, content, contentType: "application/pdf" };
 }
