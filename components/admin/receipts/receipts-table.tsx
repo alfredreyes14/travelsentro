@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table";
 import { RestoreButton } from "@/components/admin/soa/deleted-notice";
 import { formatSoaNo } from "@/lib/soa/soa-number";
+import { formatReceiptNo } from "@/lib/receipts/receipt-number";
 
 export type ReceiptListItem = {
   id: string;
@@ -85,7 +86,7 @@ export function ReceiptsTable({ receipts }: { receipts: ReceiptListItem[] }) {
               <TableCell>
                 <div className="flex flex-col gap-1">
                   <Link href={`/admin/receipts/${receipt.id}`} className="font-mono hover:underline">
-                    {receipt.receiptNo}
+                    {formatReceiptNo(receipt.receiptNo)}
                   </Link>
                   {receipt.deletedAt ? (
                     <span className="text-xs text-destructive">
@@ -135,7 +136,7 @@ export function ReceiptsTable({ receipts }: { receipts: ReceiptListItem[] }) {
                     <RestoreButton
                       kind="receipt"
                       id={receipt.id}
-                      label={`Receipt ${receipt.receiptNo}`}
+                      label={formatReceiptNo(receipt.receiptNo)}
                     />
                   ) : null}
                 </div>

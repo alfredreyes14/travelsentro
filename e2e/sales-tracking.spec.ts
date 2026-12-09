@@ -12,6 +12,7 @@ import {
   unique,
 } from "./helpers";
 import { formatSoaNo } from "../lib/soa/soa-number";
+import { formatReceiptNo } from "../lib/receipts/receipt-number";
 
 /** YYYY-MM-DD in Manila, `offset` days from today. */
 function manilaDay(offset = 0): string {
@@ -120,12 +121,12 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("To").fill("customer@example.com");
   await dialog.getByRole("button", { name: "Send receipt" }).click();
-  await expect(page.getByText(`Receipt ${receipt!.receipt_no} sent to customer@example.com.`)).toBeVisible();
+  await expect(page.getByText(`${formatReceiptNo(receipt!.receipt_no)} sent to customer@example.com.`)).toBeVisible();
 
   const sent = (await mockRequests()).filter((r) => r.path === "/resend/emails");
   const receiptEmail = sent.at(-1)?.body as { subject: string; attachments: Array<{ filename: string }> };
   expect(receiptEmail.subject).toBe(`Acknowledgement Receipt ${receipt!.receipt_no} – TravelSentro`);
-  expect(receiptEmail.attachments[0].filename).toBe(`AR-${receipt!.receipt_no}.pdf`);
+  expect(receiptEmail.attachments[0].filename).toBe(`${formatReceiptNo(receipt!.receipt_no)}.pdf`);
 
   // The SOA lists it as its payment.
   await page.goto(`/admin/soa/${soa!.id}`);

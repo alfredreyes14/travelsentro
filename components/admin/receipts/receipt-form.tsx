@@ -55,6 +55,7 @@ import {
 import { useCan } from "@/components/admin/permissions-provider";
 import { numberFieldValue } from "@/components/admin/number-field-value";
 import { formatSoaNo } from "@/lib/soa/soa-number";
+import { formatReceiptNo } from "@/lib/receipts/receipt-number";
 
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
@@ -148,7 +149,7 @@ export function ReceiptForm({
       if (saved) {
         const result = await updateReceipt(saved.id, values);
         if (result.ok) {
-          toast.success(`Receipt ${saved.receiptNo} saved.`);
+          toast.success(`${formatReceiptNo(saved.receiptNo)} saved.`);
           form.reset(values);
           router.refresh();
         } else {
@@ -157,7 +158,7 @@ export function ReceiptForm({
       } else {
         const result = await createReceipt(values);
         if (result.ok && result.id) {
-          toast.success(`Receipt ${result.receiptNo} created.`);
+          toast.success(`${formatReceiptNo(result.receiptNo)} created.`);
           // Stay disabled while navigating so a second click can't create a duplicate.
           router.push(`/admin/receipts/${result.id}`);
           return;

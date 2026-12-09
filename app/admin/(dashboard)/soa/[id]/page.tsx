@@ -33,6 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { logError } from "@/lib/log";
 import { formatSoaNo } from "@/lib/soa/soa-number";
+import { formatReceiptNo } from "@/lib/receipts/receipt-number";
 
 export const metadata: Metadata = {
   title: "Edit SOA | TravelSentro Admin",
@@ -294,7 +295,7 @@ export default async function EditSoaPage({
                   </Badge>
                   <span className="min-w-0 flex-1 truncate">
                     {email.kind === "receipt"
-                      ? `Receipt ${email.receiptNo ?? ""} · `
+                      ? `${formatReceiptNo(email.receiptNo)} · `
                       : email.kind === "reminder"
                         ? "Payment reminder · "
                         : "Statement · "}

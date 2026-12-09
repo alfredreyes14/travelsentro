@@ -18,6 +18,7 @@ import { fetchReceiptForPdf, renderReceiptPdf } from "@/lib/pdf/soa-pdf";
 import { receiptEmailSchema, type ReceiptEmailValues } from "@/lib/soa/email-schema";
 import { getSiteOrigin } from "@/actions/auth";
 import { logError } from "@/lib/log";
+import { formatReceiptNo } from "@/lib/receipts/receipt-number";
 
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
@@ -266,7 +267,7 @@ export async function sendReceiptEmail(
       subject,
       react: createElement(SoaEmail, { name: receipt.billToName, message }),
       attachments: [
-        { filename: `AR-${receipt.receiptNo}.pdf`, content, contentType: "application/pdf" },
+        { filename: `${formatReceiptNo(receipt.receiptNo)}.pdf`, content, contentType: "application/pdf" },
       ],
     });
     providerMessageId = result.data?.id ?? null;

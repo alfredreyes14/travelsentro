@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { logError } from "@/lib/log";
 import { formatSoaNo } from "@/lib/soa/soa-number";
+import { formatReceiptNo } from "@/lib/receipts/receipt-number";
 
 export const metadata: Metadata = {
   title: "Receipt | TravelSentro Admin",
@@ -67,7 +68,7 @@ export default async function EditReceiptPage({
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title={`Receipt ${receipt.receipt_no}`}
+        title={formatReceiptNo(receipt.receipt_no)}
         description={soa ? `${soa.billToName} · ${formatSoaNo(soa.soaNo)}` : "Acknowledgement Receipt"}
       >
         {soa ? (
@@ -84,7 +85,7 @@ export default async function EditReceiptPage({
         <DeletedNotice
           kind="receipt"
           id={receipt.id}
-          label={`Receipt ${receipt.receipt_no}`}
+          label={formatReceiptNo(receipt.receipt_no)}
           deletedLabel={`Deleted ${format(new Date(receipt.deleted_at!), "MMM d, yyyy")}${
             deleter ? ` by ${deleter.name?.trim() || deleter.email}` : ""
           }`}

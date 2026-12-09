@@ -24,7 +24,7 @@ export function RestoreButton({
 }: {
   kind: "soa" | "receipt";
   id: string;
-  /** e.g. "26-100012" or "Receipt 26-100003", for the toast. */
+  /** e.g. "SOA-26-100012" or "AR-26-100003", for the toast. */
   label: string;
   size?: "sm" | "lg";
   /** Icon button with a tooltip, for table rows. */

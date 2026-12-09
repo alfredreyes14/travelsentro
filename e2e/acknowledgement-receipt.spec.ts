@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { db, mockRequests, resetMock, seedLead, unique } from "./helpers";
 import { formatSoaNo } from "../lib/soa/soa-number";
+import { formatReceiptNo } from "../lib/receipts/receipt-number";
 
 /**
  * Acknowledgement Receipts (ARs) are their own records: made in the
@@ -133,7 +134,7 @@ async function emailReceipt(page: Page, receiptNo: string) {
   await dialog.getByRole("button", { name: "Send receipt" }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(receiptEmailCount).toBe(before + 1);
-  await expect(page.getByText(`Receipt ${receiptNo} sent to customer@example.com.`).first()).toBeVisible();
+  await expect(page.getByText(`${formatReceiptNo(receiptNo)} sent to customer@example.com.`).first()).toBeVisible();
   return lastReceipt();
 }
 
@@ -170,7 +171,7 @@ test("a receipt is made in the Receipts module for an SOA, and shows only the am
 
   const pdf = await emailReceipt(page, receipt!.receipt_no);
   expect(pdf.subject).toBe(`Acknowledgement Receipt ${receipt!.receipt_no} – TravelSentro`);
-  expect(pdf.filename).toBe(`AR-${receipt!.receipt_no}.pdf`);
+  expect(pdf.filename).toBe(`${formatReceiptNo(receipt!.receipt_no)}.pdf`);
 
   // Half a short bond sheet, landscape, one page.
   expect(pdf).toMatchObject({ pages: 1, width: 612, height: 396 });
@@ -258,10 +259,10 @@ test("an AR moves only between SOAs for the same customer, and every move is log
   await expect(page.getByText("No receipts found.")).toBeVisible();
   await page.getByPlaceholder("Search by receipt no., SOA or name...").clear();
   await page.getByPlaceholder("Search by receipt no., SOA or name...").fill(receipt.receipt_no);
-  await page.getByRole("option", { name: new RegExp(`^${receipt.receipt_no} ·`) }).click();
-  await expect(page.getByText(`${receipt.receipt_no} moves from ${formatSoaNo(from.soa_no)} to this statement`)).toBeVisible();
+  await page.getByRole("option", { name: new RegExp(`^${formatReceiptNo(receipt.receipt_no)} ·`) }).click();
+  await expect(page.getByText(`${formatReceiptNo(receipt.receipt_no)} moves from ${formatSoaNo(from.soa_no)} to this statement`)).toBeVisible();
   await page.getByRole("button", { name: "Link", exact: true }).click();
-  await expect(page.getByText(`Receipt ${receipt.receipt_no} linked to this statement.`)).toBeVisible();
+  await expect(page.getByText(`${formatReceiptNo(receipt.receipt_no)} linked to this statement.`)).toBeVisible();
   await expect(page.getByRole("link", { name: receipt.receipt_no })).toBeVisible();
   // 20,000 less 3,000, in the summary.
   await expect(page.getByText("₱17,000.00")).toBeVisible();
@@ -275,7 +276,7 @@ test("an AR moves only between SOAs for the same customer, and every move is log
   await pickSoa(page, from.soa_no);
   await expect(page.getByText(`Saving moves this payment to ${formatSoaNo(from.soa_no)}.`)).toBeVisible();
   await page.getByRole("button", { name: "Save Changes" }).click();
-  await expect(page.getByText(`Receipt ${receipt.receipt_no} saved.`)).toBeVisible();
+  await expect(page.getByText(`${formatReceiptNo(receipt.receipt_no)} saved.`)).toBeVisible();
   expect(await paid(from.id)).toEqual({ amount_paid: 3000, balance: 7000 });
   expect(await paid(to.id)).toEqual({ amount_paid: 0, balance: 20000 });
 
@@ -365,7 +366,7 @@ test("receipts can't be deleted; deleting an SOA is a soft delete: kept on recor
   await page.goto("/admin/receipts");
   await page.getByRole("button", { name: /^Deleted \(\d+\)$/ }).click();
   await page.getByRole("row").filter({ hasText: receipt.receipt_no }).getByRole("button", { name: "Restore" }).click();
-  await expect(page.getByText(`Receipt ${receipt.receipt_no} restored.`)).toBeVisible();
+  await expect(page.getByText(`${formatReceiptNo(receipt.receipt_no)} restored.`)).toBeVisible();
 
   const { data: restored } = await db().from("receipts").select("deleted_at, deleted_by").eq("id", receipt.id).single();
   expect(restored).toEqual({ deleted_at: null, deleted_by: null });
