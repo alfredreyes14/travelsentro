@@ -17,6 +17,7 @@ import { ReceiptSendDialog } from "./receipt-send-dialog";
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "@/components/admin/soa/soa-form-schema";
 import { SoaSection, StopSubmit } from "@/components/admin/soa/soa-shared";
 import type { ReceiptSoaOption } from "@/lib/receipts/receipt-options";
+import { sameCustomer } from "@/lib/receipts/same-customer";
 import { SOA_STATUS_LABELS } from "@/lib/soa/status";
 import { formatPeso, sumCents } from "@/lib/soa/totals";
 import { FormActionBar } from "@/components/admin/form-action-bar";
@@ -125,6 +126,9 @@ export function ReceiptForm({
     name: ["statementId", "amount"],
   });
   const selected = statements.find((s) => s.id === statementId) ?? null;
+  // A saved AR can only move to another SOA for the same customer.
+  const savedSoa = saved ? statements.find((s) => s.id === saved.statementId) : undefined;
+  const choices = savedSoa ? statements.filter((s) => sameCustomer(savedSoa, s)) : statements;
 
   // What the SOA has from its other ARs: the saved amount of this AR only
   // counts there while it's still on the same SOA.
@@ -187,7 +191,7 @@ export function ReceiptForm({
                 <FormItem>
                   <FormLabel>SOA</FormLabel>
                   <Combobox
-                    items={statements}
+                    items={choices}
                     value={selected}
                     onValueChange={(soa: ReceiptSoaOption | null) =>
                       field.onChange(soa?.id ?? "")
@@ -216,6 +220,10 @@ export function ReceiptForm({
                   {saved && selected && selected.id !== saved.statementId ? (
                     <FormDescription>
                       Saving moves this payment to {selected.soaNo}.
+                    </FormDescription>
+                  ) : saved && !readOnly ? (
+                    <FormDescription>
+                      It can only move to another SOA for the same customer.
                     </FormDescription>
                   ) : null}
                   <FormMessage />

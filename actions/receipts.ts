@@ -48,7 +48,10 @@ function revalidateReceipts(id?: string, statementIds: Array<string | null | und
 /** Maps the database's own refusals to something staff can act on. */
 function saveError(error: { code?: string; hint?: string } | null, where: string): string {
   if (error?.hint === "receipt_year_locked") {
-    return "The receipt number is for its year, so the date has to stay in that year. Delete it and make a new receipt instead.";
+    return "The receipt number is for its year, so the date has to stay in that year.";
+  }
+  if (error?.hint === "receipt_other_customer") {
+    return "A receipt can only move to another SOA for the same customer.";
   }
   if (error?.hint === "statement_deleted" || error?.code === "23503") return NO_SOA_MESSAGE;
   if (error?.hint === "receipt_deleted") return GONE_MESSAGE;

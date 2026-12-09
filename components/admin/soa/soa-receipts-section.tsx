@@ -138,7 +138,9 @@ export function SoaReceiptsSection({
 
       {canLink && linkable.length > 0 ? (
         <div className="flex flex-col gap-2">
-          <span className="text-sm font-medium">Link a receipt from another SOA</span>
+          <span className="text-sm font-medium">
+            Link a receipt from another SOA for this customer
+          </span>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Combobox
               items={linkable}

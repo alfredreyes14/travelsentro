@@ -228,14 +228,21 @@ test("receipt numbers start with the year, count up, and restart each year", asy
   await cleanUp(soa.id);
 });
 
-test("an AR is linked to an SOA from the SOA maker, moving it off its old SOA", async ({ page }) => {
-  const from = await addSoa({ name: unique("AR Link From"), total: 10000 });
-  const to = await addSoa({ name: unique("AR Link To"), total: 20000 });
+test("an AR moves only between SOAs for the same customer, and every move is logged", async ({ page }) => {
+  const name = unique("AR Link");
+  const from = await addSoa({ name, total: 10000 });
+  const to = await addSoa({ name, total: 20000 });
+  const other = await addSoa({ name: unique("AR Other Customer"), total: 500 });
   const receipt = await addReceipt(from.id, { amount: 3000, purpose: "Downpayment" });
+  const otherReceipt = await addReceipt(other.id, { amount: 100 });
   expect(await paid(from.id)).toEqual({ amount_paid: 3000, balance: 7000 });
 
   await page.goto(`/admin/soa/${to.id}`);
   await expect(page.getByText("No receipts for this statement yet.")).toBeVisible();
+  // Another customer's receipt isn't offered.
+  await page.getByPlaceholder("Search by receipt no., SOA or name...").fill(otherReceipt.receipt_no);
+  await expect(page.getByText("No receipts found.")).toBeVisible();
+  await page.getByPlaceholder("Search by receipt no., SOA or name...").clear();
   await page.getByPlaceholder("Search by receipt no., SOA or name...").fill(receipt.receipt_no);
   await page.getByRole("option", { name: new RegExp(`^${receipt.receipt_no} ·`) }).click();
   await expect(page.getByText(`${receipt.receipt_no} moves from ${from.soa_no} to this statement`)).toBeVisible();
@@ -258,7 +265,28 @@ test("an AR is linked to an SOA from the SOA maker, moving it off its old SOA", 
   expect(await paid(from.id)).toEqual({ amount_paid: 3000, balance: 7000 });
   expect(await paid(to.id)).toEqual({ amount_paid: 0, balance: 20000 });
 
-  await cleanUp(from.id, to.id);
+  // Both moves are on record, newest first.
+  await page.reload();
+  const history = page.locator("[data-slot='card']").filter({ hasText: "Move history" });
+  await expect(history.getByRole("listitem")).toHaveCount(2);
+  await expect(history.getByRole("listitem").first()).toContainText(`Moved from ${to.soa_no} to ${from.soa_no}`);
+  await expect(history.getByRole("listitem").last()).toContainText(`Moved from ${from.soa_no} to ${to.soa_no}`);
+  const { data: moves } = await db()
+    .from("receipt_moves")
+    .select("from_statement_id, to_statement_id, moved_by")
+    .eq("receipt_id", receipt.id)
+    .order("moved_at");
+  expect(moves).toEqual([
+    { from_statement_id: from.id, to_statement_id: to.id, moved_by: expect.any(String) },
+    { from_statement_id: to.id, to_statement_id: from.id, moved_by: expect.any(String) },
+  ]);
+
+  // The receipt's own page offers only this customer's SOAs.
+  await page.getByPlaceholder("Search by SOA no. or name...").clear();
+  await page.getByPlaceholder("Search by SOA no. or name...").fill(other.soa_no);
+  await expect(page.getByText("No statements found.")).toBeVisible();
+
+  await cleanUp(from.id, to.id, other.id);
 });
 
 test("an SOA with receipts can't be deleted", async ({ page }) => {

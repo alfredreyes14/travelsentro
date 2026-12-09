@@ -1446,6 +1446,71 @@ export type Database = {
           },
         ];
       };
+      receipt_moves: {
+        Row: {
+          from_soa_no: string;
+          from_statement_id: string | null;
+          id: string;
+          moved_at: string;
+          moved_by: string | null;
+          moved_by_name: string | null;
+          receipt_id: string;
+          to_soa_no: string;
+          to_statement_id: string | null;
+        };
+        Insert: {
+          from_soa_no: string;
+          from_statement_id?: string | null;
+          id?: string;
+          moved_at?: string;
+          moved_by?: string | null;
+          moved_by_name?: string | null;
+          receipt_id: string;
+          to_soa_no: string;
+          to_statement_id?: string | null;
+        };
+        Update: {
+          from_soa_no?: string;
+          from_statement_id?: string | null;
+          id?: string;
+          moved_at?: string;
+          moved_by?: string | null;
+          moved_by_name?: string | null;
+          receipt_id?: string;
+          to_soa_no?: string;
+          to_statement_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "receipt_moves_from_statement_id_fkey";
+            columns: ["from_statement_id"];
+            isOneToOne: false;
+            referencedRelation: "statements";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "receipt_moves_moved_by_fkey";
+            columns: ["moved_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "receipt_moves_receipt_id_fkey";
+            columns: ["receipt_id"];
+            isOneToOne: false;
+            referencedRelation: "receipts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "receipt_moves_to_statement_id_fkey";
+            columns: ["to_statement_id"];
+            isOneToOne: false;
+            referencedRelation: "statements";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       receipts: {
         Row: {
           amount: number;
