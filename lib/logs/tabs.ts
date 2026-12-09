@@ -1,6 +1,12 @@
 /** The tabs of the admin Logs page (/admin/logs). Admins only. */
 export const LOGS_PATH = "/admin/logs";
 
+/**
+ * Entries in the Logs page's tables are kept this long, then deleted by the
+ * nightly clean-up (lib/logs/retention.ts).
+ */
+export const LOG_RETENTION_DAYS = 30;
+
 export const LOG_TABS = ["activity", "follow-ups", "meta-sync"] as const;
 
 export type LogTab = (typeof LOG_TABS)[number];

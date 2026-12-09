@@ -17,10 +17,10 @@ import {
 } from "@/lib/follow-ups/templates";
 import { cn } from "@/lib/utils";
 import { logError } from "@/lib/log";
-import { logsHref } from "@/lib/logs/tabs";
+import { LOG_RETENTION_DAYS, logsHref } from "@/lib/logs/tabs";
+import { LogPagination, toPage } from "./log-pagination";
 
 const PAGE_SIZE = 50;
-const RUN_LIMIT = 60;
 
 // The cron route gets at most 180 s. A run still 'running' well past that
 // was killed before it could record its result.
@@ -147,7 +147,7 @@ export async function FollowUpLogView({
     status: pick(STATUSES, params.status),
     channel: pick(CHANNELS, params.channel),
     sender: pick(SENDERS, params.sender),
-    page: Math.max(1, Math.floor(Number(params.page)) || 1),
+    page: toPage(params.page),
   };
 
   const supabase = await createClient();
@@ -168,7 +168,7 @@ export async function FollowUpLogView({
       </nav>
 
       {filters.view === "runs" ? (
-        <RunsView supabase={supabase} />
+        <RunsView supabase={supabase} filters={filters} />
       ) : (
         <SentView supabase={supabase} filters={filters} />
       )}
@@ -211,9 +211,6 @@ async function SentView({ supabase, filters }: { supabase: Supabase; filters: Fi
     click_count: number;
     contacts: { name: string } | null;
   }[];
-
-  const total = count ?? 0;
-  const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
     <>
@@ -324,27 +321,25 @@ async function SentView({ supabase, filters }: { supabase: Supabase; filters: Fi
         </Table>
       </Card>
 
-      {lastPage > 1 ? (
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-muted-foreground">
-            Page {filters.page} of {lastPage} ({total} follow-ups)
-          </span>
-          <div className="flex gap-3">
-            {filters.page > 1 ? <Link href={href(filters, { page: filters.page - 1 })}>Newer</Link> : null}
-            {filters.page < lastPage ? <Link href={href(filters, { page: filters.page + 1 })}>Older</Link> : null}
-          </div>
-        </div>
-      ) : null}
+      <LogPagination
+        page={filters.page}
+        total={count ?? 0}
+        pageSize={PAGE_SIZE}
+        noun="follow-ups"
+        hrefFor={(page) => href(filters, { page })}
+      />
     </>
   );
 }
 
-async function RunsView({ supabase }: { supabase: Supabase }) {
-  const { data, error } = await supabase
+async function RunsView({ supabase, filters }: { supabase: Supabase; filters: Filters }) {
+  const { data, count, error } = await supabase
     .from("follow_up_runs")
-    .select("id, status, started_at, finished_at, due, sent, failed, daily_limit, skipped_reason, error")
+    .select("id, status, started_at, finished_at, due, sent, failed, daily_limit, skipped_reason, error", {
+      count: "exact",
+    })
     .order("started_at", { ascending: false })
-    .limit(RUN_LIMIT);
+    .range((filters.page - 1) * PAGE_SIZE, filters.page * PAGE_SIZE - 1);
   if (error) logError("Failed to load the follow-up run log", error);
 
   const now = new Date().getTime();
@@ -360,7 +355,7 @@ async function RunsView({ supabase }: { supabase: Supabase }) {
     <>
       <p className="text-sm text-muted-foreground">
         The automatic run happens once a day at about 9:07 AM (Manila time), on the live site only. A
-        missing day means it didn&apos;t run.
+        missing day means it didn&apos;t run. Runs are deleted after {LOG_RETENTION_DAYS} days.
       </p>
 
       {error ? (
@@ -421,6 +416,14 @@ async function RunsView({ supabase }: { supabase: Supabase }) {
           </TableBody>
         </Table>
       </Card>
+
+      <LogPagination
+        page={filters.page}
+        total={count ?? 0}
+        pageSize={PAGE_SIZE}
+        noun="runs"
+        hrefFor={(page) => href(filters, { page })}
+      />
 
       <p className="text-sm text-muted-foreground">
         Failed sends: open the Every follow-up tab and filter by Failed to see each reason.

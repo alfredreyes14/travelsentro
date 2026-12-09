@@ -19,7 +19,8 @@ import {
 } from "@/lib/privacy/activity-actions";
 import { cn } from "@/lib/utils";
 import { logError } from "@/lib/log";
-import { logsHref } from "@/lib/logs/tabs";
+import { LOG_RETENTION_DAYS, logsHref } from "@/lib/logs/tabs";
+import { LogPagination, toPage } from "./log-pagination";
 
 const PAGE_SIZE = 50;
 
@@ -80,7 +81,7 @@ export async function ActivityLogView({
   params: { action?: string; page?: string };
 }) {
   const action = isActivityAction(params.action) ? params.action : null;
-  const page = Math.max(1, Math.floor(Number(params.page)) || 1);
+  const page = toPage(params.page);
 
   const supabase = await createClient();
   let query = supabase
@@ -107,14 +108,12 @@ export async function ActivityLogView({
     for (const contact of contacts ?? []) names.set(contact.id, contact.name);
   }
 
-  const total = count ?? 0;
-  const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
     <div className="flex flex-col gap-6">
       <p className="text-sm text-muted-foreground">
         Who opened, downloaded, bulk-messaged or deleted customer records. Entries can&apos;t be
-        edited or removed.
+        edited, and are deleted after {LOG_RETENTION_DAYS} days.
       </p>
 
       <nav aria-label="Filter by action" className="flex flex-wrap gap-2">
@@ -198,17 +197,13 @@ export async function ActivityLogView({
         </Table>
       </Card>
 
-      {lastPage > 1 ? (
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-muted-foreground">
-            Page {page} of {lastPage} ({total} entries)
-          </span>
-          <div className="flex gap-3">
-            {page > 1 ? <Link href={href(action, page - 1)}>Newer</Link> : null}
-            {page < lastPage ? <Link href={href(action, page + 1)}>Older</Link> : null}
-          </div>
-        </div>
-      ) : null}
+      <LogPagination
+        page={page}
+        total={count ?? 0}
+        pageSize={PAGE_SIZE}
+        noun="entries"
+        hrefFor={(p) => href(action, p)}
+      />
     </div>
   );
 }

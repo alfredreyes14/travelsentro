@@ -74,7 +74,7 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
           }}
         />
       ) : (
-        <MetaSyncLogView profile={profile} />
+        <MetaSyncLogView profile={profile} params={{ page: first(params.page) }} />
       )}
     </div>
   );
