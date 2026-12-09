@@ -209,6 +209,11 @@ test("an older SOA's emails show once it is linked, and an SOA can't be unlinked
   const soaCard = page.locator("[data-slot='card']").filter({ hasText: "Statements of Account" });
   await expect(soaCard.getByText(soa.soa_no)).toBeVisible();
   await expect(soaCard.getByRole("button", { name: "Unlink" })).toHaveCount(0);
+
+  // Linking it is logged on the SOA.
+  await page.goto(`/admin/soa/${soa.id}`);
+  const history = page.locator("[data-slot='card']").filter({ hasText: "Customer history" });
+  await expect(history.getByRole("listitem")).toContainText(`Changed from no customer to ${lead.name}`);
 });
 
 test("Add older SOA: search first, record a previous SOA if it isn't there", async ({ page }) => {

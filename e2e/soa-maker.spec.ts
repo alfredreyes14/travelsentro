@@ -301,3 +301,28 @@ test("a previous SOA's cleared total shows blank, and retyping it saves", async 
   expect((await statement(billTo)).total_amount).toBe(5000);
   await removeStatement(billTo);
 });
+
+test("the customer can be switched, and every change is logged", async ({ page }) => {
+  const billTo = unique("SOA switch E2E");
+  const id = await addSoa(billTo);
+  const { data: before } = await db().from("statements").select("contact_id").eq("id", id).single();
+  const { data: first } = await db().from("contacts").select("name").eq("id", before!.contact_id!).single();
+  const next = await addCustomer();
+  await open(page, `/admin/soa/${id}`);
+  await expect(page.getByText("The customer hasn't been changed.")).toBeVisible();
+
+  await page.getByPlaceholder("Pick a customer from the CRM...").clear();
+  await pickCustomer(page, next.name);
+  await press(page, "Save Changes");
+  await expect(page.getByText("Statement saved.")).toBeVisible();
+
+  const { data: after } = await db().from("statements").select("contact_id").eq("id", id).single();
+  expect(after!.contact_id).toBe(next.id);
+  await page.reload();
+  const history = page.locator("[data-slot='card']").filter({ hasText: "Customer history" });
+  await expect(history.getByRole("listitem")).toHaveCount(1);
+  await expect(history.getByRole("listitem")).toContainText(`Changed from ${first!.name} to ${next.name}`);
+
+  await removeStatement(billTo);
+  await db().from("contacts").delete().in("id", [before!.contact_id!]);
+});

@@ -1574,6 +1574,71 @@ export type Database = {
           },
         ];
       };
+      statement_contact_changes: {
+        Row: {
+          changed_at: string;
+          changed_by: string | null;
+          changed_by_name: string | null;
+          from_contact_id: string | null;
+          had_from: boolean;
+          has_to: boolean;
+          id: string;
+          statement_id: string;
+          to_contact_id: string | null;
+        };
+        Insert: {
+          changed_at?: string;
+          changed_by?: string | null;
+          changed_by_name?: string | null;
+          from_contact_id?: string | null;
+          had_from: boolean;
+          has_to: boolean;
+          id?: string;
+          statement_id: string;
+          to_contact_id?: string | null;
+        };
+        Update: {
+          changed_at?: string;
+          changed_by?: string | null;
+          changed_by_name?: string | null;
+          from_contact_id?: string | null;
+          had_from?: boolean;
+          has_to?: boolean;
+          id?: string;
+          statement_id?: string;
+          to_contact_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "statement_contact_changes_changed_by_fkey";
+            columns: ["changed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "statement_contact_changes_from_contact_id_fkey";
+            columns: ["from_contact_id"];
+            isOneToOne: false;
+            referencedRelation: "contacts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "statement_contact_changes_statement_id_fkey";
+            columns: ["statement_id"];
+            isOneToOne: false;
+            referencedRelation: "statements";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "statement_contact_changes_to_contact_id_fkey";
+            columns: ["to_contact_id"];
+            isOneToOne: false;
+            referencedRelation: "contacts";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       statement_costs: {
         Row: {
           lines: NonNullable<Json>;
