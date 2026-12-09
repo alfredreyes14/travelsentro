@@ -1,10 +1,12 @@
 -- Voucher numbers, voucher designs (templates) and voucher emails.
 --
 -- (1) voucher_no -- every voucher gets one: <2-digit year>-100001, same
---     rule as AR and SOA numbers (20261218120000): one counter per year
---     (doc_counters kind 'voucher'), restarts at 100001 each year, keeps
---     counting past 199999 (200000, ...). The year is the one the voucher
---     is created in (Manila time). The number never changes.
+--     rule as AR and SOA numbers (20261218120001_soa_ar_numbers_never_reset):
+--     one running count (doc_sequences kind 'voucher') that never restarts
+--     and keeps counting past 199999 (200000, ...). The year prefix is the
+--     year the voucher is created in (Manila time), so the last voucher of
+--     2026 might be 26-100245 and the first of 2027 27-100246. The number
+--     never changes.
 --     `code` stays as an optional second code (e.g. a partner's own code).
 -- (2) voucher_templates -- an uploaded PNG/JPG voucher design plus where
 --     each field (for now only the voucher no.) prints on it. The image is
@@ -25,9 +27,9 @@
 -- (1) voucher_no
 -- ============================================================================
 
-alter table public.doc_counters drop constraint doc_counters_kind_check;
-alter table public.doc_counters
-  add constraint doc_counters_kind_check check (kind in ('receipt', 'statement', 'voucher'));
+alter table public.doc_sequences drop constraint doc_sequences_kind_check;
+alter table public.doc_sequences
+  add constraint doc_sequences_kind_check check (kind in ('receipt', 'statement', 'voucher'));
 
 alter table public.vouchers add column voucher_no text unique;
 
