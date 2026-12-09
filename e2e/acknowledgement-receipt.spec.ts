@@ -305,7 +305,7 @@ test("deleting a receipt or an SOA is a soft delete: kept on record, read-only, 
   await page.goto(`/admin/soa/${soa.id}`);
   await expect(page.getByText(/^Deleted .+/).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Save Changes" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Confirm booking" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
 
   // Its receipt can't come back before the SOA does.
   await page.goto(`/admin/receipts/${receipt.id}`);

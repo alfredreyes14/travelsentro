@@ -9,7 +9,7 @@ function manilaDay(offset = 0): string {
   });
 }
 
-test("an SOA with VAT is confirmed, costed, receipted and shows on the dashboard", async ({ page }) => {
+test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashboard", async ({ page }) => {
   await resetMock();
   const billTo = unique("Sales E2E");
   const departure = manilaDay(10);
@@ -55,10 +55,9 @@ test("an SOA with VAT is confirmed, costed, receipted and shows on the dashboard
   });
   expect(soa!.taxes).toEqual([expect.objectContaining({ name: "VAT", rate: 12 })]);
 
-  // --- Confirm ---------------------------------------------------------------
-  await page.getByRole("button", { name: "Confirm booking" }).click();
-  await expect(page.getByText("Booking confirmed. It now counts as a sale.")).toBeVisible();
-  await expect(page.getByText(/^Counts as a sale\./)).toBeVisible();
+  // No manual confirm: an SOA becomes a sale when an AR is added.
+  await expect(page.getByText(/^Waiting on the client\./)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm booking" })).toHaveCount(0);
 
   // --- Costs: one lump sum; profit = (22,400 - 2,400) - 15,000 ----------------
   await page.getByRole("button", { name: "Add cost" }).click();
@@ -96,8 +95,13 @@ test("an SOA with VAT is confirmed, costed, receipted and shows on the dashboard
   const year = manilaDay().slice(0, 4);
   expect(receipt).toMatchObject({ receipt_date: manilaDay(), amount: 5000, method: "gcash", reference: "GC-123" });
   expect(receipt!.receipt_no).toMatch(new RegExp(`^${year}-\\d{6}$`));
-  const { data: paid } = await db().from("statements").select("amount_paid, balance").eq("id", soa!.id).single();
-  expect(paid).toEqual({ amount_paid: 5000, balance: 17400 });
+  const { data: paid } = await db()
+    .from("statements")
+    .select("amount_paid, balance, status, confirmed_at")
+    .eq("id", soa!.id)
+    .single();
+  expect(paid).toMatchObject({ amount_paid: 5000, balance: 17400, status: "confirmed" });
+  expect(paid!.confirmed_at).not.toBeNull();
 
   await page.getByRole("button", { name: "Email" }).click();
   const dialog = page.getByRole("dialog");
@@ -114,6 +118,7 @@ test("an SOA with VAT is confirmed, costed, receipted and shows on the dashboard
   await page.goto(`/admin/soa/${soa!.id}`);
   await expect(page.getByRole("link", { name: receipt!.receipt_no })).toBeVisible();
   await expect(page.getByText("₱17,400.00").first()).toBeVisible();
+  await expect(page.getByText(/^Counts as a sale\./)).toBeVisible();
 
   // --- Dashboard ------------------------------------------------------------------
   await page.goto("/admin/dashboard");
@@ -130,6 +135,12 @@ test("an SOA with VAT is confirmed, costed, receipted and shows on the dashboard
   await expect(
     page.locator("[data-slot='card']").filter({ hasText: "Departing in the next 30 days" }).getByRole("link", { name: soa!.soa_no })
   ).toHaveCount(0);
+
+  // Undoing the cancel lands back on Confirmed: it still has its receipt.
+  await page.goto(`/admin/soa/${soa!.id}`);
+  await page.getByRole("button", { name: "Undo cancel" }).click();
+  await expect(page.getByText("Cancellation undone.")).toBeVisible();
+  await expect(page.getByText(/^Counts as a sale\./)).toBeVisible();
 
   // Receipts first: an SOA with receipts can't be removed.
   await db().from("receipts").delete().eq("statement_id", soa!.id);
@@ -162,7 +173,7 @@ test("staff without Costs can't see costs, and only admins see the dashboard and
     await setUpTwoStep(staffPage);
 
     await staffPage.goto(`/admin/soa/${soa!.id}`);
-    await expect(staffPage.getByRole("button", { name: "Confirm booking" })).toBeVisible();
+    await expect(staffPage.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
     await expect(staffPage.getByText("Costs & profit")).toHaveCount(0);
 
     for (const path of ["/admin/dashboard", "/admin/variables/taxes-and-fees", "/admin/variables/usd-conversion"]) {
