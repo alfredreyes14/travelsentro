@@ -278,3 +278,11 @@ export async function createStaff(permissions: Record<string, Record<string, boo
   if (profileError) throw profileError;
   return { id: data.user.id, email, password };
 }
+
+// ------------------------------------------------ SOA form
+
+/** Picks the SOA's customer (a CRM contact) in the SOA form. */
+export async function pickCustomer(page: Page, name: string) {
+  await page.getByPlaceholder("Pick a customer from the CRM...").fill(name);
+  await page.getByRole("option", { name: new RegExp(`^${name}( |$)`) }).click();
+}

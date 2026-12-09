@@ -249,7 +249,7 @@ export function SoaTable({ statements }: { statements: SoaListItem[] }) {
               The statement for {pendingDelete?.billToName} is moved to Deleted: it is hidden
               from the lists and the sales dashboard but kept on record, with its number, file
               and email history, and can be restored. A statement with receipts can&apos;t be
-              deleted until they are moved or deleted.
+              deleted: cancel it instead.
               {pendingDelete?.status === "confirmed"
                 ? " This is a confirmed sale: deleting it takes it off the sales dashboard. If the booking fell through, use Cancel on the statement instead."
                 : ""}

@@ -18,7 +18,7 @@ import {
   type SoaTax,
 } from "@/components/admin/soa/soa-form-schema";
 import { costLinesToRow, costTotal, costsFormSchema, type CostsFormValues } from "@/lib/soa/costs";
-import { SOA_STATUSES, type SoaStatus } from "@/lib/soa/status";
+import { type SoaStatus } from "@/lib/soa/status";
 import { SoaEmail } from "@/components/email/soa-email";
 import {
   MAX_DOCUMENT_BYTES,
@@ -539,7 +539,7 @@ export async function deleteSoa(id: string): Promise<ActionResult> {
     return {
       ok: false,
       error:
-        "This statement has acknowledgement receipts. Move them to another statement or delete them first.",
+        "This statement has acknowledgement receipts, so it can't be deleted. Cancel it instead, or move its receipts to another statement.",
     };
   }
   if (error) {
@@ -618,30 +618,6 @@ export async function linkSoaToContact(
       ok: false,
       error: "That statement is already linked to a contact. Refresh and try again.",
     };
-  }
-
-  revalidateSoa(soaId);
-  return { ok: true };
-}
-
-/** Removes an SOA's link to this contact. The SOA itself is untouched. */
-export async function unlinkSoaFromContact(
-  soaId: string,
-  contactId: string
-): Promise<ActionResult> {
-  await requireModule("soa", "update");
-
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("statements")
-    .update({ contact_id: null })
-    .eq("id", soaId)
-    .is("deleted_at", null)
-    .eq("contact_id", contactId);
-
-  if (error) {
-    logError("unlinkSoaFromContact failed", error);
-    return { ok: false, error: GENERIC_ERROR_MESSAGE };
   }
 
   revalidateSoa(soaId);
@@ -748,12 +724,14 @@ export async function sendSoaEmail(
 const cancelReasonSchema = z.string().trim().max(500).optional();
 
 /**
- * Confirm, cancel, or put an SOA back to Issued. When and by whom are
- * recorded by the database (statements_track_status trigger).
+ * Cancel an SOA, or undo a cancel. Confirmed isn't set here: an SOA
+ * becomes Confirmed when an AR is added (statements_set_paid trigger),
+ * and undoing a cancel on an SOA with an AR lands on Confirmed too. When
+ * and by whom are recorded by the database (statements_track_status).
  */
 export async function setSoaStatus(
   id: string,
-  status: SoaStatus,
+  status: Exclude<SoaStatus, "confirmed">,
   reason?: string
 ): Promise<ActionResult> {
   await requireModule("soa", "update");
@@ -761,22 +739,24 @@ export async function setSoaStatus(
   const parsedReason = cancelReasonSchema.safeParse(reason);
   if (
     !idSchema.safeParse(id).success ||
-    !(SOA_STATUSES as readonly string[]).includes(status) ||
+    (status !== "issued" && status !== "cancelled") ||
     !parsedReason.success
   ) {
     return { ok: false, error: INVALID_MESSAGE };
   }
 
   const supabase = await createClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from("statements")
     .update({
       status,
       cancel_reason: status === "cancelled" ? parsedReason.data || null : null,
     })
     .eq("id", id)
-    .is("deleted_at", null)
-    .select("id");
+    .is("deleted_at", null);
+  // Issued is only reached by undoing a cancel.
+  if (status === "issued") query = query.eq("status", "cancelled");
+  const { data, error } = await query.select("id");
 
   if (error) {
     logError("setSoaStatus failed", error);
