@@ -93,6 +93,13 @@ New → Inquiry → Quotation → Confirmation / Lost.
   (`FOLLOW_UP_BACKLOG_DAYS`, default 21); after that, every lead that reaches
   New/Quotation is followed up as usual. On by default; `FOLLOW_UPS_ENABLED=false` stops it. Limits:
   `.env.local.example`. Copy and cadence: `lib/follow-ups/templates.ts`.
+- **Payment reminders:** the same daily cron first emails customers about
+  SOA payments: 3 days before the due date, on the day, and 3 days after
+  (each once per due date), with the SOA attached. Only Confirmed SOAs with
+  a balance; it goes to the last address the SOA was emailed to, else the
+  contact's email. Staff can pause it per SOA, or send one by hand from the
+  SOA page or the dashboard's due/overdue lists. Off by default;
+  `PAYMENT_REMINDERS_ENABLED=true` starts it. Rules: `lib/payment-reminders/`.
 - **Keep stages current:** the CRM can't see Messenger chats. A lead staff
   are chatting with but left at New still gets "No reply yet" emails.
 - **SMS caveat:** Philippine telcos filter texts with links. Semaphore's A2P
