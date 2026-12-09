@@ -24,7 +24,7 @@ import { createServiceClient } from "@/lib/supabase/service";
  *    turns them on; they show in each SOA's Email history.
  * 2. Lead follow-ups; FOLLOW_UPS_ENABLED=false turns them off. Every
  *    authorized run, skipped ones included, is recorded in follow_up_runs
- *    (admin Follow-up Log page).
+ *    (admin Logs page, Follow-ups tab).
  */
 export const maxDuration = 180;
 
