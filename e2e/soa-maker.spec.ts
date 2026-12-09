@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { db, unique } from "./helpers";
+import { db, pickCustomer, seedLead, unique } from "./helpers";
 
 /**
  * The SOA maker form: what it refuses to save, and that fixing a field
@@ -18,13 +18,20 @@ function manilaDay(offset = 0): string {
   });
 }
 
-/** A saved SOA: Adult 2 x 1,000 = 2,000. */
+/** A customer in the CRM, for a new SOA. */
+async function addCustomer() {
+  return seedLead({ name: unique("SOA Customer"), inquiry: false });
+}
+
+/** A saved SOA for a new customer: Adult 2 x 1,000 = 2,000. */
 async function addSoa(name: string) {
+  const customer = await addCustomer();
   const { data, error } = await db()
     .from("statements")
     .insert({
       kind: "generated",
       bill_to_name: name,
+      contact_id: customer.id,
       issue_date: manilaDay(),
       line_items: [
         { section: "inclusion", description: "Adult", priced: true, quantity: 2, unitPrice: 1000 },
@@ -48,8 +55,12 @@ async function statement(billTo: string) {
   return data;
 }
 
+/** Removes the SOA and its customer. */
 async function removeStatement(billTo: string) {
+  const { data } = await db().from("statements").select("contact_id").eq("bill_to_name", billTo);
   await db().from("statements").delete().eq("bill_to_name", billTo);
+  const contactIds = (data ?? []).map((row) => row.contact_id).filter((id): id is string => !!id);
+  if (contactIds.length > 0) await db().from("contacts").delete().in("id", contactIds);
 }
 
 /** Opens a page once it's interactive, so nothing typed is lost to hydration. */
@@ -78,13 +89,16 @@ async function createAndWait(page: Page) {
 
 test("required fields are flagged, and once filled in the statement is created", async ({ page }) => {
   const billTo = unique("SOA maker E2E");
+  const customer = await addCustomer();
   await open(page, "/admin/soa/new");
 
   await saveExpectingErrors(page, "Create Statement");
+  await expect(page.getByText("Pick the customer this SOA is for")).toBeVisible();
   await expect(page.getByText("Please enter who this is billed to")).toBeVisible();
   await expect(page.getByText("Please type this line")).toBeVisible();
   await expect(page.getByText("Please enter an amount")).toBeVisible();
 
+  await pickCustomer(page, customer.name);
   await page.getByLabel("Bill to", { exact: true }).fill(billTo);
   await page.locator('input[name="lineItems.0.description"]').fill("Adult");
   await page.locator('input[name="lineItems.0.unitPrice"]').fill("1500");
@@ -153,7 +167,9 @@ test("preview refuses a broken form, then opens once it's fixed", async ({ page 
 
 test("a line with errors can be removed, or switched to no price", async ({ page }) => {
   const billTo = unique("SOA lines E2E");
+  const customer = await addCustomer();
   await open(page, "/admin/soa/new");
+  await pickCustomer(page, customer.name);
   await page.getByLabel("Bill to", { exact: true }).fill(billTo);
   await page.locator('input[name="lineItems.0.description"]').fill("Adult");
   await page.locator('input[name="lineItems.0.unitPrice"]').fill("1000");
@@ -181,7 +197,9 @@ test("a line with errors can be removed, or switched to no price", async ({ page
 
 test("installments must add up to the total", async ({ page }) => {
   const billTo = unique("SOA installments E2E");
+  const customer = await addCustomer();
   await open(page, "/admin/soa/new");
+  await pickCustomer(page, customer.name);
   await page.getByLabel("Bill to", { exact: true }).fill(billTo);
   await page.locator('input[name="lineItems.0.description"]').fill("Adult");
   await page.locator('input[name="lineItems.0.unitPrice"]').fill("1000");
@@ -214,7 +232,9 @@ test("a per-pax fee needs the pax, and is charged per pax", async ({ page }) => 
   if (error) throw error;
 
   try {
+    const customer = await addCustomer();
     await open(page, "/admin/soa/new");
+    await pickCustomer(page, customer.name);
     await page.getByLabel("Bill to", { exact: true }).fill(billTo);
     await page.locator('input[name="lineItems.0.description"]').fill("Adult");
     await page.locator('input[name="lineItems.0.unitPrice"]').fill("1000");
@@ -258,6 +278,7 @@ test("a previous SOA's cleared total shows blank, and retyping it saves", async 
     .insert({
       kind: "previous",
       bill_to_name: billTo,
+      contact_id: (await addCustomer()).id,
       issue_date: manilaDay(),
       original_no: "OLD-0001",
       subtotal_amount: 5000,
@@ -279,4 +300,29 @@ test("a previous SOA's cleared total shows blank, and retyping it saves", async 
   await expect(page.getByText("Statement saved.")).toBeVisible();
   expect((await statement(billTo)).total_amount).toBe(5000);
   await removeStatement(billTo);
+});
+
+test("the customer can be switched, and every change is logged", async ({ page }) => {
+  const billTo = unique("SOA switch E2E");
+  const id = await addSoa(billTo);
+  const { data: before } = await db().from("statements").select("contact_id").eq("id", id).single();
+  const { data: first } = await db().from("contacts").select("name").eq("id", before!.contact_id!).single();
+  const next = await addCustomer();
+  await open(page, `/admin/soa/${id}`);
+  await expect(page.getByText("The customer hasn't been changed.")).toBeVisible();
+
+  await page.getByPlaceholder("Pick a customer from the CRM...").clear();
+  await pickCustomer(page, next.name);
+  await press(page, "Save Changes");
+  await expect(page.getByText("Statement saved.")).toBeVisible();
+
+  const { data: after } = await db().from("statements").select("contact_id").eq("id", id).single();
+  expect(after!.contact_id).toBe(next.id);
+  await page.reload();
+  const history = page.locator("[data-slot='card']").filter({ hasText: "Customer history" });
+  await expect(history.getByRole("listitem")).toHaveCount(1);
+  await expect(history.getByRole("listitem")).toContainText(`Changed from ${first!.name} to ${next.name}`);
+
+  await removeStatement(billTo);
+  await db().from("contacts").delete().in("id", [before!.contact_id!]);
 });

@@ -143,6 +143,47 @@ test("a Facebook lead that reaches the CRM after its chat was read still links, 
   });
 });
 
+test("a Facebook lead and its chat that arrive in the same run: the reply moves the lead to Inquiry", async ({ request }) => {
+  // The usual case: the form was filled in and the customer replied
+  // between two 15-minute runs. The run saves the lead, then reads the
+  // chat. The reply was sent before the lead was saved, but after the form.
+  const psid = newPsid();
+  const name = unique("Same Run Lead");
+  const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, ".")}@example.com`;
+  const leadId = `${randomUUID().slice(0, 8)}-same`;
+  const formFilledAt = new Date(Date.now() - 12 * 60 * 1000).toISOString().replace("Z", "+0000");
+  await setLeadForms([
+    {
+      id: `${leadId}-form`,
+      name: "E2E Same Run Form",
+      leads: [metaLead(leadId, `${leadId}-form`, name, { created_time: formFilledAt })],
+    },
+  ]);
+  await setConversations([
+    chat(psid, name, [
+      {
+        from: "customer",
+        text: `Hello! I filled out your form and would like to know more about your business.\nEmail: ${email}\nPhone number: 0917 555 0101`,
+        minutesAgo: 12,
+      },
+      { from: "customer", text: "Hm po for 2 pax?", minutesAgo: 10 },
+    ]),
+  ]);
+  await rewindMessengerSync(15);
+
+  const { status, body } = await runCron(request, "/api/cron/messenger-sync");
+  expect(status, JSON.stringify(body)).toBe(200);
+  expect(body.leads).toMatchObject({ status: "success", added: 1 });
+  expect(body).toMatchObject({ linked: 1, movedToInquiry: 1, errors: 0 });
+
+  const { data: lead } = await db()
+    .from("contacts")
+    .select("stage, messenger_psid")
+    .eq("email", email)
+    .single();
+  expect(lead).toMatchObject({ stage: "inquiry", messenger_psid: psid });
+});
+
 test("a lead's chat links on a later message, through the details its first message gave", async ({ request }) => {
   const psid = newPsid();
   const name = unique("Quiet Lead");

@@ -48,6 +48,7 @@
     "verify:soa-billing": "tsx scripts/verify-soa-billing-statement.ts",
     "verify:meta-lead-sync": "tsx scripts/verify-meta-lead-sync.ts",
     "verify:follow-ups": "tsx scripts/verify-follow-ups.ts",
+    "verify:payment-reminders": "tsx scripts/verify-payment-reminders.ts",
     "verify:meta-sync": "tsx scripts/verify-meta-sync.ts",
     "setup:meta-sync": "tsx --env-file=.env.local scripts/setup-meta-sync.ts",
     "check:messenger-access": "tsx --env-file=.env.local scripts/check-messenger-access.ts",

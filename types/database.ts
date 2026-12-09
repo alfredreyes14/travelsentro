@@ -1304,18 +1304,21 @@ export type Database = {
       privacy_settings: {
         Row: {
           id: boolean;
+          last_cleanup_erased_at: string | null;
           lost_lead_retention_months: number | null;
           updated_at: string;
           updated_by_name: string | null;
         };
         Insert: {
           id?: boolean;
+          last_cleanup_erased_at?: string | null;
           lost_lead_retention_months?: number | null;
           updated_at?: string;
           updated_by_name?: string | null;
         };
         Update: {
           id?: boolean;
+          last_cleanup_erased_at?: string | null;
           lost_lead_retention_months?: number | null;
           updated_at?: string;
           updated_by_name?: string | null;
@@ -1446,6 +1449,71 @@ export type Database = {
           },
         ];
       };
+      receipt_moves: {
+        Row: {
+          from_soa_no: string;
+          from_statement_id: string | null;
+          id: string;
+          moved_at: string;
+          moved_by: string | null;
+          moved_by_name: string | null;
+          receipt_id: string;
+          to_soa_no: string;
+          to_statement_id: string | null;
+        };
+        Insert: {
+          from_soa_no: string;
+          from_statement_id?: string | null;
+          id?: string;
+          moved_at?: string;
+          moved_by?: string | null;
+          moved_by_name?: string | null;
+          receipt_id: string;
+          to_soa_no: string;
+          to_statement_id?: string | null;
+        };
+        Update: {
+          from_soa_no?: string;
+          from_statement_id?: string | null;
+          id?: string;
+          moved_at?: string;
+          moved_by?: string | null;
+          moved_by_name?: string | null;
+          receipt_id?: string;
+          to_soa_no?: string;
+          to_statement_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "receipt_moves_from_statement_id_fkey";
+            columns: ["from_statement_id"];
+            isOneToOne: false;
+            referencedRelation: "statements";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "receipt_moves_moved_by_fkey";
+            columns: ["moved_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "receipt_moves_receipt_id_fkey";
+            columns: ["receipt_id"];
+            isOneToOne: false;
+            referencedRelation: "receipts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "receipt_moves_to_statement_id_fkey";
+            columns: ["to_statement_id"];
+            isOneToOne: false;
+            referencedRelation: "statements";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       receipts: {
         Row: {
           amount: number;
@@ -1509,6 +1577,71 @@ export type Database = {
           },
         ];
       };
+      statement_contact_changes: {
+        Row: {
+          changed_at: string;
+          changed_by: string | null;
+          changed_by_name: string | null;
+          from_contact_id: string | null;
+          had_from: boolean;
+          has_to: boolean;
+          id: string;
+          statement_id: string;
+          to_contact_id: string | null;
+        };
+        Insert: {
+          changed_at?: string;
+          changed_by?: string | null;
+          changed_by_name?: string | null;
+          from_contact_id?: string | null;
+          had_from: boolean;
+          has_to: boolean;
+          id?: string;
+          statement_id: string;
+          to_contact_id?: string | null;
+        };
+        Update: {
+          changed_at?: string;
+          changed_by?: string | null;
+          changed_by_name?: string | null;
+          from_contact_id?: string | null;
+          had_from?: boolean;
+          has_to?: boolean;
+          id?: string;
+          statement_id?: string;
+          to_contact_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "statement_contact_changes_changed_by_fkey";
+            columns: ["changed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "statement_contact_changes_from_contact_id_fkey";
+            columns: ["from_contact_id"];
+            isOneToOne: false;
+            referencedRelation: "contacts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "statement_contact_changes_statement_id_fkey";
+            columns: ["statement_id"];
+            isOneToOne: false;
+            referencedRelation: "statements";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "statement_contact_changes_to_contact_id_fkey";
+            columns: ["to_contact_id"];
+            isOneToOne: false;
+            referencedRelation: "contacts";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       statement_costs: {
         Row: {
           lines: NonNullable<Json>;
@@ -1555,6 +1688,8 @@ export type Database = {
           kind: string;
           provider_message_id: string | null;
           receipt_id: string | null;
+          reminder_due_date: string | null;
+          reminder_step: string | null;
           sent_by: string | null;
           sent_by_name: string | null;
           sent_to: string;
@@ -1568,6 +1703,8 @@ export type Database = {
           kind?: string;
           provider_message_id?: string | null;
           receipt_id?: string | null;
+          reminder_due_date?: string | null;
+          reminder_step?: string | null;
           sent_by?: string | null;
           sent_by_name?: string | null;
           sent_to: string;
@@ -1581,6 +1718,8 @@ export type Database = {
           kind?: string;
           provider_message_id?: string | null;
           receipt_id?: string | null;
+          reminder_due_date?: string | null;
+          reminder_step?: string | null;
           sent_by?: string | null;
           sent_by_name?: string | null;
           sent_to?: string;
@@ -1648,6 +1787,7 @@ export type Database = {
           payment_terms_id: string | null;
           quote_id: string | null;
           remarks: string | null;
+          reminders_paused: boolean;
           description: string | null;
           service_charge: number;
           service_type: string | null;
@@ -1698,6 +1838,7 @@ export type Database = {
           payment_terms_id?: string | null;
           quote_id?: string | null;
           remarks?: string | null;
+          reminders_paused?: boolean;
           description?: string | null;
           service_charge?: number;
           service_type?: string | null;
@@ -1748,6 +1889,7 @@ export type Database = {
           payment_terms_id?: string | null;
           quote_id?: string | null;
           remarks?: string | null;
+          reminders_paused?: boolean;
           description?: string | null;
           service_charge?: number;
           service_type?: string | null;
@@ -2058,6 +2200,25 @@ export type Database = {
         };
         Relationships: [];
       };
+      follow_up_log: {
+        Row: {
+          channel: string;
+          click_count: number;
+          contact_id: string;
+          contact_name: string | null;
+          created_at: string;
+          failure_reason: string | null;
+          follow_up_sequence: string | null;
+          follow_up_step: number | null;
+          id: string;
+          last_follow_up_at: string;
+          sent_by: string | null;
+          sent_by_name: string | null;
+          status: string;
+          subject: string | null;
+        };
+        Relationships: [];
+      };
       follow_up_progress: {
         Row: {
           clicked: boolean;
@@ -2158,6 +2319,7 @@ export type Database = {
           sequence: string;
         }[];
       };
+      emails_sent_last_day: { Args: Record<PropertyKey, never>; Returns: number };
       mark_follow_ups_sent: { Args: { p_message_ids: string[] }; Returns: undefined };
       log_activity: {
         Args: { p_action: string; p_contact_ids: string[]; p_details?: Json };

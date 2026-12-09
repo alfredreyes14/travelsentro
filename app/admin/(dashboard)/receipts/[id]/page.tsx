@@ -28,7 +28,7 @@ export default async function EditReceiptPage({
   const { id } = await params;
   const supabase = await createClient();
 
-  const [receiptResult, emailsResult] = await Promise.all([
+  const [receiptResult, emailsResult, movesResult] = await Promise.all([
     supabase
       .from("receipts")
       .select("*, deleter:profiles!receipts_deleted_by_fkey(name, email)")
@@ -39,11 +39,19 @@ export default async function EditReceiptPage({
       .select("id, sent_to, status, sent_by_name, created_at")
       .eq("receipt_id", id)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("receipt_moves")
+      .select(
+        "id, from_statement_id, to_statement_id, from_soa_no, to_soa_no, moved_by_name, moved_at"
+      )
+      .eq("receipt_id", id)
+      .order("moved_at", { ascending: false }),
   ]);
 
   if (receiptResult.error) logError("Failed to load receipt", receiptResult.error);
   if (!receiptResult.data) notFound();
   if (emailsResult.error) logError("Failed to load receipt emails", emailsResult.error);
+  if (movesResult.error) logError("Failed to load receipt moves", movesResult.error);
 
   const { deleter, ...receipt } = receiptResult.data as typeof receiptResult.data & {
     deleter: { name: string | null; email: string } | null;
@@ -53,6 +61,7 @@ export default async function EditReceiptPage({
   const statements = await loadReceiptSoaOptions(supabase, receipt.statement_id);
   const soa = statements.find((s) => s.id === receipt.statement_id) ?? null;
   const emails = emailsResult.data ?? [];
+  const moves = movesResult.data ?? [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -120,6 +129,44 @@ export default async function EditReceiptPage({
           )}
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Move history</CardTitle>
+        </CardHeader>
+        <CardContent className="text-sm">
+          {moves.length === 0 ? (
+            <p className="text-muted-foreground">Never moved to another SOA.</p>
+          ) : (
+            <ul className="flex flex-col divide-y divide-border">
+              {moves.map((move) => (
+                <li key={move.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                  <span className="min-w-0 flex-1">
+                    Moved from <SoaLink id={move.from_statement_id} soaNo={move.from_soa_no} /> to{" "}
+                    <SoaLink id={move.to_statement_id} soaNo={move.to_soa_no} />
+                  </span>
+                  <span className="text-muted-foreground">
+                    {format(new Date(move.moved_at), "MMM d, yyyy h:mm a")}
+                    {move.moved_by_name ? ` · ${move.moved_by_name}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
     </div>
+  );
+}
+
+function SoaLink({ id, soaNo }: { id: string | null; soaNo: string }) {
+  if (!id) return <span className="font-mono">{soaNo}</span>;
+  return (
+    <Link
+      href={`/admin/soa/${id}`}
+      className="font-mono text-primary underline-offset-4 hover:underline"
+    >
+      {soaNo}
+    </Link>
   );
 }
