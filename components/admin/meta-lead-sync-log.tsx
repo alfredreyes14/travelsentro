@@ -1,9 +1,6 @@
-import Link from "next/link";
-import { ArrowLeftIcon } from "lucide-react";
-
 import { MetaLeadSyncButton } from "./meta-lead-sync-button";
+import { LOG_RETENTION_DAYS } from "@/lib/logs/tabs";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -190,7 +187,7 @@ function SyncRunCard({ run }: { run: SyncRunItem }) {
   );
 }
 
-/** The Meta lead sync log: one card per run, newest first. */
+/** The Meta lead sync log (a tab of the Logs page): one card per run, newest first. */
 export function MetaLeadSyncLog({
   runs,
   loadError,
@@ -204,30 +201,13 @@ export function MetaLeadSyncLog({
 }) {
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-fit"
-          nativeButton={false}
-          render={<Link href="/admin/crm" />}
-        >
-          <ArrowLeftIcon className="size-4" />
-          Leads
-        </Button>
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-col gap-1">
-            <h1 className="font-heading text-[28px] leading-[1.2] font-semibold">
-              Meta Lead Sync Log
-            </h1>
-            <p className="text-base leading-[1.5] text-muted-foreground">
-              Every pull of Facebook lead ad leads into the CRM: nightly at 11:59 PM, on demand, and
-              every 15 minutes (shown only when it finds new leads or fails). PARTIAL means some leads
-              were saved and some failed.
-            </p>
-          </div>
-          {canSync ? <MetaLeadSyncButton enabled={syncEnabled} /> : null}
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <p className="max-w-3xl text-sm text-muted-foreground">
+          Every pull of Facebook lead ad leads into the CRM: nightly at 11:59 PM, on demand, and
+          every 15 minutes (shown only when it finds new leads or fails). PARTIAL means some leads
+          were saved and some failed. Syncs are deleted after {LOG_RETENTION_DAYS} days.
+        </p>
+        {canSync ? <MetaLeadSyncButton enabled={syncEnabled} canViewLog /> : null}
       </div>
 
       {loadError ? (
