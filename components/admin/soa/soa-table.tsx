@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
   DownloadIcon,
   EyeIcon,
+  PencilIcon,
   Trash2Icon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -98,6 +100,8 @@ export function NextDueCell({ date }: { date: string | null }) {
 
 export function SoaTable({ statements }: { statements: SoaListItem[] }) {
   const canDelete = useCan("soa", "delete");
+  const canUpdate = useCan("soa", "update");
+  const router = useRouter();
   const [pendingDelete, setPendingDelete] = useState<SoaListItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [statusFilter, setStatusFilter] = useState<SoaFilter>("all");
@@ -192,7 +196,19 @@ export function SoaTable({ statements }: { statements: SoaListItem[] }) {
             </TableRow>
           ) : null}
           {pageRows.map((soa) => (
-            <TableRow key={soa.id}>
+            <TableRow
+              key={soa.id}
+              className="cursor-pointer"
+              onClick={(event) => {
+                // Links, buttons and text selection keep their own behaviour.
+                const target = event.target as HTMLElement;
+                if (target.closest("a, button, [role='button']")) return;
+                if (window.getSelection()?.toString()) return;
+                const href = `/admin/soa/${soa.id}`;
+                if (event.metaKey || event.ctrlKey) window.open(href, "_blank", "noopener");
+                else router.push(href);
+              }}
+            >
               <TableCell>
                 <div className="flex flex-col gap-1">
                   <span className="font-mono whitespace-nowrap">{soa.soaNo}</span>
@@ -248,6 +264,26 @@ export function SoaTable({ statements }: { statements: SoaListItem[] }) {
               </TableCell>
               <TableCell>
                 <div className="flex justify-end gap-1">
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          nativeButton={false}
+                          render={<Link href={`/admin/soa/${soa.id}`} />}
+                        />
+                      }
+                    >
+                      <PencilIcon />
+                      <span className="sr-only">
+                        {canUpdate && !soa.deletedAt ? "Edit" : "Open"}
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {canUpdate && !soa.deletedAt ? "Edit" : "Open (read-only)"}
+                    </TooltipContent>
+                  </Tooltip>
                   <Tooltip>
                     <TooltipTrigger
                       render={
