@@ -117,6 +117,16 @@ export async function runLeadCleanup(service: Supabase): Promise<CleanupResult> 
     result.filesFailed += await deleteErasedFiles(outcome.storageKeys);
   }
 
+  // Shown on Settings -> Data Clean-up ("Last lead deleted by the clean-up
+  // on ..."). Kept here because the activity log is trimmed.
+  if (result.erased > 0) {
+    const { error } = await service
+      .from("privacy_settings")
+      .update({ last_cleanup_erased_at: new Date().toISOString() })
+      .eq("id", true);
+    if (error) logError("Lead clean-up: couldn't record the run date", error);
+  }
+
   return result;
 }
 

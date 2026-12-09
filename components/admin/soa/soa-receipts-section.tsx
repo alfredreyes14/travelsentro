@@ -26,11 +26,13 @@ import {
   ComboboxItem,
 } from "@/components/ui/combobox";
 import { useCan } from "@/components/admin/permissions-provider";
+import { formatSoaNo } from "@/lib/soa/soa-number";
+import { formatReceiptNo } from "@/lib/receipts/receipt-number";
 
 const day = (date: string) => format(parseISO(date), "MMM d, yyyy");
 
 function linkableLabel(receipt: LinkableReceipt): string {
-  return `${receipt.receiptNo} · ${formatPeso(receipt.amount)} · ${day(receipt.date)} · now on ${receipt.soaNo} (${receipt.billToName})`;
+  return `${formatReceiptNo(receipt.receiptNo)} · ${formatPeso(receipt.amount)} · ${day(receipt.date)} · now on ${formatSoaNo(receipt.soaNo)} (${receipt.billToName})`;
 }
 
 /**
@@ -72,7 +74,7 @@ export function SoaReceiptsSection({
     try {
       const result = await linkReceiptToSoa(picked.id, soaId, picked.statementId);
       if (result.ok) {
-        toast.success(`Receipt ${picked.receiptNo} linked to this statement.`);
+        toast.success(`${formatReceiptNo(picked.receiptNo)} linked to this statement.`);
         setPicked(null);
         router.refresh();
       } else {
@@ -102,7 +104,7 @@ export function SoaReceiptsSection({
                 href={`/admin/receipts/${payment.receiptId}`}
                 className="font-mono text-primary underline-offset-4 hover:underline"
               >
-                {payment.receiptNo}
+                {formatReceiptNo(payment.receiptNo)}
               </Link>
               <span>{day(payment.date)}</span>
               <span className="min-w-0 flex-1 text-muted-foreground">
@@ -138,7 +140,9 @@ export function SoaReceiptsSection({
 
       {canLink && linkable.length > 0 ? (
         <div className="flex flex-col gap-2">
-          <span className="text-sm font-medium">Link a receipt from another SOA</span>
+          <span className="text-sm font-medium">
+            Link a receipt from another SOA for this customer
+          </span>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Combobox
               items={linkable}
@@ -172,8 +176,8 @@ export function SoaReceiptsSection({
           </div>
           {picked ? (
             <p className="text-sm text-muted-foreground">
-              {picked.receiptNo} moves from {picked.soaNo} to this statement:{" "}
-              {picked.soaNo}&apos;s balance goes up by {formatPeso(picked.amount)} and this
+              {formatReceiptNo(picked.receiptNo)} moves from {formatSoaNo(picked.soaNo)} to this statement:{" "}
+              {formatSoaNo(picked.soaNo)}&apos;s balance goes up by {formatPeso(picked.amount)} and this
               one&apos;s goes down.
             </p>
           ) : null}

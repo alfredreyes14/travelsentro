@@ -1,22 +1,28 @@
 import { inflateSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 
-import { db, mockRequests, resetMock, unique } from "./helpers";
+import { db, mockRequests, resetMock, seedLead, unique } from "./helpers";
+import { formatSoaNo } from "../lib/soa/soa-number";
+import { formatReceiptNo } from "../lib/receipts/receipt-number";
 
 /**
  * Acknowledgement Receipts (ARs) are their own records: made in the
- * Receipts module, each for one SOA, numbered <year>-000001. A receipt
+ * Receipts module, each for one SOA, numbered <2-digit year>-100001 (one count, never reset). A receipt
  * shows only its own payment (never the SOA total or balance), on half a
  * short bond sheet; the SOA counts its receipts as paid.
  */
 
 const DAY = "2026-11-02";
 
-async function addSoa(o: { name: string; total: number; previous?: boolean }) {
+/** Last two digits of a year, as in AR/SOA numbers (2026 -> "26"). */
+const yy = (year: number) => String(year % 100).padStart(2, "0");
+
+async function addSoa(o: { name: string; total: number; previous?: boolean; contactId?: string }) {
   const { data, error } = await db()
     .from("statements")
     .insert({
       bill_to_name: o.name,
+      contact_id: o.contactId ?? null,
       bill_to_details: "client@example.com",
       issue_date: DAY,
       subtotal_amount: o.total,
@@ -128,13 +134,13 @@ async function emailReceipt(page: Page, receiptNo: string) {
   await dialog.getByRole("button", { name: "Send receipt" }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(receiptEmailCount).toBe(before + 1);
-  await expect(page.getByText(`Receipt ${receiptNo} sent to customer@example.com.`).first()).toBeVisible();
+  await expect(page.getByText(`${formatReceiptNo(receiptNo)} sent to customer@example.com.`).first()).toBeVisible();
   return lastReceipt();
 }
 
 async function pickSoa(page: Page, soaNo: string) {
   await page.getByPlaceholder("Search by SOA no. or name...").fill(soaNo);
-  await page.getByRole("option", { name: new RegExp(`^${soaNo} ·`) }).click();
+  await page.getByRole("option", { name: new RegExp(`^${formatSoaNo(soaNo)} ·`) }).click();
 }
 
 test("a receipt is made in the Receipts module for an SOA, and shows only the amount paid", async ({ page }) => {
@@ -160,12 +166,12 @@ test("a receipt is made in the Receipts module for an SOA, and shows only the am
     .eq("statement_id", soa.id)
     .single();
   expect(receipt).toMatchObject({ purpose: "Downpayment – Boracay 3D2N", method: "gcash", reference: "GC-555" });
-  expect(receipt!.receipt_no).toMatch(/^2026-\d{6}$/);
+  expect(receipt!.receipt_no).toMatch(/^26-\d{6,}$/);
   expect(await paid(soa.id)).toEqual({ amount_paid: 10000, balance: 90000 });
 
   const pdf = await emailReceipt(page, receipt!.receipt_no);
   expect(pdf.subject).toBe(`Acknowledgement Receipt ${receipt!.receipt_no} – TravelSentro`);
-  expect(pdf.filename).toBe(`AR-${receipt!.receipt_no}.pdf`);
+  expect(pdf.filename).toBe(`${formatReceiptNo(receipt!.receipt_no)}.pdf`);
 
   // Half a short bond sheet, landscape, one page.
   expect(pdf).toMatchObject({ pages: 1, width: 612, height: 396 });
@@ -202,19 +208,21 @@ test("a bare receipt has no For or Paid by line, and centavos print as /100", as
   await cleanUp(soa.id);
 });
 
-test("receipt numbers start with the year, count up, and restart each year", async () => {
-  // A year no other test uses, so its numbers start at 000001.
+test("receipt numbers start with the year and keep counting across years", async () => {
   const year = 2100 + Math.floor(Math.random() * 800);
   const soa = await addSoa({ name: unique("AR Numbering"), total: 1000 });
+  // SOA numbers follow the same rule, by the year the SOA is made.
+  expect(soa.soa_no).toMatch(/^\d{2}-\d{6,}$/);
 
   const first = await addReceipt(soa.id, { amount: 1, date: `${year}-03-01` });
   const second = await addReceipt(soa.id, { amount: 2, date: `${year}-12-31` });
   const nextYear = await addReceipt(soa.id, { amount: 3, date: `${year + 1}-01-01` });
-  expect([first.receipt_no, second.receipt_no, nextYear.receipt_no]).toEqual([
-    `${year}-000001`,
-    `${year}-000002`,
-    `${year + 1}-000001`,
-  ]);
+  const [a, b, c] = [first, second, nextYear].map((r) => r.receipt_no.split("-"));
+  expect([a[0], b[0], c[0]]).toEqual([yy(year), yy(year), yy(year + 1)]);
+  // One running count for every year (other tests may add ARs in between).
+  expect(Number(a[1])).toBeGreaterThanOrEqual(100001);
+  expect(Number(b[1])).toBeGreaterThan(Number(a[1]));
+  expect(Number(c[1])).toBeGreaterThan(Number(b[1]));
   expect(await paid(soa.id)).toEqual({ amount_paid: 6, balance: 994 });
 
   // The number is for its year: the date can move within it, not out of it.
@@ -223,24 +231,38 @@ test("receipt numbers start with the year, count up, and restart each year", asy
   const out = await db().from("receipts").update({ receipt_date: `${year + 1}-01-02` }).eq("id", first.id);
   expect(out.error?.message).toContain(`receipt date must stay in ${year}`);
   const renumber = await db().from("receipts").update({ receipt_no: "X" }).eq("id", first.id).select("receipt_no").single();
-  expect(renumber.data?.receipt_no).toBe(`${year}-000001`);
+  expect(renumber.data?.receipt_no).toBe(first.receipt_no);
 
   await cleanUp(soa.id);
 });
 
-test("an AR is linked to an SOA from the SOA maker, moving it off its old SOA", async ({ page }) => {
-  const from = await addSoa({ name: unique("AR Link From"), total: 10000 });
-  const to = await addSoa({ name: unique("AR Link To"), total: 20000 });
+test("an AR moves only between SOAs for the same customer, and every move is logged", async ({ page }) => {
+  const customer = await seedLead({ name: unique("AR Link"), inquiry: false });
+  // Same name, own email (a contact needs an email, phone or Messenger).
+  const otherCustomer = await seedLead({
+    name: customer.name,
+    email: `${unique("other").replace(" ", ".")}@example.com`,
+    inquiry: false,
+  });
+  const from = await addSoa({ name: customer.name, total: 10000, contactId: customer.id });
+  const to = await addSoa({ name: customer.name, total: 20000, contactId: customer.id });
+  // Same name, but another customer in the CRM.
+  const other = await addSoa({ name: customer.name, total: 500, contactId: otherCustomer.id });
   const receipt = await addReceipt(from.id, { amount: 3000, purpose: "Downpayment" });
+  const otherReceipt = await addReceipt(other.id, { amount: 100 });
   expect(await paid(from.id)).toEqual({ amount_paid: 3000, balance: 7000 });
 
   await page.goto(`/admin/soa/${to.id}`);
   await expect(page.getByText("No receipts for this statement yet.")).toBeVisible();
+  // Another customer's receipt isn't offered.
+  await page.getByPlaceholder("Search by receipt no., SOA or name...").fill(otherReceipt.receipt_no);
+  await expect(page.getByText("No receipts found.")).toBeVisible();
+  await page.getByPlaceholder("Search by receipt no., SOA or name...").clear();
   await page.getByPlaceholder("Search by receipt no., SOA or name...").fill(receipt.receipt_no);
-  await page.getByRole("option", { name: new RegExp(`^${receipt.receipt_no} ·`) }).click();
-  await expect(page.getByText(`${receipt.receipt_no} moves from ${from.soa_no} to this statement`)).toBeVisible();
+  await page.getByRole("option", { name: new RegExp(`^${formatReceiptNo(receipt.receipt_no)} ·`) }).click();
+  await expect(page.getByText(`${formatReceiptNo(receipt.receipt_no)} moves from ${formatSoaNo(from.soa_no)} to this statement`)).toBeVisible();
   await page.getByRole("button", { name: "Link", exact: true }).click();
-  await expect(page.getByText(`Receipt ${receipt.receipt_no} linked to this statement.`)).toBeVisible();
+  await expect(page.getByText(`${formatReceiptNo(receipt.receipt_no)} linked to this statement.`)).toBeVisible();
   await expect(page.getByRole("link", { name: receipt.receipt_no })).toBeVisible();
   // 20,000 less 3,000, in the summary.
   await expect(page.getByText("₱17,000.00")).toBeVisible();
@@ -252,16 +274,38 @@ test("an AR is linked to an SOA from the SOA maker, moving it off its old SOA", 
   await page.goto(`/admin/receipts/${receipt.id}`);
   await page.getByPlaceholder("Search by SOA no. or name...").clear();
   await pickSoa(page, from.soa_no);
-  await expect(page.getByText(`Saving moves this payment to ${from.soa_no}.`)).toBeVisible();
+  await expect(page.getByText(`Saving moves this payment to ${formatSoaNo(from.soa_no)}.`)).toBeVisible();
   await page.getByRole("button", { name: "Save Changes" }).click();
-  await expect(page.getByText(`Receipt ${receipt.receipt_no} saved.`)).toBeVisible();
+  await expect(page.getByText(`${formatReceiptNo(receipt.receipt_no)} saved.`)).toBeVisible();
   expect(await paid(from.id)).toEqual({ amount_paid: 3000, balance: 7000 });
   expect(await paid(to.id)).toEqual({ amount_paid: 0, balance: 20000 });
 
-  await cleanUp(from.id, to.id);
+  // Both moves are on record, newest first.
+  await page.reload();
+  const history = page.locator("[data-slot='card']").filter({ hasText: "Move history" });
+  await expect(history.getByRole("listitem")).toHaveCount(2);
+  await expect(history.getByRole("listitem").first()).toContainText(`Moved from ${formatSoaNo(to.soa_no)} to ${formatSoaNo(from.soa_no)}`);
+  await expect(history.getByRole("listitem").last()).toContainText(`Moved from ${formatSoaNo(from.soa_no)} to ${formatSoaNo(to.soa_no)}`);
+  const { data: moves } = await db()
+    .from("receipt_moves")
+    .select("from_statement_id, to_statement_id, moved_by")
+    .eq("receipt_id", receipt.id)
+    .order("moved_at");
+  expect(moves).toEqual([
+    { from_statement_id: from.id, to_statement_id: to.id, moved_by: expect.any(String) },
+    { from_statement_id: to.id, to_statement_id: from.id, moved_by: expect.any(String) },
+  ]);
+
+  // The receipt's own page offers only this customer's SOAs.
+  await page.getByPlaceholder("Search by SOA no. or name...").clear();
+  await page.getByPlaceholder("Search by SOA no. or name...").fill(other.soa_no);
+  await expect(page.getByText("No statements found.")).toBeVisible();
+
+  await cleanUp(from.id, to.id, other.id);
+  await db().from("contacts").delete().in("id", [customer.id, otherCustomer.id]);
 });
 
-test("an SOA with receipts can't be deleted until they are moved or deleted", async ({ page }) => {
+test("an SOA with receipts can't be deleted", async ({ page }) => {
   const name = unique("AR Keep SOA");
   const soa = await addSoa({ name, total: 1000 });
   await addReceipt(soa.id, { amount: 100 });
@@ -269,34 +313,33 @@ test("an SOA with receipts can't be deleted until they are moved or deleted", as
   await page.goto("/admin/soa");
   await page.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Delete" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
-  await expect(page.getByText("This statement has acknowledgement receipts.").first()).toBeVisible();
+  await expect(page.getByText(/^This statement has acknowledgement receipts, so it can't be deleted\./).first()).toBeVisible();
   const { data } = await db().from("statements").select("id, deleted_at").eq("id", soa.id);
   expect(data).toEqual([{ id: soa.id, deleted_at: null }]);
 
   await cleanUp(soa.id);
 });
 
-test("deleting a receipt or an SOA is a soft delete: kept on record, read-only, and restorable", async ({ page }) => {
+test("receipts can't be deleted; deleting an SOA is a soft delete: kept on record, read-only, and restorable", async ({ page }) => {
   const name = unique("AR Soft Delete");
   const soa = await addSoa({ name, total: 1000 });
   const receipt = await addReceipt(soa.id, { amount: 400 });
 
-  // Delete the receipt: it stays in the database but stops counting.
+  // A receipt on an SOA has no Delete button.
   await page.goto("/admin/receipts");
-  await page.getByRole("row").filter({ hasText: receipt.receipt_no }).getByRole("button", { name: "Delete" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
-  await expect(page.getByText(`Receipt ${receipt.receipt_no} deleted.`)).toBeVisible();
-  const { data: deletedReceipt } = await db().from("receipts").select("deleted_at, deleted_by").eq("id", receipt.id).single();
-  expect(deletedReceipt!.deleted_at).not.toBeNull();
-  expect(deletedReceipt!.deleted_by).not.toBeNull();
+  const row = page.getByRole("row").filter({ hasText: receipt.receipt_no });
+  await expect(row).toBeVisible();
+  await expect(row.getByRole("button", { name: "Delete" })).toHaveCount(0);
+
+  // A receipt deleted before that rule stays deleted and stops counting.
+  await db().from("receipts").update({ deleted_at: new Date().toISOString() }).eq("id", receipt.id);
   expect(await paid(soa.id)).toEqual({ amount_paid: 0, balance: 1000 });
-  await expect(page.getByRole("row").filter({ hasText: receipt.receipt_no })).toHaveCount(0);
 
   // Now the SOA can be deleted too.
   await page.goto("/admin/soa");
   await page.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Delete" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
-  await expect(page.getByText(`${soa.soa_no} deleted.`)).toBeVisible();
+  await expect(page.getByText(`${formatSoaNo(soa.soa_no)} deleted.`)).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: name })).toHaveCount(0);
   const { data: deletedSoa } = await db().from("statements").select("deleted_at").eq("id", soa.id).single();
   expect(deletedSoa!.deleted_at).not.toBeNull();
@@ -305,7 +348,7 @@ test("deleting a receipt or an SOA is a soft delete: kept on record, read-only, 
   await page.goto(`/admin/soa/${soa.id}`);
   await expect(page.getByText(/^Deleted .+/).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Save Changes" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Confirm booking" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
 
   // Its receipt can't come back before the SOA does.
   await page.goto(`/admin/receipts/${receipt.id}`);
@@ -318,12 +361,12 @@ test("deleting a receipt or an SOA is a soft delete: kept on record, read-only, 
   await page.goto("/admin/soa");
   await page.getByRole("button", { name: /^Deleted \(\d+\)$/ }).click();
   await page.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Restore" }).click();
-  await expect(page.getByText(`${soa.soa_no} restored.`)).toBeVisible();
+  await expect(page.getByText(`${formatSoaNo(soa.soa_no)} restored.`)).toBeVisible();
 
   await page.goto("/admin/receipts");
   await page.getByRole("button", { name: /^Deleted \(\d+\)$/ }).click();
   await page.getByRole("row").filter({ hasText: receipt.receipt_no }).getByRole("button", { name: "Restore" }).click();
-  await expect(page.getByText(`Receipt ${receipt.receipt_no} restored.`)).toBeVisible();
+  await expect(page.getByText(`${formatReceiptNo(receipt.receipt_no)} restored.`)).toBeVisible();
 
   const { data: restored } = await db().from("receipts").select("deleted_at, deleted_by").eq("id", receipt.id).single();
   expect(restored).toEqual({ deleted_at: null, deleted_by: null });

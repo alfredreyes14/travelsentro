@@ -101,7 +101,7 @@ export const BILLING_SAMPLE: SoaFormValues = {
 export const BILLING_SAMPLE_ARS: SoaPayment[] = [
   {
     receiptId: "r-1",
-    receiptNo: "2026-000001",
+    receiptNo: "26-100001",
     date: "2026-11-28",
     amount: 50000,
     method: "bank_transfer",

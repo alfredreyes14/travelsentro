@@ -12,6 +12,7 @@ import {
   createStaff,
   unique,
 } from "./helpers";
+import { formatSoaNo } from "../lib/soa/soa-number";
 
 /**
  * Quotes and SOA emails in a lead's Activity, SOA emails counting as a
@@ -150,13 +151,13 @@ test("emailing an SOA adds it to Activity and counts as the last contact", async
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("To")).toHaveValue(lead.email!);
   await dialog.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByText(`${soa.soa_no} sent to ${lead.email}.`)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(`${formatSoaNo(soa.soa_no)} sent to ${lead.email}.`)).toBeVisible({ timeout: 30_000 });
 
   await page.goto(`/admin/crm/${lead.id}`);
   const entry = activity(page).filter({ hasText: "SOA emailed" });
   await expect(entry).toHaveCount(1);
   await expect(entry).toContainText(`SOA emailed to ${lead.email}`);
-  await expect(entry).toContainText(soa.soa_no);
+  await expect(entry).toContainText(formatSoaNo(soa.soa_no));
   await expect(entry).toContainText("Sent by E2E Admin");
   await expect(entry).not.toContainText("Failed to send");
   await expect(page.getByText(/Last contacted .* ago \(SOA email,/)).toBeVisible();
@@ -183,7 +184,7 @@ test("a failed SOA email shows as failed and isn't a contact", async ({ page }) 
   await expect(page.getByText("Not contacted yet")).toBeVisible();
 });
 
-test("an SOA's emails follow the SOA: shown once linked, gone once unlinked", async ({ page }) => {
+test("an older SOA's emails show once it is linked, and an SOA can't be unlinked", async ({ page }) => {
   const lead = await seedLead();
   const billTo = unique("E2E Bill To");
   // Emailed a week ago, before anyone linked it to the lead.
@@ -197,19 +198,23 @@ test("an SOA's emails follow the SOA: shown once linked, gone once unlinked", as
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Add an older SOA" })).toBeVisible();
   await dialog.getByPlaceholder(/Search by SOA number/).fill(billTo);
-  await expect(dialog.getByText(soa.soa_no)).toBeVisible();
+  await expect(dialog.getByText(formatSoaNo(soa.soa_no))).toBeVisible();
   await dialog.getByRole("button", { name: "Link", exact: true }).click();
-  await expect(page.getByText(`${soa.soa_no} linked.`)).toBeVisible();
+  await expect(page.getByText(`${formatSoaNo(soa.soa_no)} linked.`)).toBeVisible();
 
   const entry = activity(page).filter({ hasText: "SOA emailed" });
   await expect(entry).toContainText("7 days ago");
   await expect(page.getByText(/Last contacted 7 days ago \(SOA email,/)).toBeVisible();
 
+  // Every SOA is for a customer: once linked, it stays linked.
   const soaCard = page.locator("[data-slot='card']").filter({ hasText: "Statements of Account" });
-  await soaCard.getByRole("button", { name: "Unlink" }).click();
-  await expect(page.getByText(`${soa.soa_no} unlinked.`)).toBeVisible();
-  await expect(activity(page).filter({ hasText: "SOA emailed" })).toHaveCount(0);
-  await expect(page.getByText("Not contacted yet")).toBeVisible();
+  await expect(soaCard.getByText(formatSoaNo(soa.soa_no))).toBeVisible();
+  await expect(soaCard.getByRole("button", { name: "Unlink" })).toHaveCount(0);
+
+  // Linking it is logged on the SOA.
+  await page.goto(`/admin/soa/${soa.id}`);
+  const history = page.locator("[data-slot='card']").filter({ hasText: "Customer history" });
+  await expect(history.getByRole("listitem")).toContainText(`Changed from no customer to ${lead.name}`);
 });
 
 test("Add older SOA: search first, record a previous SOA if it isn't there", async ({ page }) => {

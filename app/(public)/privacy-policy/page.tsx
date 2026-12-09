@@ -13,8 +13,8 @@ export const metadata: Metadata = buildPageMetadata({
 // Written to cover what Section 16 of the Data Privacy Act (RA 10173) says
 // people must be told. Keep the provider list in sync with what the site
 // actually sends data to, and the retention text in sync with
-// Settings -> Data Clean-up.
-const LAST_UPDATED = "November 29, 2026";
+// Settings -> Data Clean-up and docs/data-retention-policy.md.
+const LAST_UPDATED = "December 9, 2026";
 
 const PROVIDERS: { name: string; what: string }[] = [
   {
@@ -240,6 +240,14 @@ export default function PrivacyPolicyPage() {
               <Term>Spam protection:</Term> our inquiry form keeps a scrambled
               form of your IP address for up to a day, never the address
               itself.
+            </li>
+            <li>
+              <Term>Our record of who on our team opened, downloaded or
+              messaged your records:</Term> deleted after 6 months.
+            </li>
+            <li>
+              <Term>System records</Term> of our automatic Facebook lead
+              imports and follow-up emails: deleted after 30 days.
             </li>
           </ul>
         </Section>

@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { toSoaStatus, type SoaStatus } from "@/lib/soa/status";
 import type { Database } from "@/types/database";
 import { logError } from "@/lib/log";
+import { sameCustomer } from "@/lib/receipts/same-customer";
 
 /** An SOA as offered in the AR form's "For SOA" picker. */
 export type ReceiptSoaOption = {
@@ -12,6 +13,7 @@ export type ReceiptSoaOption = {
   soaNo: string;
   originalNo: string | null;
   billToName: string;
+  contactId: string | null;
   status: SoaStatus;
   total: number;
   paid: number;
@@ -31,7 +33,7 @@ export async function loadReceiptSoaOptions(
   let query = supabase
     .from("statements")
     .select(
-      "id, soa_no, original_no, bill_to_name, status, total_amount, amount_paid, balance, contacts(email)"
+      "id, soa_no, original_no, bill_to_name, contact_id, status, total_amount, amount_paid, balance, contacts(email)"
     );
   query = includeId && /^[0-9a-f-]{36}$/i.test(includeId)
     ? query.or(`deleted_at.is.null,id.eq.${includeId}`)
@@ -49,6 +51,7 @@ export async function loadReceiptSoaOptions(
     soa_no: string;
     original_no: string | null;
     bill_to_name: string;
+    contact_id: string | null;
     status: string;
     total_amount: number;
     amount_paid: number;
@@ -61,6 +64,7 @@ export async function loadReceiptSoaOptions(
     soaNo: row.soa_no,
     originalNo: row.original_no,
     billToName: row.bill_to_name,
+    contactId: row.contact_id,
     status: toSoaStatus(row.status),
     total: Number(row.total_amount),
     paid: Number(row.amount_paid),
@@ -80,20 +84,31 @@ export type LinkableReceipt = {
   billToName: string;
 };
 
-/** Every active AR not already on this SOA, newest first. */
+/**
+ * Every active AR on another SOA for the same customer as this one,
+ * newest first. ARs only move between SOAs for the same customer.
+ */
 export async function loadLinkableReceipts(
   supabase: SupabaseClient<Database>,
   statementId: string
 ): Promise<LinkableReceipt[]> {
-  const { data, error } = await supabase
-    .from("receipts")
-    .select("id, receipt_no, receipt_date, amount, statement_id, statements(soa_no, bill_to_name)")
-    .neq("statement_id", statementId)
-    .is("deleted_at", null)
-    .order("receipt_date", { ascending: false })
-    .order("receipt_no", { ascending: false });
+  const [{ data: soa, error: soaError }, { data, error }] = await Promise.all([
+    supabase.from("statements").select("contact_id").eq("id", statementId).maybeSingle(),
+    supabase
+      .from("receipts")
+      .select(
+        "id, receipt_no, receipt_date, amount, statement_id, statements(soa_no, bill_to_name, contact_id)"
+      )
+      .neq("statement_id", statementId)
+      .is("deleted_at", null)
+      .order("receipt_date", { ascending: false })
+      .order("receipt_no", { ascending: false }),
+  ]);
 
+  if (soaError) logError("Failed to load SOA for linking receipts", soaError);
   if (error) logError("Failed to load receipts to link", error);
+  if (!soa) return [];
+  const customer = { contactId: soa.contact_id };
 
   const rows = (data ?? []) as unknown as Array<{
     id: string;
@@ -101,16 +116,22 @@ export async function loadLinkableReceipts(
     receipt_date: string;
     amount: number;
     statement_id: string;
-    statements: { soa_no: string; bill_to_name: string } | null;
+    statements: { soa_no: string; bill_to_name: string; contact_id: string | null } | null;
   }>;
 
-  return rows.map((row) => ({
-    id: row.id,
-    receiptNo: row.receipt_no,
-    date: row.receipt_date,
-    amount: Number(row.amount),
-    statementId: row.statement_id,
-    soaNo: row.statements?.soa_no ?? "",
-    billToName: row.statements?.bill_to_name ?? "",
-  }));
+  return rows
+    .filter(
+      (row) =>
+        row.statements &&
+        sameCustomer(customer, { contactId: row.statements.contact_id })
+    )
+    .map((row) => ({
+      id: row.id,
+      receiptNo: row.receipt_no,
+      date: row.receipt_date,
+      amount: Number(row.amount),
+      statementId: row.statement_id,
+      soaNo: row.statements?.soa_no ?? "",
+      billToName: row.statements?.bill_to_name ?? "",
+    }));
 }

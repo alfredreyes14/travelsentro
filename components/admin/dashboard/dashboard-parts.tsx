@@ -1,9 +1,11 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { ArrowDownRightIcon, ArrowUpRightIcon } from "lucide-react";
 
 import { formatPeso } from "@/lib/soa/totals";
 import { Card } from "@/components/ui/card";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 /** "+12%" vs the previous period; null when there's nothing to compare. */
 export function changePercent(current: number, previous: number): number | null {
@@ -134,14 +136,19 @@ export function BreakdownList({ rows, empty }: { rows: BreakdownRow[]; empty: st
   );
 }
 
+type SoaLinkRow = { id: string; soaNo: string; name: string; date: string; amount: number; extra?: string };
+
 export function SoaLinkList({
   rows,
   empty,
   dateLabel,
+  action,
 }: {
-  rows: Array<{ id: string; soaNo: string; name: string; date: string; amount: number; extra?: string }>;
+  rows: SoaLinkRow[];
   empty: string;
   dateLabel: (date: string) => string;
+  /** Shown under a row, e.g. a "Send reminder" button. */
+  action?: (row: SoaLinkRow) => ReactNode;
 }) {
   if (rows.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
   return (
@@ -153,7 +160,7 @@ export function SoaLinkList({
               href={`/admin/soa/${row.id}`}
               className="font-medium text-primary underline-offset-4 hover:underline"
             >
-              {row.soaNo}
+              {formatSoaNo(row.soaNo)}
             </Link>
             <span className="tabular-nums">{formatPeso(row.amount)}</span>
           </div>
@@ -164,6 +171,7 @@ export function SoaLinkList({
               {row.extra ? ` · ${row.extra}` : ""}
             </span>
           </div>
+          {action ? <div className="flex justify-end pt-1">{action(row)}</div> : null}
         </li>
       ))}
     </ul>

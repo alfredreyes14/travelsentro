@@ -18,6 +18,7 @@ import { fetchReceiptForPdf, renderReceiptPdf } from "@/lib/pdf/soa-pdf";
 import { receiptEmailSchema, type ReceiptEmailValues } from "@/lib/soa/email-schema";
 import { getSiteOrigin } from "@/actions/auth";
 import { logError } from "@/lib/log";
+import { formatReceiptNo } from "@/lib/receipts/receipt-number";
 
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
@@ -48,7 +49,10 @@ function revalidateReceipts(id?: string, statementIds: Array<string | null | und
 /** Maps the database's own refusals to something staff can act on. */
 function saveError(error: { code?: string; hint?: string } | null, where: string): string {
   if (error?.hint === "receipt_year_locked") {
-    return "The receipt number is for its year, so the date has to stay in that year. Delete it and make a new receipt instead.";
+    return "The receipt number is for its year, so the date has to stay in that year.";
+  }
+  if (error?.hint === "receipt_other_customer") {
+    return "A receipt can only move to another SOA for the same customer.";
   }
   if (error?.hint === "statement_deleted" || error?.code === "23503") return NO_SOA_MESSAGE;
   if (error?.hint === "receipt_deleted") return GONE_MESSAGE;
@@ -138,33 +142,8 @@ export async function updateReceipt(
   return { ok: true };
 }
 
-/**
- * Soft delete: the AR is kept (with its number) and hidden; it no longer
- * counts as paid on its SOA. It can be restored. Its number is never
- * reused.
- */
-export async function deleteReceipt(id: string): Promise<ActionResult> {
-  await requireModule("soa", "delete");
-
-  if (!idSchema.safeParse(id).success) return { ok: false, error: INVALID_MESSAGE };
-
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("receipts")
-    .update({ deleted_at: new Date().toISOString() })
-    .eq("id", id)
-    .is("deleted_at", null)
-    .select("statement_id");
-
-  if (error) {
-    logError("deleteReceipt failed", error);
-    return { ok: false, error: "Something went wrong deleting that receipt. Please try again." };
-  }
-  if (!data || data.length === 0) return { ok: false, error: GONE_MESSAGE };
-
-  revalidateReceipts(id, [data[0].statement_id]);
-  return { ok: true };
-}
+// ARs tied to an SOA can't be deleted (database rule, receipt_on_soa).
+// ARs deleted before that rule can still be restored.
 
 /** Undoes a soft delete. Its SOA must not be deleted (database rule). */
 export async function restoreReceipt(id: string): Promise<ActionResult> {
@@ -288,7 +267,7 @@ export async function sendReceiptEmail(
       subject,
       react: createElement(SoaEmail, { name: receipt.billToName, message }),
       attachments: [
-        { filename: `AR-${receipt.receiptNo}.pdf`, content, contentType: "application/pdf" },
+        { filename: `${formatReceiptNo(receipt.receiptNo)}.pdf`, content, contentType: "application/pdf" },
       ],
     });
     providerMessageId = result.data?.id ?? null;

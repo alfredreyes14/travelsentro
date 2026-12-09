@@ -173,7 +173,8 @@ export const soaInstallmentSchema = z.object({
 const soaHeaderShape = {
   billToName: z.string().trim().min(1, "Please enter who this is billed to"),
   billToDetails: z.string().optional(),
-  contactId: z.string().optional(),
+  // Every SOA is for a customer in the CRM.
+  contactId: z.string().min(1, "Pick the customer this SOA is for"),
   quoteId: z.string().optional(),
   issueDate: isoDate,
   dueDate: z.union([isoDate, z.literal("")]).optional(),

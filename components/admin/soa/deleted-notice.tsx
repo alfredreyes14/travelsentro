@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { restoreReceipt } from "@/actions/receipts";
 import { restoreSoa } from "@/actions/soa";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCan } from "@/components/admin/permissions-provider";
 
 /**
@@ -19,12 +20,15 @@ export function RestoreButton({
   id,
   label,
   size = "sm",
+  iconOnly = false,
 }: {
   kind: "soa" | "receipt";
   id: string;
-  /** e.g. "SOA-000012" or "Receipt 2026-000003", for the toast. */
+  /** e.g. "SOA-26-100012" or "AR-26-100003", for the toast. */
   label: string;
   size?: "sm" | "lg";
+  /** Icon button with a tooltip, for table rows. */
+  iconOnly?: boolean;
 }) {
   const canRestore = useCan("soa", "delete");
   const router = useRouter();
@@ -47,6 +51,28 @@ export function RestoreButton({
     } finally {
       setIsRestoring(false);
     }
+  }
+
+  if (iconOnly) {
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              disabled={isRestoring}
+              onClick={restore}
+            />
+          }
+        >
+          <ArchiveRestoreIcon />
+          <span className="sr-only">Restore</span>
+        </TooltipTrigger>
+        <TooltipContent>{isRestoring ? "Restoring..." : "Restore"}</TooltipContent>
+      </Tooltip>
+    );
   }
 
   return (

@@ -14,6 +14,8 @@ export const E2E_ENV = {
   // every outside service is the fake one.
   VERCEL_ENV: "production",
   CRON_SECRET: "e2e-cron-secret",
+  // On in production only when set; e2e/payment-reminders.spec.ts tests it.
+  PAYMENT_REMINDERS_ENABLED: "true",
   UNSUBSCRIBE_TOKEN_SECRET: "e2e-unsubscribe-secret",
   RESEND_API_KEY: "re_e2e_fake",
   RESEND_BASE_URL: `${MOCK}/resend`,

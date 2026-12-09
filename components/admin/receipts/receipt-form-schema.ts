@@ -9,7 +9,7 @@ import {
 
 /**
  * An Acknowledgement Receipt (AR): one payment received towards one SOA.
- * The receipt no. (<year>-000001) is set by the database on the first
+ * The receipt no. (<2-digit year>-100001, e.g. 26-100001) is set by the database on the first
  * save and never changes, so the date can't move to another year after.
  */
 export const receiptFormSchema = z.object({

@@ -28,7 +28,8 @@ export const STATUS_BADGE: Record<SoaStatus, "default" | "secondary" | "outline"
 
 /**
  * Whether this SOA is a sale. Only Confirmed SOAs count on the sales
- * dashboard; Issued ones are waiting on the client.
+ * dashboard. An SOA becomes Confirmed when an AR is added to it (set by the
+ * database); staff can only cancel it or undo a cancel.
  */
 export function SoaStatusCard({
   soaId,
@@ -50,18 +51,12 @@ export function SoaStatusCard({
   const [isCancelOpen, setIsCancelOpen] = useState(false);
   const [reason, setReason] = useState("");
 
-  async function change(next: SoaStatus, why?: string) {
+  async function change(next: "issued" | "cancelled", why?: string) {
     setBusy(true);
     try {
       const result = await setSoaStatus(soaId, next, why);
       if (result.ok) {
-        toast.success(
-          next === "confirmed"
-            ? "Booking confirmed. It now counts as a sale."
-            : next === "cancelled"
-              ? "Statement cancelled."
-              : "Statement set back to Issued."
-        );
+        toast.success(next === "cancelled" ? "Statement cancelled." : "Cancellation undone.");
         setIsCancelOpen(false);
         router.refresh();
       } else {
@@ -79,7 +74,7 @@ export function SoaStatusCard({
       ? `Counts as a sale.${confirmedLabel ? ` Confirmed ${confirmedLabel}.` : ""}`
       : status === "cancelled"
         ? `Not counted as a sale.${cancelledLabel ? ` Cancelled ${cancelledLabel}.` : ""}${cancelReason ? ` Reason: ${cancelReason}` : ""}`
-        : "Waiting on the client. Confirm it once the client commits to the booking — only confirmed statements count as sales.";
+        : "Waiting on the client. It becomes a confirmed sale once an acknowledgement receipt is added.";
 
   return (
     <Card className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:p-6">
@@ -92,11 +87,6 @@ export function SoaStatusCard({
       </div>
       {canUpdate ? (
         <div className="flex flex-wrap gap-2">
-          {status !== "confirmed" ? (
-            <Button type="button" disabled={busy} onClick={() => change("confirmed")}>
-              Confirm booking
-            </Button>
-          ) : null}
           {status !== "cancelled" ? (
             <Button
               type="button"
@@ -107,9 +97,9 @@ export function SoaStatusCard({
               Cancel
             </Button>
           ) : null}
-          {status !== "issued" ? (
+          {status === "cancelled" ? (
             <Button type="button" variant="ghost" disabled={busy} onClick={() => change("issued")}>
-              Set back to Issued
+              Undo cancel
             </Button>
           ) : null}
         </div>
@@ -121,7 +111,7 @@ export function SoaStatusCard({
             <DialogTitle>Cancel this statement?</DialogTitle>
             <DialogDescription>
               It stops counting as a sale. Payments on it stay recorded and show separately on
-              the dashboard. You can set it back later.
+              the dashboard. You can undo this later.
             </DialogDescription>
           </DialogHeader>
           <Textarea
