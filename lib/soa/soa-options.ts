@@ -8,7 +8,6 @@ import type { Database } from "@/types/database";
 import { logError } from "@/lib/log";
 import { loadActivePaymentOptions } from "@/lib/payment-options/load";
 import type { PaymentOptionForPdf } from "@/lib/payment-options/schema";
-import { parseStoredRules, type PaymentTermOption } from "@/lib/payment-terms/schema";
 
 export type SoaContactOption = {
   id: string;
@@ -76,7 +75,6 @@ export async function loadSoaFormOptions(
   packages: SoaPackageOption[];
   taxes: SoaTaxOption[];
   fees: SoaFeeOption[];
-  paymentTerms: PaymentTermOption[];
   paymentOptions: PaymentOptionForPdf[];
   existingTags: string[];
 }> {
@@ -88,7 +86,6 @@ export async function loadSoaFormOptions(
     packagesResult,
     taxesResult,
     feesResult,
-    termsResult,
     paymentOptions,
   ] = await Promise.all([
     supabase.from("contacts").select("id, name, email, phone, client_type").order("name"),
@@ -115,12 +112,6 @@ export async function loadSoaFormOptions(
       .eq("is_active", true)
       .order("sort_order")
       .order("name"),
-    supabase
-      .from("payment_terms")
-      .select("id, name, terms_text, rules, is_default")
-      .eq("is_active", true)
-      .order("sort_order")
-      .order("name"),
     loadActivePaymentOptions(supabase),
   ]);
 
@@ -130,7 +121,6 @@ export async function loadSoaFormOptions(
   if (packagesResult.error) logError("Failed to load packages", packagesResult.error);
   if (taxesResult.error) logError("Failed to load taxes", taxesResult.error);
   if (feesResult.error) logError("Failed to load fees", feesResult.error);
-  if (termsResult.error) logError("Failed to load payment terms", termsResult.error);
 
   return {
     paymentOptions,
@@ -169,13 +159,6 @@ export async function loadSoaFormOptions(
           ]
         : []
     ),
-    paymentTerms: (termsResult.data ?? []).map((row) => ({
-      id: row.id,
-      name: row.name,
-      termsText: row.terms_text,
-      rules: parseStoredRules(row.rules),
-      isDefault: row.is_default,
-    })),
     vouchers: (vouchersResult.data ?? []).map((row) => ({
       id: row.id,
       title: row.title,

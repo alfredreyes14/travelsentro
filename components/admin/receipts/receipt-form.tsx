@@ -54,6 +54,8 @@ import {
 } from "@/components/ui/combobox";
 import { useCan } from "@/components/admin/permissions-provider";
 import { numberFieldValue } from "@/components/admin/number-field-value";
+import { formatSoaNo } from "@/lib/soa/soa-number";
+import { formatReceiptNo } from "@/lib/receipts/receipt-number";
 
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
@@ -64,7 +66,7 @@ const METHOD_ITEMS = [
 ];
 
 function soaLabel(soa: ReceiptSoaOption): string {
-  const number = soa.originalNo ? `${soa.soaNo} (${soa.originalNo})` : soa.soaNo;
+  const number = soa.originalNo ? `${formatSoaNo(soa.soaNo)} (${soa.originalNo})` : formatSoaNo(soa.soaNo);
   const status = soa.status === "issued" ? "" : ` · ${SOA_STATUS_LABELS[soa.status]}`;
   return `${number} · ${soa.billToName}${status}`;
 }
@@ -147,7 +149,7 @@ export function ReceiptForm({
       if (saved) {
         const result = await updateReceipt(saved.id, values);
         if (result.ok) {
-          toast.success(`Receipt ${saved.receiptNo} saved.`);
+          toast.success(`${formatReceiptNo(saved.receiptNo)} saved.`);
           form.reset(values);
           router.refresh();
         } else {
@@ -156,7 +158,7 @@ export function ReceiptForm({
       } else {
         const result = await createReceipt(values);
         if (result.ok && result.id) {
-          toast.success(`Receipt ${result.receiptNo} created.`);
+          toast.success(`${formatReceiptNo(result.receiptNo)} created.`);
           // Stay disabled while navigating so a second click can't create a duplicate.
           router.push(`/admin/receipts/${result.id}`);
           return;
@@ -221,7 +223,7 @@ export function ReceiptForm({
                   </Combobox>
                   {saved && selected && selected.id !== saved.statementId ? (
                     <FormDescription>
-                      Saving moves this payment to {selected.soaNo}.
+                      Saving moves this payment to {formatSoaNo(selected.soaNo)}.
                     </FormDescription>
                   ) : saved && !readOnly ? (
                     <FormDescription>
@@ -240,11 +242,11 @@ export function ReceiptForm({
                 href={`/admin/soa/${selected.id}`}
                 className="self-start text-sm text-primary underline-offset-4 hover:underline"
               >
-                Open {selected.soaNo}
+                Open {formatSoaNo(selected.soaNo)}
               </Link>
             ) : selected ? (
               <div className="flex flex-col gap-2">
-                <SummaryRow label={`${selected.soaNo} total amount`} value={formatPeso(selected.total)} />
+                <SummaryRow label={`${formatSoaNo(selected.soaNo)} total amount`} value={formatPeso(selected.total)} />
                 <SummaryRow
                   label="Paid on other receipts"
                   value={formatPeso(otherPaid === 0 ? 0 : -otherPaid)}
@@ -259,7 +261,7 @@ export function ReceiptForm({
                   href={`/admin/soa/${selected.id}`}
                   className="self-start px-3 text-sm text-primary underline-offset-4 hover:underline"
                 >
-                  Open {selected.soaNo}
+                  Open {formatSoaNo(selected.soaNo)}
                 </Link>
               </div>
             ) : null}

@@ -6,13 +6,13 @@ import { todayInManila } from "@/components/admin/soa/soa-form-schema";
 import { SITE_URL } from "@/lib/constants";
 import { remainingEmailQuota } from "@/lib/crm/email-quota";
 import { loadActivePaymentOptions } from "@/lib/payment-options/load";
-import { addDays } from "@/lib/payment-terms/schedule";
 import { fetchSoaForPdf } from "@/lib/pdf/soa-pdf";
 import { createServiceClient } from "@/lib/supabase/service";
 import type { Database } from "@/types/database";
 import { logError, logInfo } from "@/lib/log";
 
 import {
+  addDays,
   amountDueNow,
   REMINDER_WINDOWS,
   reminderEmailText,
@@ -20,6 +20,7 @@ import {
   type AutoReminderStep,
 } from "./schedule";
 import { parseInstallments, reminderRecipients, sendPaymentReminderEmail } from "./send";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 /**
  * The daily payment reminder run, called from the daily cron
@@ -219,7 +220,7 @@ export async function runPaymentReminders(): Promise<PaymentReminderRunResult> {
       today,
     });
     const { subject, message } = reminderEmailText({
-      soaNo: soa.original_no ?? `SOA ${soa.soa_no}`,
+      soaNo: soa.original_no ?? formatSoaNo(soa.soa_no),
       dueDate: candidate.next_due_date,
       today,
       amountDue,

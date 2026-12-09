@@ -32,6 +32,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import { formatReceiptNo } from "@/lib/receipts/receipt-number";
 
 /** What the send dialog needs to know about the saved AR. */
 export type ReceiptEmailDefaults = {
@@ -65,7 +66,7 @@ function SendForm({
     try {
       const result = await sendReceiptEmail(receiptId, values);
       if (result.ok) {
-        toast.success(`Receipt ${result.receiptNo} sent to ${values.to}.`);
+        toast.success(`${formatReceiptNo(result.receiptNo)} sent to ${values.to}.`);
         onSent();
         router.refresh();
       } else {
@@ -142,7 +143,7 @@ export function ReceiptSendDialog({
         <DialogHeader>
           <DialogTitle>Email Acknowledgement Receipt</DialogTitle>
           <DialogDescription>
-            Receipt {defaults.receiptNo} for the payment of PHP {formatAmount(defaults.amount)}.
+            {formatReceiptNo(defaults.receiptNo)} for the payment of PHP {formatAmount(defaults.amount)}.
           </DialogDescription>
         </DialogHeader>
         {open ? (

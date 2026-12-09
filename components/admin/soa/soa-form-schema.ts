@@ -222,9 +222,7 @@ export const soaFormSchema = z
     // A fixed amount added after taxes (not taxed). Blank = none.
     serviceCharge: money.min(0, "Can't be negative").optional(),
     installments: z.array(soaInstallmentSchema),
-    // The payment terms picked from Settings (soft link, "" = none) and
-    // their wording as printed on this SOA (copied in; editable here).
-    paymentTermsId: z.string().optional(),
+    // Free-text payment terms printed on this SOA (new lines kept).
     paymentTerms: z.string().max(2000, "Keep it under 2,000 characters").optional(),
     taxes: z.array(soaTaxSchema),
     fees: z.array(soaFeeSchema),
@@ -287,14 +285,10 @@ const emptyBookingValues = {
   pax: undefined,
 };
 
-/**
- * defaultTaxes/defaultFees: those set to "ticked on new SOAs" in settings;
- * defaultTerms: the payment terms set as the default.
- */
+/** defaultTaxes/defaultFees: those set to "ticked on new SOAs" in settings. */
 export function emptySoaValues(
   defaultTaxes: SoaTax[] = [],
-  defaultFees: SoaFee[] = [],
-  defaultTerms?: { id: string; termsText: string }
+  defaultFees: SoaFee[] = []
 ): SoaFormValues {
   return {
     ...emptyBookingValues,
@@ -310,8 +304,7 @@ export function emptySoaValues(
     lineItems: [newSoaLine("inclusion")],
     discounts: [],
     installments: [],
-    paymentTermsId: defaultTerms?.id ?? "",
-    paymentTerms: defaultTerms?.termsText ?? "",
+    paymentTerms: "",
     taxes: defaultTaxes,
     fees: defaultFees,
     remarks: "",

@@ -96,19 +96,19 @@ check(
 );
 
 // ---------------------------------------------------------------- wording
-const before = reminderEmailText({ soaNo: "SOA 26-100012", dueDate: due, today: "2026-12-07", amountDue: 10000, balance: 25000 });
-check("before subject", before.subject, "Payment reminder: SOA 26-100012 is due on December 10, 2026");
-check("before names the amount and date", before.message.startsWith("This is a friendly reminder that your payment of ₱10,000.00 for SOA 26-100012 is due on December 10, 2026."), true);
+const before = reminderEmailText({ soaNo: "SOA-26-100012", dueDate: due, today: "2026-12-07", amountDue: 10000, balance: 25000 });
+check("before subject", before.subject, "Payment reminder: SOA-26-100012 is due on December 10, 2026");
+check("before names the amount and date", before.message.startsWith("This is a friendly reminder that your payment of ₱10,000.00 for SOA-26-100012 is due on December 10, 2026."), true);
 check("shows the remaining balance when it's more", before.message.includes("Your total remaining balance is ₱25,000.00."), true);
 check("says to ignore if already paid", before.message.includes("If you've already paid, please ignore this email"), true);
 
-const today = reminderEmailText({ soaNo: "SOA 26-100012", dueDate: due, today: due, amountDue: 9000, balance: 9000 });
-check("due subject", today.subject, "Payment due today: SOA 26-100012");
+const today = reminderEmailText({ soaNo: "SOA-26-100012", dueDate: due, today: due, amountDue: 9000, balance: 9000 });
+check("due subject", today.subject, "Payment due today: SOA-26-100012");
 check("no balance line when it's the same amount", today.message.includes("remaining balance"), false);
 
-const late = reminderEmailText({ soaNo: "SOA 26-100012", dueDate: due, today: "2026-12-13", amountDue: 9000, balance: 9000 });
-check("after subject", late.subject, "Overdue payment: SOA 26-100012");
-check("after wording", late.message.startsWith("Your payment of ₱9,000.00 for SOA 26-100012 was due on December 10, 2026."), true);
+const late = reminderEmailText({ soaNo: "SOA-26-100012", dueDate: due, today: "2026-12-13", amountDue: 9000, balance: 9000 });
+check("after subject", late.subject, "Overdue payment: SOA-26-100012");
+check("after wording", late.message.startsWith("Your payment of ₱9,000.00 for SOA-26-100012 was due on December 10, 2026."), true);
 
 let allPass = true;
 for (const r of results) {

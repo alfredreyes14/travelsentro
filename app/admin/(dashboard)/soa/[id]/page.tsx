@@ -32,6 +32,8 @@ import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { logError } from "@/lib/log";
+import { formatSoaNo } from "@/lib/soa/soa-number";
+import { formatReceiptNo } from "@/lib/receipts/receipt-number";
 
 export const metadata: Metadata = {
   title: "Edit SOA | TravelSentro Admin",
@@ -163,7 +165,7 @@ export default async function EditSoaPage({
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title={`SOA ${soa.soa_no}`}
+        title={formatSoaNo(soa.soa_no)}
         description={
           kind === "previous"
             ? `Previous SOA${soa.original_no ? ` ${soa.original_no}` : ""} · ${soa.bill_to_name}`
@@ -194,7 +196,7 @@ export default async function EditSoaPage({
         <DeletedNotice
           kind="soa"
           id={soa.id}
-          label={soa.soa_no}
+          label={formatSoaNo(soa.soa_no)}
           deletedLabel={`Deleted ${day(soa.deleted_at)}${
             deleter ? ` by ${deleter.name?.trim() || deleter.email}` : ""
           }`}
@@ -226,7 +228,6 @@ export default async function EditSoaPage({
           vouchers={options.vouchers}
           taxes={options.taxes}
           fees={options.fees}
-          paymentTerms={options.paymentTerms}
           paymentOptions={options.paymentOptions}
           defaultValues={generatedValues!}
         />
@@ -293,7 +294,7 @@ export default async function EditSoaPage({
                   </Badge>
                   <span className="min-w-0 flex-1 truncate">
                     {email.kind === "receipt"
-                      ? `Receipt ${email.receiptNo ?? ""} · `
+                      ? `${formatReceiptNo(email.receiptNo)} · `
                       : email.kind === "reminder"
                         ? "Payment reminder · "
                         : "Statement · "}

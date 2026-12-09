@@ -1254,53 +1254,6 @@ export type Database = {
           },
         ];
       };
-      payment_terms: {
-        Row: {
-          created_at: string;
-          id: string;
-          is_active: boolean;
-          is_default: boolean;
-          name: string;
-          rules: Json;
-          sort_order: number;
-          terms_text: string;
-          updated_at: string;
-          updated_by: string | null;
-        };
-        Insert: {
-          created_at?: string;
-          id?: string;
-          is_active?: boolean;
-          is_default?: boolean;
-          name: string;
-          rules?: Json;
-          sort_order?: number;
-          terms_text: string;
-          updated_at?: string;
-          updated_by?: string | null;
-        };
-        Update: {
-          created_at?: string;
-          id?: string;
-          is_active?: boolean;
-          is_default?: boolean;
-          name?: string;
-          rules?: Json;
-          sort_order?: number;
-          terms_text?: string;
-          updated_at?: string;
-          updated_by?: string | null;
-        };
-        Relationships: [
-          {
-            foreignKeyName: "payment_terms_updated_by_fkey";
-            columns: ["updated_by"];
-            isOneToOne: false;
-            referencedRelation: "profiles";
-            referencedColumns: ["id"];
-          },
-        ];
-      };
       privacy_settings: {
         Row: {
           id: boolean;
@@ -1784,7 +1737,6 @@ export type Database = {
           package_id: string | null;
           pax: number | null;
           payment_terms: string | null;
-          payment_terms_id: string | null;
           quote_id: string | null;
           remarks: string | null;
           reminders_paused: boolean;
@@ -1835,7 +1787,6 @@ export type Database = {
           package_id?: string | null;
           pax?: number | null;
           payment_terms?: string | null;
-          payment_terms_id?: string | null;
           quote_id?: string | null;
           remarks?: string | null;
           reminders_paused?: boolean;
@@ -1886,7 +1837,6 @@ export type Database = {
           package_id?: string | null;
           pax?: number | null;
           payment_terms?: string | null;
-          payment_terms_id?: string | null;
           quote_id?: string | null;
           remarks?: string | null;
           reminders_paused?: boolean;
@@ -1906,13 +1856,6 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
-          {
-            foreignKeyName: "statements_payment_terms_id_fkey";
-            columns: ["payment_terms_id"];
-            isOneToOne: false;
-            referencedRelation: "payment_terms";
-            referencedColumns: ["id"];
-          },
           {
             foreignKeyName: "statements_contact_id_fkey";
             columns: ["contact_id"];

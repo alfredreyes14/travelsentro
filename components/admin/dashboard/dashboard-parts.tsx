@@ -5,6 +5,7 @@ import { ArrowDownRightIcon, ArrowUpRightIcon } from "lucide-react";
 
 import { formatPeso } from "@/lib/soa/totals";
 import { Card } from "@/components/ui/card";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 /** "+12%" vs the previous period; null when there's nothing to compare. */
 export function changePercent(current: number, previous: number): number | null {
@@ -159,7 +160,7 @@ export function SoaLinkList({
               href={`/admin/soa/${row.id}`}
               className="font-medium text-primary underline-offset-4 hover:underline"
             >
-              {row.soaNo}
+              {formatSoaNo(row.soaNo)}
             </Link>
             <span className="tabular-nums">{formatPeso(row.amount)}</span>
           </div>

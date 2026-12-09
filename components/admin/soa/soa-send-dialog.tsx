@@ -28,6 +28,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 function SendForm({
   soaId,
@@ -53,7 +54,7 @@ function SendForm({
     try {
       const result = await sendSoaEmail(soaId, values);
       if (result.ok) {
-        toast.success(`${defaults.soaNo} sent to ${values.to}.`);
+        toast.success(`${formatSoaNo(defaults.soaNo)} sent to ${values.to}.`);
         onSent();
         router.refresh();
       } else {
@@ -137,7 +138,7 @@ export function SoaSendDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Email {defaults.soaNo}</DialogTitle>
+          <DialogTitle>Email {formatSoaNo(defaults.soaNo)}</DialogTitle>
           <DialogDescription>Sends the SOA as an attachment.</DialogDescription>
         </DialogHeader>
         {open ? (

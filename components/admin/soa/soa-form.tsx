@@ -20,7 +20,7 @@ import {
   SoaInstallmentsFields,
   SoaLineItemsFields,
   SoaPaymentsProvider,
-  SoaPaymentTermsFields,
+  SoaPaymentTermsField,
   SoaServiceChargeField,
   SoaSummary,
   SoaTaxesFields,
@@ -30,7 +30,6 @@ import type { LinkableReceipt } from "@/lib/receipts/receipt-options";
 import { useSoaQuotePrefill } from "./soa-quote-prefill";
 import { SoaPosterImportCard } from "./soa-poster-import";
 import type { PaymentOptionForPdf } from "@/lib/payment-options/schema";
-import type { PaymentTermOption } from "@/lib/payment-terms/schema";
 import {
   SoaActionBar,
   SoaBillToFields,
@@ -68,7 +67,6 @@ export function SoaForm({
   packages,
   taxes,
   fees,
-  paymentTerms,
   existingTags,
   canCreateContact,
   emailDefaults,
@@ -85,8 +83,6 @@ export function SoaForm({
   packages: SoaPackageOption[];
   taxes: SoaTaxOption[];
   fees: SoaFeeOption[];
-  /** Active terms from Settings → Variables → Payment Terms. */
-  paymentTerms: PaymentTermOption[];
   existingTags: string[];
   canCreateContact: boolean;
   emailDefaults?: SoaEmailDefaults;
@@ -259,9 +255,9 @@ export function SoaForm({
 
             <SoaSection
               title="Payment terms"
-              description="From Settings → Variables → Payment Terms. The wording prints on the SOA under the payment schedule, and the terms can fill in the schedule for you."
+              description="Printed on the SOA under the payment schedule, one line per line. Leave blank to print none."
             >
-              <SoaPaymentTermsFields terms={paymentTerms} />
+              <SoaPaymentTermsField />
             </SoaSection>
 
             <SoaSection

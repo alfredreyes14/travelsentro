@@ -50,6 +50,7 @@ import {
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCan } from "@/components/admin/permissions-provider";
+import { formatSoaNo } from "@/lib/soa/soa-number";
 
 export type SoaListItem = {
   id: string;
@@ -130,7 +131,7 @@ export function SoaTable({ statements }: { statements: SoaListItem[] }) {
     setIsDeleting(true);
     try {
       const result = await deleteSoa(pendingDelete.id);
-      if (result.ok) toast.success(`${pendingDelete.soaNo} deleted. It can be restored from Deleted.`);
+      if (result.ok) toast.success(`${formatSoaNo(pendingDelete.soaNo)} deleted. It can be restored from Deleted.`);
       else toast.error(result.error);
     } catch {
       toast.error("Something went wrong deleting that statement. Please try again.");
@@ -211,7 +212,7 @@ export function SoaTable({ statements }: { statements: SoaListItem[] }) {
             >
               <TableCell>
                 <div className="flex flex-col gap-1">
-                  <span className="font-mono whitespace-nowrap">{soa.soaNo}</span>
+                  <span className="font-mono whitespace-nowrap">{formatSoaNo(soa.soaNo)}</span>
                   <span className="flex flex-wrap items-center gap-1">
                     <Badge variant={STATUS_BADGE[soa.status]}>{SOA_STATUS_LABELS[soa.status]}</Badge>
                     {soa.kind === "previous" ? <Badge variant="outline">Previous</Badge> : null}
@@ -319,7 +320,7 @@ export function SoaTable({ statements }: { statements: SoaListItem[] }) {
                     <TooltipContent>Download PDF</TooltipContent>
                   </Tooltip>
                   {soa.deletedAt ? (
-                    <RestoreButton kind="soa" id={soa.id} label={soa.soaNo} iconOnly />
+                    <RestoreButton kind="soa" id={soa.id} label={formatSoaNo(soa.soaNo)} iconOnly />
                   ) : canDelete ? (
                     <Tooltip>
                       <TooltipTrigger
@@ -400,7 +401,7 @@ export function SoaTable({ statements }: { statements: SoaListItem[] }) {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete {pendingDelete?.soaNo}?</AlertDialogTitle>
+            <AlertDialogTitle>Delete {pendingDelete ? formatSoaNo(pendingDelete.soaNo) : ""}?</AlertDialogTitle>
             <AlertDialogDescription>
               The statement for {pendingDelete?.billToName} is moved to Deleted: it is hidden
               from the lists and the sales dashboard but kept on record, with its number, file

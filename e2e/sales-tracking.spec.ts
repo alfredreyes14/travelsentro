@@ -11,6 +11,8 @@ import {
   setUpTwoStep,
   unique,
 } from "./helpers";
+import { formatSoaNo } from "../lib/soa/soa-number";
+import { formatReceiptNo } from "../lib/receipts/receipt-number";
 
 /** YYYY-MM-DD in Manila, `offset` days from today. */
 function manilaDay(offset = 0): string {
@@ -89,7 +91,7 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   // --- A GCash downpayment, as a receipt for this SOA ----------------------------
   await page.getByRole("button", { name: "New receipt for this SOA" }).click();
   await page.waitForURL(/\/admin\/receipts\/new\?soa=/);
-  await expect(page.getByText(`${soa!.soa_no} total amount`)).toBeVisible();
+  await expect(page.getByText(`${formatSoaNo(soa!.soa_no)} total amount`)).toBeVisible();
   await page.getByLabel("Amount").fill("5000");
   await page.getByRole("combobox", { name: "Method" }).click();
   await page.getByRole("option", { name: "GCash" }).click();
@@ -119,12 +121,12 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("To").fill("customer@example.com");
   await dialog.getByRole("button", { name: "Send receipt" }).click();
-  await expect(page.getByText(`Receipt ${receipt!.receipt_no} sent to customer@example.com.`)).toBeVisible();
+  await expect(page.getByText(`${formatReceiptNo(receipt!.receipt_no)} sent to customer@example.com.`)).toBeVisible();
 
   const sent = (await mockRequests()).filter((r) => r.path === "/resend/emails");
   const receiptEmail = sent.at(-1)?.body as { subject: string; attachments: Array<{ filename: string }> };
   expect(receiptEmail.subject).toBe(`Acknowledgement Receipt ${receipt!.receipt_no} – TravelSentro`);
-  expect(receiptEmail.attachments[0].filename).toBe(`AR-${receipt!.receipt_no}.pdf`);
+  expect(receiptEmail.attachments[0].filename).toBe(`${formatReceiptNo(receipt!.receipt_no)}.pdf`);
 
   // The SOA lists it as its payment.
   await page.goto(`/admin/soa/${soa!.id}`);
@@ -136,7 +138,7 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   await page.goto("/admin/dashboard");
   await expect(page.getByRole("heading", { name: "Sales Dashboard" })).toBeVisible();
   const departures = page.locator("[data-slot='card']").filter({ hasText: "Departing in the next 30 days" });
-  await expect(departures.getByRole("link", { name: soa!.soa_no })).toBeVisible();
+  await expect(departures.getByRole("link", { name: formatSoaNo(soa!.soa_no) })).toBeVisible();
 
   // Cancelling takes it off the dashboard's sales.
   await page.goto(`/admin/soa/${soa!.id}`);
@@ -145,7 +147,7 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   await expect(page.getByText("Statement cancelled.")).toBeVisible();
   await page.goto("/admin/dashboard");
   await expect(
-    page.locator("[data-slot='card']").filter({ hasText: "Departing in the next 30 days" }).getByRole("link", { name: soa!.soa_no })
+    page.locator("[data-slot='card']").filter({ hasText: "Departing in the next 30 days" }).getByRole("link", { name: formatSoaNo(soa!.soa_no) })
   ).toHaveCount(0);
 
   // Undoing the cancel lands back on Confirmed: it still has its receipt.
