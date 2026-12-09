@@ -113,8 +113,7 @@ export const ADMIN_NAV: NavSection[] = [
         ],
       },
       { href: "/admin/payment-options", label: "Payment Options", icon: LandmarkIcon, show: (p) => isAdmin(p) },
-      // Activity, Follow-up and Meta Lead Sync logs, one tab each. Staff with
-      // Leads View reach the Meta Lead Sync tab from the Leads page.
+      // Activity, Follow-up and Meta Lead Sync logs, one tab each.
       { href: "/admin/logs", label: "Logs", icon: HistoryIcon, show: (p) => isAdmin(p) },
       { href: "/admin/data-cleanup", label: "Data Clean-up", icon: BrushCleaningIcon, show: (p) => isAdmin(p) },
     ],

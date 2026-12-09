@@ -206,7 +206,7 @@ export function MetaLeadSyncLog({
           every 15 minutes (shown only when it finds new leads or fails). PARTIAL means some leads
           were saved and some failed.
         </p>
-        {canSync ? <MetaLeadSyncButton enabled={syncEnabled} /> : null}
+        {canSync ? <MetaLeadSyncButton enabled={syncEnabled} canViewLog /> : null}
       </div>
 
       {loadError ? (

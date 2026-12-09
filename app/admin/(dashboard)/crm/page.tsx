@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { requireModuleOrRedirect } from "@/lib/auth/dal";
-import { can } from "@/lib/auth/permissions";
+import { can, isAdmin } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { CrmContactsView } from "@/components/admin/crm-contacts-view";
 import type { AdminContactListItem } from "@/components/admin/crm-table";
@@ -170,6 +170,7 @@ export default async function AdminCrmPage({
       contacts={items}
       initialType={isClientType(type) ? type : "b2c"}
       canCreate={can(profile, "leads", "create")}
+      canViewLogs={isAdmin(profile)}
       todoSlot={todo}
       metaLeadSyncEnabled={isMetaLeadSyncEnabled()}
     />

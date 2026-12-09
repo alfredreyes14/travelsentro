@@ -65,6 +65,7 @@ export function CrmContactsView({
   contacts,
   initialType,
   canCreate,
+  canViewLogs,
   metaLeadSyncEnabled,
   todoSlot,
 }: {
@@ -72,6 +73,8 @@ export function CrmContactsView({
   initialType: ClientType;
   /** Leads Create: "Add Lead" and the Meta sync button. */
   canCreate: boolean;
+  /** Admins only: the "Sync log" link to the Logs page. */
+  canViewLogs: boolean;
   /** Production only; see lib/meta-leads/run-sync.ts. */
   metaLeadSyncEnabled: boolean;
   /** The Messenger to-do panel (components/admin/messenger-todo.tsx). */
@@ -178,14 +181,16 @@ export function CrmContactsView({
           Leads
         </h1>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="ghost"
-            nativeButton={false}
-            render={<Link href="/admin/logs?tab=meta-sync" />}
-          >
-            <HistoryIcon className="size-4" />
-            Sync log
-          </Button>
+          {canViewLogs ? (
+            <Button
+              variant="ghost"
+              nativeButton={false}
+              render={<Link href="/admin/logs?tab=meta-sync" />}
+            >
+              <HistoryIcon className="size-4" />
+              Sync log
+            </Button>
+          ) : null}
           {/* A real link styled as a button (Button render={<Link>} is announced as a button). */}
           <Link href="/admin/crm/messenger" className={buttonVariants({ variant: "ghost" })}>
             <MessageCircleIcon className="size-4" />
@@ -193,7 +198,7 @@ export function CrmContactsView({
           </Link>
           {canCreate ? (
             <>
-              <MetaLeadSyncButton enabled={metaLeadSyncEnabled} />
+              <MetaLeadSyncButton enabled={metaLeadSyncEnabled} canViewLog={canViewLogs} />
               <Button onClick={() => setIsAddOpen(true)}>
                 <PlusIcon className="size-4" />
                 Add Lead

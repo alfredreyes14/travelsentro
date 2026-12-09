@@ -22,8 +22,7 @@ function toStatus(status: string, startedAt: string, now: number): SyncRunStatus
 
 /**
  * The Logs page's Meta Lead Sync tab: nightly cron, 15-minute check, "Sync
- * Meta leads" button. Read access matches the Leads page (Leads View),
- * checked by the Logs page.
+ * Meta leads" button. Admins only (checked by the Logs page).
  */
 export async function MetaSyncLogView({ profile }: { profile: Profile }) {
   const supabase = await createClient();

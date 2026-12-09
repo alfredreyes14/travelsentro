@@ -13,13 +13,19 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
  * Pulls the last few days of Meta lead ad leads into the CRM now, instead of
  * waiting for the nightly sync. Disabled (with a tooltip) outside production.
  */
-export function MetaLeadSyncButton({ enabled }: { enabled: boolean }) {
+export function MetaLeadSyncButton({
+  enabled,
+  canViewLog,
+}: {
+  enabled: boolean;
+  /** Admins only: the result toast links to the Logs page. */
+  canViewLog: boolean;
+}) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const logAction = {
-    label: "View log",
-    onClick: () => router.push("/admin/logs?tab=meta-sync"),
-  };
+  const logAction = canViewLog
+    ? { label: "View log", onClick: () => router.push("/admin/logs?tab=meta-sync") }
+    : undefined;
 
   function handleClick() {
     startTransition(async () => {

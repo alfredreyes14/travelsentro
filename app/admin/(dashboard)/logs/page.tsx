@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 
-import { getProfile } from "@/lib/auth/dal";
+import { requireAdminOrRedirect } from "@/lib/auth/dal";
 import { PageHeader } from "@/components/admin/page-header";
 import { ActivityLogView } from "@/components/admin/logs/activity-log-view";
 import { FollowUpLogView } from "@/components/admin/logs/follow-up-log-view";
@@ -10,7 +9,6 @@ import { MetaSyncLogView } from "@/components/admin/logs/meta-sync-log-view";
 import {
   LOG_TABS,
   LOG_TAB_LABELS,
-  canViewLogTab,
   isLogTab,
   logsHref,
 } from "@/lib/logs/tabs";
@@ -32,27 +30,21 @@ function first(value: string | string[] | undefined): string | undefined {
 
 /**
  * Every admin log in one place: the Activity Log, the Follow-up Log and the
- * Meta Lead Sync Log, one tab each. A tab shows only to accounts that could
- * open that log before (admins for Activity and Follow-ups, Leads View for
- * Meta Lead Sync); RLS enforces the same rules on the data.
+ * Meta Lead Sync Log, one tab each. Admins only.
  */
 export default async function LogsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const profile = await getProfile();
+  const profile = await requireAdminOrRedirect();
   const params = await searchParams;
 
-  const tabs = LOG_TABS.filter((tab) => canViewLogTab(profile, tab));
-  if (tabs.length === 0) redirect("/admin/forbidden");
-
   const requested = first(params.tab);
-  const tab = isLogTab(requested) ? requested : tabs[0];
-  if (!tabs.includes(tab)) redirect("/admin/forbidden");
+  const tab = isLogTab(requested) ? requested : LOG_TABS[0];
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Logs" description="Activity, follow-ups and Meta lead syncs, in one place." />
 
       <nav aria-label="Logs" className="flex flex-wrap gap-1 border-b">
-        {tabs.map((t) => (
+        {LOG_TABS.map((t) => (
           <Link
             key={t}
             href={logsHref(t)}
