@@ -231,7 +231,12 @@ test("receipt numbers start with the year, count up, and restart each year", asy
 
 test("an AR moves only between SOAs for the same customer, and every move is logged", async ({ page }) => {
   const customer = await seedLead({ name: unique("AR Link"), inquiry: false });
-  const otherCustomer = await seedLead({ name: customer.name, email: null, inquiry: false });
+  // Same name, own email (a contact needs an email, phone or Messenger).
+  const otherCustomer = await seedLead({
+    name: customer.name,
+    email: `${unique("other").replace(" ", ".")}@example.com`,
+    inquiry: false,
+  });
   const from = await addSoa({ name: customer.name, total: 10000, contactId: customer.id });
   const to = await addSoa({ name: customer.name, total: 20000, contactId: customer.id });
   // Same name, but another customer in the CRM.
