@@ -10,4 +10,4 @@ Several sessions add migrations in parallel, so migration dates collide unless g
 
 - Create every migration with `npm run migration:new -- <snake_case_name>`; it dates the file after both now and the newest migration on `origin/staging`.
 - After merging staging into your branch, and again right before pushing or opening a PR, run `npm run migration:redate` and commit any renames.
-- CI (`supabase-migrations.yml`) blocks duplicate or out-of-order dates; `npm run migration:check` runs the same check locally.
+- CI (`supabase-migrations.yml`) blocks duplicate dates, and its dry run blocks dates older than what the database has applied. `npm run migration:check` checks your branch against `origin/staging`.

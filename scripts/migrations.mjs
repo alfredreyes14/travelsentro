@@ -5,8 +5,9 @@
 //   node scripts/migrations.mjs new <name>   create an empty migration, dated now
 //   node scripts/migrations.mjs redate       re-date this branch's new migrations
 //                                            so they sort after the base branch's
-//   node scripts/migrations.mjs check        exit 1 on a duplicate or out-of-order
-//                                            migration (run in CI)
+//   node scripts/migrations.mjs check        exit 1 on a duplicate date (CI runs this),
+//                                            or with --base, also on a new migration
+//                                            dated before the base's newest
 //
 // Options:
 //   --base <ref>   git ref to compare against (default: origin/staging).

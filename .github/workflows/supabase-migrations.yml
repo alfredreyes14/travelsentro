@@ -28,9 +28,9 @@ permissions:
   contents: read
 
 jobs:
-  # Blocks duplicate or out-of-order migration dates (see scripts/migrations.mjs).
-  # PRs compare against the target branch; pushes compare against the commit
-  # before the push, so a direct push to staging is checked before db push runs.
+  # Blocks duplicate migration dates, which `db push` would silently skip.
+  # Out-of-order dates are blocked by the dry run below, which compares against
+  # what the database has actually applied (the branch can be ahead of it).
   check:
     runs-on: ubuntu-latest
     steps:
@@ -40,20 +40,8 @@ jobs:
         with:
           node-version: 22
 
-      - name: Check migration dates
-        env:
-          BASE_BRANCH: ${{ github.base_ref }}
-          BEFORE_SHA: ${{ github.event.before }}
-        run: |
-          if [ -n "$BASE_BRANCH" ]; then
-            git fetch --quiet --depth=1 origin "$BASE_BRANCH"
-            node scripts/migrations.mjs check --base FETCH_HEAD
-          elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
-            git fetch --quiet --depth=1 origin "$BEFORE_SHA"
-            node scripts/migrations.mjs check --base FETCH_HEAD
-          else
-            node scripts/migrations.mjs check
-          fi
+      - name: Check for duplicate migration dates
+        run: node scripts/migrations.mjs check
 
   migrate:
     needs: check
