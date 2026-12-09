@@ -426,7 +426,7 @@ const DISCOUNT_TYPE_ITEMS = [
 ];
 
 function voucherOptionLabel(voucher: SoaVoucherOption): string {
-  return `${voucher.title} – ${voucher.valueLabel}${voucher.code ? ` (${voucher.code})` : ""}`;
+  return `${voucher.voucherNo} · ${voucher.title} – ${voucher.valueLabel}${voucher.code ? ` (${voucher.code})` : ""}`;
 }
 
 export function SoaDiscountsFields({
@@ -486,7 +486,8 @@ export function SoaDiscountsFields({
                     form.setValue(`discounts.${index}.voucherId`, voucher?.id ?? "", opts);
                     if (voucher) {
                       form.setValue(`discounts.${index}.label`, voucher.title, opts);
-                      form.setValue(`discounts.${index}.voucherCode`, voucher.code ?? "", opts);
+                      // A partner's own code if it has one, else our voucher no.
+                      form.setValue(`discounts.${index}.voucherCode`, voucher.code || voucher.voucherNo, opts);
                     }
                   }}
                   itemToStringLabel={voucherOptionLabel}

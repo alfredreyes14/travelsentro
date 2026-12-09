@@ -2067,6 +2067,47 @@ export type Database = {
         };
         Relationships: [];
       };
+      voucher_emails: {
+        Row: {
+          created_at: string;
+          id: string;
+          provider_message_id: string | null;
+          sent_by_name: string | null;
+          sent_to: string;
+          status: string;
+          subject: string;
+          voucher_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          provider_message_id?: string | null;
+          sent_by_name?: string | null;
+          sent_to: string;
+          status: string;
+          subject: string;
+          voucher_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          provider_message_id?: string | null;
+          sent_by_name?: string | null;
+          sent_to?: string;
+          status?: string;
+          subject?: string;
+          voucher_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "voucher_emails_voucher_id_fkey";
+            columns: ["voucher_id"];
+            isOneToOne: false;
+            referencedRelation: "vouchers";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       voucher_partners: {
         Row: {
           created_at: string;
@@ -2130,8 +2171,54 @@ export type Database = {
         };
         Relationships: [];
       };
+      voucher_templates: {
+        Row: {
+          content_type: string;
+          created_at: string;
+          created_by_name: string | null;
+          fields: Json;
+          id: string;
+          image_height: number;
+          image_width: number;
+          is_archived: boolean;
+          name: string;
+          storage_key: string;
+          updated_at: string;
+          width_mm: number;
+        };
+        Insert: {
+          content_type: string;
+          created_at?: string;
+          created_by_name?: string | null;
+          fields?: Json;
+          id?: string;
+          image_height: number;
+          image_width: number;
+          is_archived?: boolean;
+          name: string;
+          storage_key: string;
+          updated_at?: string;
+          width_mm: number;
+        };
+        Update: {
+          content_type?: string;
+          created_at?: string;
+          created_by_name?: string | null;
+          fields?: Json;
+          id?: string;
+          image_height?: number;
+          image_width?: number;
+          is_archived?: boolean;
+          name?: string;
+          storage_key?: string;
+          updated_at?: string;
+          width_mm?: number;
+        };
+        Relationships: [];
+      };
       vouchers: {
         Row: {
+          batch_id: string | null;
           code: string | null;
           contact_id: string | null;
           created_at: string;
@@ -2141,11 +2228,14 @@ export type Database = {
           partner_id: string | null;
           redeemed_at: string | null;
           status: string;
+          template_id: string | null;
           title: string;
           type: string;
           value_label: string;
+          voucher_no: string;
         };
         Insert: {
+          batch_id?: string | null;
           code?: string | null;
           contact_id?: string | null;
           created_at?: string;
@@ -2155,11 +2245,14 @@ export type Database = {
           partner_id?: string | null;
           redeemed_at?: string | null;
           status?: string;
+          template_id?: string | null;
           title: string;
           type: string;
           value_label: string;
+          voucher_no?: string;
         };
         Update: {
+          batch_id?: string | null;
           code?: string | null;
           contact_id?: string | null;
           created_at?: string;
@@ -2169,9 +2262,11 @@ export type Database = {
           partner_id?: string | null;
           redeemed_at?: string | null;
           status?: string;
+          template_id?: string | null;
           title?: string;
           type?: string;
           value_label?: string;
+          voucher_no?: string;
         };
         Relationships: [
           {
@@ -2186,6 +2281,13 @@ export type Database = {
             columns: ["partner_id"];
             isOneToOne: false;
             referencedRelation: "voucher_partners";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "vouchers_template_id_fkey";
+            columns: ["template_id"];
+            isOneToOne: false;
+            referencedRelation: "voucher_templates";
             referencedColumns: ["id"];
           },
         ];
