@@ -28,6 +28,13 @@ export const REMINDER_WINDOWS: Record<AutoReminderStep, readonly [number, number
 };
 
 /** Whole calendar days from `from` to `to` (both YYYY-MM-DD). */
+/** YYYY-MM-DD plus (or minus) whole days, in calendar days. */
+export function addDays(isoDate: string, days: number): string {
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
 export function daysBetween(from: string, to: string): number {
   const a = Date.parse(`${from}T00:00:00Z`);
   const b = Date.parse(`${to}T00:00:00Z`);

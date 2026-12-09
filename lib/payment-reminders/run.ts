@@ -6,13 +6,13 @@ import { todayInManila } from "@/components/admin/soa/soa-form-schema";
 import { SITE_URL } from "@/lib/constants";
 import { remainingEmailQuota } from "@/lib/crm/email-quota";
 import { loadActivePaymentOptions } from "@/lib/payment-options/load";
-import { addDays } from "@/lib/payment-terms/schedule";
 import { fetchSoaForPdf } from "@/lib/pdf/soa-pdf";
 import { createServiceClient } from "@/lib/supabase/service";
 import type { Database } from "@/types/database";
 import { logError, logInfo } from "@/lib/log";
 
 import {
+  addDays,
   amountDueNow,
   REMINDER_WINDOWS,
   reminderEmailText,
