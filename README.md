@@ -87,7 +87,7 @@ New → Inquiry → Quotation → Confirmation / Lost.
   These count toward the 4; after the 4th, extra angles take turns.
   Staff can follow up B2B contacts too (New/Contacted → Follow-up, a tap →
   Discovery); there's no automation for B2B.
-- **Automatic:** daily cron at 01:07 UTC (9:07 AM Manila), B2C only, emails
+- **Automatic:** daily cron at 02:00 UTC (10:00 AM Manila), B2C only, emails
   only. On the first run, leads already waiting at New/Quotation are emailed
   only if they came in during the 3 weeks before launch
   (`FOLLOW_UP_BACKLOG_DAYS`, default 21); after that, every lead that reaches

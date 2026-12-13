@@ -15,8 +15,8 @@ import { logError } from "@/lib/log";
 import { createServiceClient } from "@/lib/supabase/service";
 
 /**
- * Daily customer emails, run by Vercel Cron (vercel.json: 01:07 UTC =
- * 9:07 AM Asia/Manila, so they arrive in business hours). Uses the same
+ * Daily customer emails, run by Vercel Cron (vercel.json: 02:00 UTC =
+ * 10:00 AM Asia/Manila, so they arrive in business hours). Uses the same
  * CRON_SECRET as the Meta lead sync.
  *
  * 1. SOA payment reminders (lib/payment-reminders/run.ts) go first, so they

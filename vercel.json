@@ -8,7 +8,7 @@
     },
     {
       "path": "/api/cron/follow-ups",
-      "schedule": "7 1 * * *"
+      "schedule": "0 2 * * *"
     },
     {
       "path": "/api/cron/messenger-sync",

@@ -348,7 +348,7 @@ async function RunsView({ supabase, filters }: { supabase: Supabase; filters: Fi
   return (
     <>
       <p className="text-sm text-muted-foreground">
-        The automatic run happens once a day at about 9:07 AM (Manila time), on the live site only. A
+        The automatic run happens once a day at about 10:00 AM (Manila time), on the live site only. A
         missing day means it didn&apos;t run. Runs are deleted after {RUN_LOG_RETENTION_DAYS} days.
       </p>
 
