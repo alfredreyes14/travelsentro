@@ -195,7 +195,7 @@ test("a line with errors can be removed, or switched to no price", async ({ page
   await removeStatement(billTo);
 });
 
-test("installments must add up to the total", async ({ page }) => {
+test("installments must cover the total", async ({ page }) => {
   const billTo = unique("SOA installments E2E");
   const customer = await addCustomer();
   await open(page, "/admin/soa/new");
@@ -210,7 +210,7 @@ test("installments must add up to the total", async ({ page }) => {
   await expect(amount).toHaveValue("1000");
   await amount.fill("600");
   await saveExpectingErrors(page, "Create Statement");
-  await expect(page.getByText("The payment schedule must add up to the total amount.")).toBeVisible();
+  await expect(page.getByText("The payment schedule must cover the balance.")).toBeVisible();
 
   await page.getByRole("button", { name: "Add installment" }).click();
   await expect(page.locator('input[name="installments.1.amount"]')).toHaveValue("400");
@@ -219,6 +219,47 @@ test("installments must add up to the total", async ({ page }) => {
   const soa = await statement(billTo);
   expect((soa.installments as Array<{ amount: number }>).map((i) => i.amount)).toEqual([600, 400]);
   await removeStatement(billTo);
+});
+
+test("with an AR already paid, a schedule only has to cover the balance", async ({ page }) => {
+  const billTo = unique("SOA balance schedule E2E");
+  const customer = await addCustomer();
+  await open(page, "/admin/soa/new");
+  await pickCustomer(page, customer.name);
+  await page.getByLabel("Bill to", { exact: true }).fill(billTo);
+  await page.locator('input[name="lineItems.0.description"]').fill("Adult");
+  await page.locator('input[name="lineItems.0.unitPrice"]').fill("1000");
+  await createAndWait(page);
+
+  const soa = await statement(billTo);
+  const { error } = await db()
+    .from("receipts")
+    .insert({ statement_id: soa.id, receipt_date: "2026-11-01", amount: 400 });
+  if (error) throw error;
+
+  try {
+    await open(page, `/admin/soa/${soa.id}`);
+    await page.getByRole("button", { name: "Add installment" }).click();
+    // A new installment starts at the remaining balance, not the total.
+    const amount = page.locator('input[name="installments.0.amount"]');
+    await expect(amount).toHaveValue("600");
+    await page.locator('input[name="installments.0.dueDate"]').fill("2027-03-01");
+    // The AR covers what was paid before the schedule, not this installment.
+    await expect(page.getByText("Unpaid", { exact: true })).toBeVisible();
+    await press(page, "Save Changes");
+    await expect(page.getByText("Statement saved.")).toBeVisible();
+
+    const { data: saved } = await db()
+      .from("statements")
+      .select("installments, next_due_date")
+      .eq("id", soa.id)
+      .single();
+    expect((saved?.installments as Array<{ amount: number }>).map((i) => i.amount)).toEqual([600]);
+    expect(saved?.next_due_date).toBe("2027-03-01");
+  } finally {
+    await db().from("receipts").delete().eq("statement_id", soa.id);
+    await removeStatement(billTo);
+  }
 });
 
 test("a per-pax fee needs the pax, and is charged per pax", async ({ page }) => {

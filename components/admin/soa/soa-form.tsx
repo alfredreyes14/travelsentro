@@ -1,15 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 
 import { createSoa, updateSoa } from "@/actions/soa";
+import { sumCents } from "@/lib/soa/totals";
 import {
   emptySoaValues,
-  soaFormSchema,
+  soaFormSchemaFor,
   todayInManila,
   type SoaFormValues,
   type SoaPayment,
@@ -99,8 +100,16 @@ export function SoaForm({
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // The payment schedule only has to cover what the ARs haven't paid. The
+  // resolver reads the latest amount, so linking an AR updates the rule.
+  const totalPaid = sumCents(payments.map((p) => p.amount)) / 100;
+  const resolver = useMemo(() => zodResolver(soaFormSchemaFor(totalPaid)), [totalPaid]);
+  const resolverRef = useRef(resolver);
+  useEffect(() => {
+    resolverRef.current = resolver;
+  }, [resolver]);
   const form = useForm<SoaFormValues>({
-    resolver: zodResolver(soaFormSchema),
+    resolver: (values, context, options) => resolverRef.current(values, context, options),
     defaultValues: defaultValues ?? emptySoaValues(),
   });
 
@@ -262,7 +271,7 @@ export function SoaForm({
 
             <SoaSection
               title="Payment schedule (optional)"
-              description="Split the total into dated payments. Receipts are applied to the earliest unpaid installment first."
+              description="Split the balance into dated payments. Receipts are applied to the earliest unpaid installment first."
             >
               <SoaInstallmentsFields onRequestRemove={requestRemove} defaultDate={todayInManila} />
             </SoaSection>

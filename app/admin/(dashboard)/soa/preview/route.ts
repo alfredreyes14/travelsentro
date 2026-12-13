@@ -2,7 +2,8 @@ import { z } from "zod";
 
 import { getProfile } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
-import { soaFormSchema } from "@/components/admin/soa/soa-form-schema";
+import { soaFormSchemaFor } from "@/components/admin/soa/soa-form-schema";
+import { sumCents } from "@/lib/soa/totals";
 import { fetchSoaForPdf, renderSoaPdf } from "@/lib/pdf/soa-pdf";
 import { loadActivePaymentOptions } from "@/lib/payment-options/load";
 import { createClient } from "@/lib/supabase/server";
@@ -30,7 +31,14 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "Invalid request" }, { status: 400 });
   }
-  const parsed = soaFormSchema.safeParse(body.values);
+  const supabase = await createClient();
+  const saved = body.soaId ? await fetchSoaForPdf(supabase, body.soaId) : null;
+  if (body.soaId && !saved) {
+    return Response.json({ error: "That statement no longer exists." }, { status: 404 });
+  }
+  // The schedule is checked against what the SOA's ARs already paid.
+  const totalPaid = sumCents((saved?.payments ?? []).map((p) => p.amount)) / 100;
+  const parsed = soaFormSchemaFor(totalPaid).safeParse(body.values);
   if (!parsed.success) {
     return Response.json(
       { error: "Some fields are invalid. Please fix them and try again." },
@@ -39,17 +47,12 @@ export async function POST(request: Request) {
   }
   const values = parsed.data;
 
-  const supabase = await createClient();
-  const [saved, quote, paymentOptions] = await Promise.all([
-    body.soaId ? fetchSoaForPdf(supabase, body.soaId) : Promise.resolve(null),
+  const [quote, paymentOptions] = await Promise.all([
     values.quoteId && z.uuid().safeParse(values.quoteId).success
       ? supabase.from("quotes").select("quote_no").eq("id", values.quoteId).maybeSingle()
       : Promise.resolve(null),
     loadActivePaymentOptions(supabase),
   ]);
-  if (body.soaId && !saved) {
-    return Response.json({ error: "That statement no longer exists." }, { status: 404 });
-  }
 
   // Same logo as the public site header.
   const logoSrc = new URL("/logo.png", request.url).toString();

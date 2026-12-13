@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/lib/action-result";
 import {
   previousSoaFormSchema,
-  soaFormSchema,
+  soaFormSchemaFor,
   type PreviousSoaFormValues,
   FEE_TYPES,
   type SoaFee,
@@ -294,14 +294,16 @@ async function resolveFees(
 
 /**
  * Validates the form, swaps in the trusted taxes and fees, and validates
- * again -- installments must still add up to the total with the real rates.
+ * again -- the payment schedule must still cover the balance with the real
+ * rates. totalPaid is what the SOA's ARs add up to (0 for a new SOA).
  */
 async function prepareSoaValues(
   supabase: Supabase,
   values: SoaFormValues,
-  saved: { taxes: SoaTax[]; fees: SoaFee[] }
+  saved: { taxes: SoaTax[]; fees: SoaFee[]; totalPaid: number }
 ): Promise<{ ok: true; values: SoaFormValues } | { ok: false; error: string }> {
-  const parsed = soaFormSchema.safeParse(values);
+  const schema = soaFormSchemaFor(saved.totalPaid);
+  const parsed = schema.safeParse(values);
   if (!parsed.success) return { ok: false, error: INVALID_MESSAGE };
 
   const resolvedTaxes = await resolveTaxes(supabase, parsed.data.taxes, saved.taxes);
@@ -309,7 +311,7 @@ async function prepareSoaValues(
   const resolvedFees = await resolveFees(supabase, parsed.data.fees, saved.fees);
   if (!resolvedFees.ok) return resolvedFees;
 
-  const reparsed = soaFormSchema.safeParse({
+  const reparsed = schema.safeParse({
     ...parsed.data,
     taxes: resolvedTaxes.taxes,
     fees: resolvedFees.fees,
@@ -339,7 +341,7 @@ export async function createSoa(
   await requireModule("soa", "create");
 
   const supabase = await createClient();
-  const prepared = await prepareSoaValues(supabase, values, { taxes: [], fees: [] });
+  const prepared = await prepareSoaValues(supabase, values, { taxes: [], fees: [], totalPaid: 0 });
   if (!prepared.ok) return prepared;
 
   const { data, error } = await supabase
@@ -366,7 +368,7 @@ export async function updateSoa(
   const supabase = await createClient();
   const { data: current, error: currentError } = await supabase
     .from("statements")
-    .select("taxes, fees")
+    .select("taxes, fees, amount_paid")
     .eq("id", id)
     .eq("kind", "generated")
     .is("deleted_at", null)
@@ -382,6 +384,7 @@ export async function updateSoa(
   const prepared = await prepareSoaValues(supabase, values, {
     taxes: savedTaxes.success ? savedTaxes.data : [],
     fees: savedFees.success ? savedFees.data : [],
+    totalPaid: Number(current.amount_paid ?? 0),
   });
   if (!prepared.ok) return prepared;
 

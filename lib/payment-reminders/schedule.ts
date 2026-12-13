@@ -79,7 +79,12 @@ export function amountDueNow(input: {
   if (input.installments.length === 0) return balanceCents / 100;
 
   const cutoff = input.nextDueDate > input.today ? input.nextDueDate : input.today;
-  const progress = applyPaymentsToInstallments(input.installments, input.totalPaid);
+  const totalCents = toCents(input.balance) + toCents(input.totalPaid);
+  const progress = applyPaymentsToInstallments(
+    input.installments,
+    input.totalPaid,
+    totalCents / 100
+  );
   const dueCents = input.installments.reduce(
     (sum, installment, i) =>
       installment.dueDate && installment.dueDate <= cutoff

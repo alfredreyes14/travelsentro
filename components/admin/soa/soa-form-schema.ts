@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { SERVICE_KEYS } from "@/lib/crm/services";
-import { computeSoaTotals, isPricedLine, sumCents } from "@/lib/soa/totals";
+import { computeSoaTotals, isPricedLine, scheduleGap } from "@/lib/soa/totals";
 
 export { isPricedLine };
 
@@ -211,8 +211,7 @@ const dueAfterIssue = {
   },
 };
 
-/** An SOA built in the SOA maker. */
-export const soaFormSchema = z
+const soaFormBaseSchema = z
   .object({
     ...soaHeaderShape,
     lineItems: z
@@ -232,21 +231,42 @@ export const soaFormSchema = z
   .refine((v) => !v.fees.some((fee) => fee.type === "per_pax") || (v.pax ?? 0) > 0, {
     message: "A per-pax fee is ticked. Enter the number of pax.",
     path: ["pax"],
-  })
-  .superRefine((values, ctx) => {
-    // A schedule must add up to exactly what's billed, so "next due" and
-    // the printed schedule never disagree with the total.
+  });
+
+/**
+ * An SOA built in the SOA maker, checked against what its ARs already
+ * paid. A payment schedule must cover the unpaid balance and can't add up
+ * to more than the total: so it can cover the whole total, or only what's
+ * left after a payment made before the schedule (see
+ * applyPaymentsToInstallments). Either way "next due" and the printed
+ * schedule never disagree with the balance.
+ */
+export function soaFormSchemaFor(totalPaid: number) {
+  return soaFormBaseSchema.superRefine((values, ctx) => {
     if (values.installments.length === 0) return;
-    const scheduledCents = sumCents(values.installments.map((i) => i.amount));
-    const totalCents = Math.round(computeSoaTotals(values).total * 100);
-    if (scheduledCents !== totalCents) {
+    const { unscheduledCents, overCents } = scheduleGap({
+      installments: values.installments,
+      total: computeSoaTotals(values).total,
+      totalPaid,
+    });
+    if (unscheduledCents > 0) {
       ctx.addIssue({
         code: "custom",
         path: ["installments"],
-        message: "The payment schedule must add up to the total amount.",
+        message: "The payment schedule must cover the balance.",
+      });
+    } else if (overCents > 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["installments"],
+        message: "The payment schedule can't add up to more than the total.",
       });
     }
   });
+}
+
+/** An SOA with nothing paid yet (a new one): a schedule covers the total. */
+export const soaFormSchema = soaFormSchemaFor(0);
 
 /** An SOA issued before this system: amounts are typed in, not computed. */
 export const previousSoaFormSchema = z

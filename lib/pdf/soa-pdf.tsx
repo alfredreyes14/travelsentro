@@ -327,7 +327,7 @@ export function SoaPdfDocument({ data, logoSrc }: { data: SoaPdfData; logoSrc: s
   const fees = values.fees ?? [];
   const totals = computeSoaTotals(values);
   const installments = values.installments ?? [];
-  const progress = applyPaymentsToInstallments(installments, totals.totalPaid);
+  const progress = applyPaymentsToInstallments(installments, totals.totalPaid, totals.total);
   const schedule = installments
     .map((installment, index) => ({ installment, status: progress[index].status }))
     .sort((a, b) => a.installment.dueDate.localeCompare(b.installment.dueDate));

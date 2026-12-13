@@ -8,10 +8,11 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { previousSoaFormSchema, soaFormSchema } from "../components/admin/soa/soa-form-schema";
+import { previousSoaFormSchema, soaFormSchema, soaFormSchemaFor } from "../components/admin/soa/soa-form-schema";
 import {
   applyPaymentsToInstallments,
   computeNextDueDate,
+  scheduleGap,
   computeSoaTotals,
   discountLabel,
   feeLabel,
@@ -469,7 +470,7 @@ const WITH_SCHEDULE = {
 
 function checkInstallments(): void {
   const t = computeSoaTotals({ ...WITH_SCHEDULE, payments: SAMPLE_PAYMENTS });
-  const progress = applyPaymentsToInstallments(WITH_SCHEDULE.installments, 7000);
+  const progress = applyPaymentsToInstallments(WITH_SCHEDULE.installments, 7000, t.total);
   record(
     "payments are applied to the earliest installment first",
     progress[1].paid === 7000 && progress[1].status === "partial" && progress[0].status === "unpaid",
@@ -516,6 +517,61 @@ function checkInstallments(): void {
     "a schedule that doesn't add up to the total is rejected",
     soaFormSchema.safeParse(WITH_SCHEDULE).success && !soaFormSchema.safeParse(short).success,
     "checked"
+  );
+
+  // An AR paid before the schedule: the schedule only has to cover the
+  // balance, and the AR covers the unscheduled part first.
+  // (SAMPLE has no customer, which the form needs, so one is set here.)
+  const paid = 7000;
+  const left = Math.round((t.total - paid) * 100) / 100;
+  const full = { ...WITH_SCHEDULE, contactId: "c1" };
+  const balanceOnly = {
+    ...full,
+    installments: [{ dueDate: "2026-12-15", label: "", amount: left }],
+  };
+  const shortOfBalance = {
+    ...full,
+    installments: [{ dueDate: "2026-12-15", label: "", amount: left - 1 }],
+  };
+  const overTotal = {
+    ...full,
+    installments: [{ dueDate: "2026-12-15", label: "", amount: t.total + 1 }],
+  };
+  record(
+    "with an AR, a schedule covering just the balance is accepted; short or over is rejected",
+    soaFormSchemaFor(paid).safeParse(balanceOnly).success &&
+      soaFormSchemaFor(paid).safeParse(full).success &&
+      !soaFormSchemaFor(paid).safeParse(shortOfBalance).success &&
+      !soaFormSchemaFor(paid).safeParse(overTotal).success &&
+      !soaFormSchema.safeParse(balanceOnly).success,
+    "checked"
+  );
+  const balanceProgress = applyPaymentsToInstallments(balanceOnly.installments, paid, t.total);
+  const balanceNext = computeNextDueDate({
+    installments: balanceOnly.installments,
+    dueDate: "",
+    balance: left,
+    totalPaid: paid,
+  });
+  record(
+    "an AR paid before a balance-only schedule leaves its installment unpaid",
+    balanceProgress[0].status === "unpaid" &&
+      balanceProgress[0].remaining === left &&
+      balanceNext === "2026-12-15",
+    JSON.stringify({ balanceProgress, balanceNext })
+  );
+  const gap = scheduleGap({ installments: [], total: t.total, totalPaid: paid });
+  const gapPart = scheduleGap({
+    installments: [{ dueDate: "2026-12-15", amount: 5000 }],
+    total: t.total,
+    totalPaid: paid,
+  });
+  record(
+    "a new installment defaults to the unscheduled balance",
+    gap.unscheduledCents === Math.round(left * 100) &&
+      gapPart.unscheduledCents === Math.round(left * 100) - 500000 &&
+      scheduleGap({ installments: [], total: t.total, totalPaid: t.total }).unscheduledCents === 0,
+    JSON.stringify({ gap, gapPart })
   );
 }
 

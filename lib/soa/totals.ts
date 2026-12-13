@@ -147,19 +147,27 @@ export type InstallmentProgress = {
 };
 
 /**
- * Applies the total paid to the installments, earliest due date first
- * (ties keep their order), and says how much of each is paid. The result
- * lines up with the input order.
+ * Applies the total paid to the installments and says how much of each is
+ * paid. The result lines up with the input order.
+ *
+ * A schedule can cover just the balance left when it was made (e.g. the
+ * customer paid a downpayment before anyone scheduled the rest). The part
+ * of the total that isn't scheduled -- total less the installments -- is
+ * taken as paid before the schedule, so payments cover it first, then the
+ * installments, earliest due date first (ties keep their order). A
+ * schedule that covers the whole total leaves nothing unscheduled.
  */
 export function applyPaymentsToInstallments(
   installments: Array<Partial<SoaInstallment>>,
-  totalPaid: number
+  totalPaid: number,
+  total: number
 ): InstallmentProgress[] {
   const order = installments
     .map((installment, index) => ({ index, dueDate: installment.dueDate ?? "" }))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.index - b.index);
 
-  let leftCents = Math.max(toCents(totalPaid), 0);
+  const unscheduledCents = Math.max(toCents(num(total)) - sumCents(installments.map((i) => i.amount)), 0);
+  let leftCents = Math.max(toCents(totalPaid) - unscheduledCents, 0);
   const progress: InstallmentProgress[] = new Array(installments.length);
   for (const { index } of order) {
     const amountCents = Math.max(toCents(num(installments[index].amount)), 0);
@@ -180,11 +188,35 @@ export function applyPaymentsToInstallments(
 }
 
 /**
+ * How a payment schedule stands against the SOA, all in centavos:
+ * - unscheduled: the unpaid balance no installment covers yet -- what a new
+ *   installment defaults to. Total less installments less payments, not
+ *   below 0.
+ * - over: how much the installments add up to more than the total.
+ * A schedule is valid when both are 0: it can cover the whole total, or
+ * just what's left after the payments already made.
+ */
+export function scheduleGap(input: {
+  installments: Array<Partial<SoaInstallment>>;
+  total: number;
+  totalPaid: number;
+}): { unscheduledCents: number; overCents: number } {
+  const totalCents = toCents(num(input.total));
+  const scheduledCents = sumCents(input.installments.map((i) => i.amount));
+  const paidCents = Math.max(toCents(num(input.totalPaid)), 0);
+  return {
+    unscheduledCents: Math.max(totalCents - scheduledCents - paidCents, 0),
+    overCents: Math.max(scheduledCents - totalCents, 0),
+  };
+}
+
+/**
  * When the customer's next payment is due: the first installment (by due
  * date) that isn't fully paid, or the SOA's own due date when there's no
  * schedule. Null once nothing is owed, or when no date was set. The
  * database works out the stored next_due_date the same way
- * (statement_next_due_date(), 20261207120000_standalone_receipts.sql).
+ * (statement_next_due_date(), latest in
+ * 20261218120005_schedule_covers_balance.sql).
  */
 export function computeNextDueDate(input: {
   installments: Array<Partial<SoaInstallment>>;
@@ -193,7 +225,8 @@ export function computeNextDueDate(input: {
   totalPaid: number;
 }): string | null {
   if (input.balance <= 0) return null;
-  const progress = applyPaymentsToInstallments(input.installments, input.totalPaid);
+  const total = fromCents(toCents(input.balance) + toCents(input.totalPaid));
+  const progress = applyPaymentsToInstallments(input.installments, input.totalPaid, total);
   const open = input.installments
     .filter((installment, index) => installment.dueDate && progress[index].remaining > 0)
     .map((installment) => installment.dueDate as string)

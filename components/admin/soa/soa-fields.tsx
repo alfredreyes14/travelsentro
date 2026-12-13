@@ -28,7 +28,7 @@ import {
   feeLabel,
   feeRateLabel,
   formatPeso,
-  sumCents,
+  scheduleGap,
   taxLabel,
   type InstallmentStatus,
 } from "@/lib/soa/totals";
@@ -870,12 +870,19 @@ export function SoaInstallmentsFields({
   const installments = useFieldArray({ control: form.control, name: "installments" });
   const watched = useWatch({ control: form.control, name: "installments" }) ?? [];
   const totals = useLiveTotals();
-  const progress = applyPaymentsToInstallments(watched, totals.totalPaid);
+  const progress = applyPaymentsToInstallments(watched, totals.totalPaid, totals.total);
+  const { unscheduledCents, overCents } = scheduleGap({
+    installments: watched,
+    total: totals.total,
+    totalPaid: totals.totalPaid,
+  });
+  // Nothing left to schedule once the ARs cover the total.
+  const settled = totals.total > 0 && totals.balance <= 0;
 
-  const totalCents = Math.round(totals.total * 100);
-  const unscheduledCents = totalCents - sumCents(watched.map((i) => i.amount));
-
-  /** A new row defaults to whatever of the total isn't scheduled yet. */
+  /**
+   * A new row defaults to the unpaid balance no installment covers yet:
+   * with ARs and no schedule, that's the SOA's remaining balance.
+   */
   function addInstallment() {
     installments.append({
       dueDate: defaultDate(),
@@ -967,12 +974,15 @@ export function SoaInstallmentsFields({
         );
       })}
 
-      {installments.fields.length > 0 && unscheduledCents !== 0 ? (
+      {installments.fields.length > 0 && unscheduledCents > 0 ? (
         <p className="text-sm text-destructive">
-          {unscheduledCents > 0
-            ? `${formatPeso(unscheduledCents / 100)} of the total isn't scheduled yet.`
-            : `The payment schedule is ${formatPeso(-unscheduledCents / 100)} more than the total.`}{" "}
-          They must add up to {formatPeso(totals.total)}.
+          {formatPeso(unscheduledCents / 100)} of the balance isn&apos;t scheduled yet. The
+          schedule must cover the {formatPeso(Math.max(totals.balance, 0))} balance.
+        </p>
+      ) : installments.fields.length > 0 && overCents > 0 ? (
+        <p className="text-sm text-destructive">
+          The payment schedule is {formatPeso(overCents / 100)} more than the{" "}
+          {formatPeso(totals.total)} total.
         </p>
       ) : null}
       <ArrayError
@@ -982,15 +992,21 @@ export function SoaInstallmentsFields({
         }
       />
 
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        className="self-start"
-        onClick={addInstallment}
-      >
-        Add installment
-      </Button>
+      {settled ? (
+        <p className="text-sm text-muted-foreground">
+          This SOA is fully paid, so there&apos;s nothing left to schedule.
+        </p>
+      ) : (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="self-start"
+          onClick={addInstallment}
+        >
+          Add installment
+        </Button>
+      )}
     </div>
   );
 }
