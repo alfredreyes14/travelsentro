@@ -6,6 +6,7 @@ import {
   useFormContext,
   useWatch,
   type ControllerRenderProps,
+  type UseFieldArrayReturn,
 } from "react-hook-form";
 import { format, parseISO } from "date-fns";
 import { ArrowDownIcon, ArrowUpIcon, Trash2Icon } from "lucide-react";
@@ -172,20 +173,28 @@ const PRICED_LABELS: Record<SoaLineSection, string> = {
   exclusion: "Add to total",
 };
 
+/** The one `useFieldArray` for `lineItems`, shared by both sections. */
+export type SoaLineItemsArray = UseFieldArrayReturn<SoaFormValues, "lineItems">;
+
 /**
  * One section's lines (all share one `lineItems` array; each line says
  * which section it's in). Inclusions may carry a price; exclusions count
  * only when "Add to total" is on. Small notes print as small print.
+ *
+ * `items` must be the same `useFieldArray("lineItems")` for both sections:
+ * a second instance on the same name doesn't hear the other's add/remove,
+ * so its `fields` go stale and it renders (and re-registers) a phantom row.
  */
 export function SoaLineItemsFields({
   section,
+  items,
   onRequestRemove,
 }: {
   section: SoaLineSection;
+  items: SoaLineItemsArray;
   onRequestRemove: RequestRemove;
 }) {
   const form = useFormContext<SoaFormValues>();
-  const items = useFieldArray({ control: form.control, name: "lineItems" });
   const watched = useWatch({ control: form.control, name: "lineItems" }) ?? [];
   const totals = useLiveTotals();
 

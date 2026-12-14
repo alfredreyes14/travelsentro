@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 
@@ -112,6 +112,8 @@ export function SoaForm({
     resolver: (values, context, options) => resolverRef.current(values, context, options),
     defaultValues: defaultValues ?? emptySoaValues(),
   });
+  // One field array for both Inclusions and Exclusions (see SoaLineItemsFields).
+  const lineItems = useFieldArray({ control: form.control, name: "lineItems" });
 
   const { requestRemove, dialog: removeDialog } = useRemoveConfirmation("statement");
   const { applyQuote, dialog: quoteDialog } = useSoaQuotePrefill(form);
@@ -218,14 +220,14 @@ export function SoaForm({
               title="Inclusions"
               description="What the package covers. Give a line a price (e.g. Adult 1 × ₱51,935) and it adds to the total; lines without a price just print."
             >
-              <SoaLineItemsFields section="inclusion" onRequestRemove={requestRemove} />
+              <SoaLineItemsFields section="inclusion" items={lineItems} onRequestRemove={requestRemove} />
             </SoaSection>
 
             <SoaSection
               title="Exclusions"
               description="What the package doesn't cover. They print without a price unless you switch on “Add to total” for one the customer pays through you (e.g. travel tax)."
             >
-              <SoaLineItemsFields section="exclusion" onRequestRemove={requestRemove} />
+              <SoaLineItemsFields section="exclusion" items={lineItems} onRequestRemove={requestRemove} />
             </SoaSection>
 
             <SoaSection
