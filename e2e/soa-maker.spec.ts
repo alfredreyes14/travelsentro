@@ -195,6 +195,39 @@ test("a line with errors can be removed, or switched to no price", async ({ page
   await removeStatement(billTo);
 });
 
+test("removing a saved exclusion doesn't add an inclusion", async ({ page }) => {
+  // Only lines the form opened with went wrong: each section kept its own
+  // copy of the shared list, so the Inclusions section still held the
+  // removed exclusion and brought it back as an inclusion.
+  const billTo = unique("SOA exclusion remove E2E");
+  const id = await addSoa(billTo);
+  const { error } = await db()
+    .from("statements")
+    .update({
+      line_items: [
+        { section: "inclusion", description: "Adult", priced: true, quantity: 2, unitPrice: 1000 },
+        { section: "exclusion", description: "Travel tax", priced: false },
+      ],
+    })
+    .eq("id", id);
+  if (error) throw error;
+  await open(page, `/admin/soa/${id}`);
+
+  await page.getByRole("button", { name: "Remove Exclusion 1" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+
+  await expect(page.getByText("No exclusions yet.")).toBeVisible();
+  await expect(page.locator('input[name="lineItems.1.description"]')).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Remove Inclusion 2" })).toHaveCount(0);
+  await press(page, "Save Changes");
+  await expect(page.getByText("Statement saved.")).toBeVisible();
+
+  expect((await statement(billTo)).line_items).toEqual([
+    expect.objectContaining({ section: "inclusion", description: "Adult", quantity: 2, unitPrice: 1000 }),
+  ]);
+  await removeStatement(billTo);
+});
+
 test("installments must cover the total", async ({ page }) => {
   const billTo = unique("SOA installments E2E");
   const customer = await addCustomer();
