@@ -160,7 +160,7 @@ export const FOLLOW_UP_COPY: Record<FollowUpSequence, SequenceCopy> = {
         }),
         sms: "Hi {{name}}, need a visa for your trip? TravelSentro also helps with visa applications. Chat with us:",
         messenger:
-          "Hi {{name}}, if your trip needs a visa, we can help with that too. Just ask here and we'll tell you exactly what you need.",
+          "Hi {{name}}, if your trip needs a visa, we can help with that too. Just ask here and we'll guide you through the requirements.",
       },
       {
         label: "Plan ahead",
@@ -188,7 +188,7 @@ export const FOLLOW_UP_COPY: Record<FollowUpSequence, SequenceCopy> = {
         }),
         sms: "Hi {{name}}, ready to reserve your trip? Just send passport copies of all travelers on chat:",
         messenger:
-          "Hi {{name}}! Ready to reserve your trip? Just send us a copy of the passport of everyone traveling here, and we'll secure your slots.",
+          "Hi {{name}}! Ready to reserve your trip? Just send us a passport copy for each traveler here. We'll check availability and guide you through the next steps.",
       },
       {
         label: "Slots are limited",
