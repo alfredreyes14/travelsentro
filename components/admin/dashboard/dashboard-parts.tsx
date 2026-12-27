@@ -107,7 +107,9 @@ export function BreakdownList({ rows, empty }: { rows: BreakdownRow[]; empty: st
       {rows.map((row) => (
         <li key={row.key} className="flex flex-col gap-1 text-sm">
           <div className="flex items-baseline justify-between gap-3">
-            <span className="min-w-0 truncate font-medium">{row.label}</span>
+            <span className="line-clamp-2 min-w-0 break-words font-medium" title={row.label}>
+              {row.label}
+            </span>
             <span className="shrink-0 tabular-nums">{formatPeso(row.value)}</span>
           </div>
           <div className="h-2 w-full rounded-full bg-muted" aria-hidden>

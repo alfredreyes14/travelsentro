@@ -41,6 +41,10 @@ const serviceLabel = (key: string) =>
     ? "Not set"
     : SERVICE_LABELS[toServiceKeys([key])[0] ?? "other"];
 
+/** A sale with no package and no description, so only its service is known. */
+const undescribedLabel = (key: string) =>
+  key === "unspecified" ? "No description" : `${serviceLabel(key)} (no description)`;
+
 /**
  * Sales dashboard. Admins only: the page checks, and the report functions
  * (sales_dashboard / sales_trend) refuse anyone else on their own.
@@ -208,14 +212,14 @@ export default async function SalesDashboardPage({
         </DashCard>
 
         <DashCard
-          title="By package"
-          description="Top 10 by net sales. Sales without a package are listed by their service."
+          title="What was sold"
+          description="Top 10 by net sales. Named by package, or by the SOA's description if it has no package."
         >
           <BreakdownList
             empty="No confirmed sales in this period."
             rows={current.by_package.map((row) => ({
-              key: `${row.kind ?? "package"}:${row.label}`,
-              label: row.kind === "service" ? serviceLabel(row.label) : row.label,
+              key: `${row.kind ?? "item"}:${row.label}`,
+              label: row.kind === "service" ? undescribedLabel(row.label) : row.label,
               value: row.net_sales,
               detail: `${row.bookings} booking${row.bookings === 1 ? "" : "s"}${row.pax > 0 ? ` · ${row.pax} pax` : ""}`,
             }))}

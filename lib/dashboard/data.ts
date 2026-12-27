@@ -7,7 +7,7 @@ import { manilaToday } from "@/lib/events/event-dates";
 import { logError } from "@/lib/log";
 import { addDays } from "@/lib/payment-reminders/schedule";
 
-/** What sales_dashboard() returns (latest: supabase/migrations/*_sales_dashboard_costs_and_leads.sql). */
+/** What sales_dashboard() returns (latest: supabase/migrations/*_sales_dashboard_sale_descriptions.sql). */
 export type SalesSummary = {
   sales: {
     bookings: number;
@@ -33,12 +33,13 @@ export type SalesSummary = {
   by_service: Array<{ key: string; bookings: number; net_sales: number; with_cost: number; profit: number }>;
   by_client_type: Array<{ key: string; bookings: number; net_sales: number }>;
   /**
-   * kind 'package': label is the package name. kind 'service': a sale with
-   * no package, label is its service key. No kind: the database doesn't
-   * have the newer function yet, and label is ready to show.
+   * kind 'item': label is the package name, or the SOA's description when it
+   * has no package. kind 'service': a sale with neither, label is its service
+   * key. 'package' or no kind: the database doesn't have the newer function
+   * yet, and label is ready to show.
    */
   by_package: Array<{
-    kind?: "package" | "service";
+    kind?: "item" | "package" | "service";
     label: string;
     bookings: number;
     pax: number;
