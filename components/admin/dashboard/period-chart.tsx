@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { compactPeso, lineSegments, niceScale } from "@/lib/dashboard/chart";
+import { compactPeso, lineSegments, niceScale, profitLabel } from "@/lib/dashboard/chart";
 import { formatPeso } from "@/lib/soa/totals";
 
 export type ChartSeries = {
@@ -18,6 +18,28 @@ export type ChartSeries = {
   values: Array<number | null>;
 };
 
+/** A result printed above each point's bars, like a month's profit. */
+export type ChartResult = {
+  label: string;
+  legend: string;
+  /** One per point; null prints nothing. */
+  values: Array<number | null>;
+};
+
+/** Gain or loss. The sign is always printed too, so color is never the only cue. */
+const resultFill = (value: number) =>
+  value > 0
+    ? "fill-[#006c10] dark:fill-[#0aac23]"
+    : value < 0
+      ? "fill-[#c02526] dark:fill-[#eb6263]"
+      : "fill-muted-foreground";
+const resultText = (value: number) =>
+  value > 0
+    ? "text-[#006c10] dark:text-[#0aac23]"
+    : value < 0
+      ? "text-[#c02526] dark:text-[#eb6263]"
+      : "";
+
 const H = 260;
 const AXIS_W = 60;
 const PAD = { top: 16, bottom: 28 };
@@ -26,6 +48,8 @@ const PLOT_H = H - PAD.top - PAD.bottom;
 const MIN_PLOT_W = 520;
 /** Narrowest day, week or month that still fits its bars and a tap. */
 const MIN_BAND = 24;
+/** Narrowest one that also fits a result above its bars, like "+₱999.9K". */
+const MIN_RESULT_BAND = 64;
 /** Room for one axis label, like "Dec 24". */
 const TICK_W = 44;
 const MAX_BAR_W = 24;
@@ -47,6 +71,7 @@ export function PeriodChart({
   points,
   latest,
   series,
+  result,
   notes,
   label,
   unit = "peso",
@@ -56,6 +81,7 @@ export function PeriodChart({
   /** Index of the point that has today, or the last one. Phones start there. */
   latest: number;
   series: ChartSeries[];
+  result?: ChartResult;
   /** Short text per point (a line break starts a new line), shown under the values in the tooltip; "" for none. */
   notes: string[];
   label: string;
@@ -72,7 +98,7 @@ export function PeriodChart({
   const [byKeyboard, setByKeyboard] = useState(false);
 
   const count = points.length;
-  const minPlotW = Math.max(MIN_PLOT_W, count * MIN_BAND);
+  const minPlotW = Math.max(MIN_PLOT_W, count * (result ? MIN_RESULT_BAND : MIN_BAND));
 
   // Draw at the real width, so text and bars keep their size at any width.
   // On phones, start at the latest point.
@@ -189,6 +215,14 @@ export function PeriodChart({
               {s.legend ?? s.label}
             </span>
           ))}
+          {result ? (
+            <span className="flex items-center gap-2">
+              <span className="font-semibold">
+                <span className={resultText(1)}>+₱</span> / <span className={resultText(-1)}>-₱</span>
+              </span>
+              {result.legend}
+            </span>
+          ) : null}
         </div>
       ) : null}
 
@@ -276,6 +310,19 @@ export function PeriodChart({
               )
             )}
             <line x1={0} x2={plotW} y1={zero} y2={zero} className="stroke-muted-foreground" />
+            {result?.values.map((value, i) =>
+              value !== null ? (
+                <text
+                  key={points[i].key}
+                  x={center(i)}
+                  y={y(Math.max(0, ...bars.map((s) => s.values[i] ?? 0))) - 6}
+                  textAnchor="middle"
+                  className={`text-[12px] font-semibold tabular-nums ${resultFill(value)}`}
+                >
+                  {profitLabel(value)}
+                </text>
+              ) : null
+            )}
             {lines.map((s) => (
               <g key={s.label}>
                 {lineSegments(s.values).map((points) => {
@@ -339,6 +386,16 @@ export function PeriodChart({
                 </span>
               </span>
             ))}
+            {result ? (
+              <span className="flex items-center gap-2 border-t pt-1">
+                <span className="text-muted-foreground">{result.label}</span>
+                <span
+                  className={`ml-auto pl-3 font-semibold tabular-nums ${resultText(result.values[active] ?? 0)}`}
+                >
+                  {amount(result.values[active])}
+                </span>
+              </span>
+            ) : null}
             {notes[active] ? (
               <span className="text-xs whitespace-pre-line text-muted-foreground">{notes[active]}</span>
             ) : null}
@@ -349,7 +406,7 @@ export function PeriodChart({
       {/* Reads the point out when it was reached with the keyboard. */}
       <span className="sr-only" aria-live="polite">
         {byKeyboard && active !== null
-          ? `${points[active].name}: ${series
+          ? `${points[active].name}: ${[...series, ...(result ? [result] : [])]
               .map((s) => `${s.label} ${s.values[active] === null ? "none" : amount(s.values[active])}`)
               .join(", ")}. ${notes[active]}`
           : ""}

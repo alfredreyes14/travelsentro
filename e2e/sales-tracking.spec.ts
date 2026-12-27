@@ -154,7 +154,7 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   // The charts follow the chosen period and show a day's amounts on hover and with the keyboard.
   for (const [title, ...labels] of [
     ["Sales and cash collected this month", "Net sales", "Cash collected"],
-    ["Sales less SOA costs", "Sales", "Total costs", "Profit so far", "Business costs"],
+    ["Sales less costs", "Sales", "Costs", "Profit so far", "Business costs"],
     ["New leads and bookings this month", "New leads", "Bookings"],
   ]) {
     const card = page.locator("[data-slot='card']").filter({ hasText: title });
@@ -293,11 +293,15 @@ test("business costs are added, changed and deleted, and come off the profit cha
     // --- Profit: 5,000 - 7,000.50, on the tile, the chart and the table ----------
     await page.goto(dashboard);
     await expect(tile).toContainText("₱5,000.00 from sales less ₱7,000.50 business costs");
-    const chart = page.locator("[data-slot='card']").filter({ hasText: "Sales less SOA costs" });
+    const chart = page.locator("[data-slot='card']").filter({ hasText: "Sales less costs" });
     await expect(chart.getByText("1 sale (₱9,000.00) not counted: no costs entered.")).toBeVisible();
     await page.getByText("Show as a table").first().click();
     await expect(row("Aug 15, 2031")).toContainText("₱7,000.50");
     await expect(row("Aug 15, 2031")).toContainText(/2,000\.50 \(1\/2\)/);
+
+    // By month, the profit or loss is printed above the bars.
+    await page.goto("/admin/dashboard?from=2031-01-01&to=2031-12-31");
+    await expect(chart.locator("svg text", { hasText: /^-₱2K$/ })).toBeVisible();
 
     // --- Change, then delete -----------------------------------------------------
     await page.goto("/admin/business-costs?year=2031");

@@ -14,6 +14,7 @@ import {
   dateSpan,
   lineSegments,
   niceScale,
+  profitLabel,
   profitPoint,
   runningProfit,
   subtractPesos,
@@ -163,6 +164,14 @@ const checks: Array<[string, () => void]> = [
       assert.equal(profitPoint({ ...row, bookings: 2, profit: 5000 }), 5000);
       assert.equal(profitPoint({ ...row, businessCosts: null }), null);
       assert.equal(subtractPesos(0.3, 0.1), 0.2);
+    },
+  ],
+  [
+    "profit above the bars shows its sign, to one decimal",
+    () => {
+      assert.deepEqual([27500, -7500, 0, 900, 1234567, -2000.5].map(profitLabel), [
+        "+₱27.5K", "-₱7.5K", "₱0", "+₱900", "+₱1.2M", "-₱2K",
+      ]);
     },
   ],
   [

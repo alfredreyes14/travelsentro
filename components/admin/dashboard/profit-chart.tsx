@@ -24,9 +24,9 @@ const sumPesos = (values: number[]) =>
   values.reduce((sum, value) => sum + Math.round(value * 100), 0) / 100;
 
 /**
- * Sales and total costs as bars, profit as a line. By day or week the line is
- * the running total, so it ends on the Profit card's number; by month it is
- * each month's own profit. No costs is ₱0. Sales without SOA costs entered
+ * Sales and total costs as bars. By month, each month's profit or loss is
+ * printed above its bars. By day or week a line has the running total, so it
+ * ends on the Profit card's number. No costs is ₱0. Sales without SOA costs entered
  * are left out of the bars and the line (they'd overstate profit) and named
  * under the chart.
  * Colors: reference categorical slots 1 (net sales, as on the trend chart),
@@ -66,7 +66,6 @@ export function ProfitChart({
         series={[
           {
             label: "Sales",
-            legend: "Sales (with costs entered)",
             type: "bar",
             fill: "fill-[#257de0] dark:fill-[#338ced]",
             stroke: "stroke-[#257de0] dark:stroke-[#338ced]",
@@ -74,24 +73,33 @@ export function ProfitChart({
             values: sales.map((s) => s.counted),
           },
           {
-            label: "Total costs",
-            legend: "Total costs (SOA + business)",
+            label: "Costs",
+            legend: "Costs (SOA + business)",
             type: "bar",
             fill: "fill-[#ee7fac] dark:fill-[#e24d8b]",
             stroke: "stroke-[#ee7fac] dark:stroke-[#e24d8b]",
             bg: "bg-[#ee7fac] dark:bg-[#e24d8b]",
             values: rows.map((row) => sumPesos([row.costs, row.businessCosts ?? 0])),
           },
-          {
-            label: running ? "Profit so far" : "Profit",
-            legend: running ? "Profit so far (running total)" : "Profit per month",
-            type: "line",
-            fill: "fill-[#008a17] dark:fill-[#0aac23]",
-            stroke: "stroke-[#008a17] dark:stroke-[#0aac23]",
-            bg: "bg-[#008a17] dark:bg-[#0aac23]",
-            values: running ? runningProfit(rows) : rows.map(profitPoint),
-          },
+          ...(running
+            ? [
+                {
+                  label: "Profit so far",
+                  legend: "Profit so far (running total)",
+                  type: "line" as const,
+                  fill: "fill-[#008a17] dark:fill-[#0aac23]",
+                  stroke: "stroke-[#008a17] dark:stroke-[#0aac23]",
+                  bg: "bg-[#008a17] dark:bg-[#0aac23]",
+                  values: runningProfit(rows),
+                },
+              ]
+            : []),
         ]}
+        result={
+          running
+            ? undefined
+            : { label: "Profit", legend: "Profit or loss", values: rows.map(profitPoint) }
+        }
       />
       {leftOut > 0 ? (
         <p className="text-sm text-muted-foreground">

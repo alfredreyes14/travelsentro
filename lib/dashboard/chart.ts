@@ -14,6 +14,13 @@ export function compactPeso(value: number): string {
   return `${sign}₱${short(abs)}`;
 }
 
+/** Profit above a month's bars: "+₱27.5K", "-₱7.5K" or "₱0". To one decimal, so it fits. */
+export function profitLabel(value: number): string {
+  const size = Math.abs(value) >= 1_000_000 ? 1_000_000 : Math.abs(value) >= 1_000 ? 1_000 : 1;
+  const short = compactPeso((Math.round((value / size) * 10) / 10) * size);
+  return value > 0 ? `+${short}` : short;
+}
+
 /**
  * An axis that covers every value and always includes zero, with ticks on
  * round numbers (1, 2, 2.5 or 5 x 10^n apart). Goes below zero for losses.
