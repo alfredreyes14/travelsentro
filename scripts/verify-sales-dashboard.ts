@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 
-import { bucketLabels, compactPeso, lineSegments, niceScale, profitPoint } from "../lib/dashboard/chart";
+import { bucketLabels, compactPeso, lineSegments, niceScale, profitPoint, subtractPesos } from "../lib/dashboard/chart";
 import { resolveRange, trendBucket } from "../lib/dashboard/range";
 
 const checks: Array<[string, () => void]> = [
@@ -80,13 +80,17 @@ const checks: Array<[string, () => void]> = [
     },
   ],
   [
-    "no sales is a profit of 0; unknown profit and future dates stay empty",
+    "profit is after business costs; no costs is 0; empty future dates stay empty",
     () => {
-      const row = { future: false, bookings: 0, withCost: 0, profit: 0 };
+      const row = { future: false, bookings: 0, profit: 0, businessCosts: 0 };
       assert.equal(profitPoint(row), 0);
-      assert.equal(profitPoint({ ...row, bookings: 2 }), null);
+      assert.equal(profitPoint({ ...row, bookings: 2 }), 0);
       assert.equal(profitPoint({ ...row, future: true }), null);
-      assert.equal(profitPoint({ ...row, bookings: 2, withCost: 1, profit: -50 }), -50);
+      assert.equal(profitPoint({ ...row, future: true, businessCosts: 500 }), -500);
+      assert.equal(profitPoint({ ...row, bookings: 2, profit: 5000, businessCosts: 1200 }), 3800);
+      assert.equal(profitPoint({ ...row, bookings: 2, profit: 5000 }), 5000);
+      assert.equal(profitPoint({ ...row, businessCosts: null }), null);
+      assert.equal(subtractPesos(0.3, 0.1), 0.2);
     },
   ],
 ];

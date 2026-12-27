@@ -151,7 +151,7 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   // Both charts follow the chosen period and show a day's amounts on hover and with the keyboard.
   for (const [title, ...labels] of [
     ["Sales and cash collected this month", "Net sales", "Cash collected"],
-    ["Net sales less costs", "Profit"],
+    ["Net sales less SOA costs", "SOA costs", "Business costs", "Profit"],
   ]) {
     const card = page.locator("[data-slot='card']").filter({ hasText: title });
     const plot = card.getByRole("group", { name: /per day this month/ });
@@ -238,6 +238,84 @@ test("Data to fix links to the SOAs with missing costs, no service or a late con
   }
 });
 
+test("business costs are added, changed and deleted, and come off the profit chart", async ({ page }) => {
+  // A month no other test uses, so the totals are only this test's.
+  const month = { from: "2031-08-01", to: "2031-08-31" };
+  const dashboard = `/admin/dashboard?from=${month.from}&to=${month.to}`;
+  const rent = unique("Office rent");
+  const customer = await seedLead({ name: unique("Profit Customer"), inquiry: false });
+  const sale = (total: number) => ({
+    contact_id: customer.id,
+    bill_to_name: unique("Profit E2E"),
+    issue_date: "2031-08-15",
+    subtotal_amount: total,
+    total_amount: total,
+    status: "confirmed",
+  });
+  // One sale with costs (profit 5,000), one without: it must not add 9,000 of profit.
+  const { data: soas, error } = await db()
+    .from("statements")
+    .insert([sale(20000), sale(9000)])
+    .select("id, total_amount");
+  if (error) throw error;
+  await db().from("statement_costs").insert({
+    statement_id: soas.find((s) => s.total_amount === 20000)!.id,
+    lines: [{ description: "Hotel", amount: 15000 }],
+    total_cost: 15000,
+  });
+  const tile = page.getByText(/from sales less/);
+  const row = (name: string) => page.locator("table").first().getByRole("row", { name });
+
+  try {
+    // No business costs: they count as 0.
+    await page.goto(dashboard);
+    await expect(tile).toContainText("₱5,000.00 from sales less ₱0.00 business costs");
+
+    // --- Add -------------------------------------------------------------------
+    await page.goto("/admin/business-costs");
+    await page.getByRole("button", { name: "Add cost" }).click();
+    let dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Add cost" }).click();
+    await expect(dialog.getByText("Please describe this cost")).toBeVisible();
+    await dialog.getByLabel("What was it for?").fill(rent);
+    await dialog.getByLabel("Date").fill("2031-08-15");
+    await dialog.getByLabel("Amount (₱)").fill("7000.50");
+    await dialog.getByRole("button", { name: "Add cost" }).click();
+    // Dated in another year: the page moves to that year.
+    await page.waitForURL(/year=2031/);
+    await expect(page.getByRole("heading", { name: "August 2031" })).toBeVisible();
+    await expect(page.getByText(rent)).toBeVisible();
+
+    // --- Profit: 5,000 - 7,000.50, on the tile, the chart and the table ----------
+    await page.goto(dashboard);
+    await expect(tile).toContainText("₱5,000.00 from sales less ₱7,000.50 business costs");
+    await page.getByText("Show as a table").click();
+    await expect(row("Aug 15, 2031")).toContainText("₱7,000.50");
+    await expect(row("Aug 15, 2031")).toContainText(/2,000\.50 \(1\/2\)/);
+
+    // --- Change, then delete -----------------------------------------------------
+    await page.goto("/admin/business-costs?year=2031");
+    await page.getByRole("button", { name: `Edit ${rent}` }).click();
+    dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Amount (₱)").fill("1000");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Cost saved.")).toBeVisible();
+    await page.goto(dashboard);
+    await expect(tile).toContainText("less ₱1,000.00 business costs");
+
+    await page.goto("/admin/business-costs?year=2031");
+    await page.getByRole("button", { name: `Delete ${rent}` }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByText("Cost deleted.")).toBeVisible();
+    await page.goto(dashboard);
+    await expect(tile).toContainText("less ₱0.00 business costs");
+  } finally {
+    await db().from("business_costs").delete().eq("description", rent);
+    await db().from("statements").delete().in("id", soas.map((s) => s.id));
+    await db().from("contacts").delete().eq("id", customer.id);
+  }
+});
+
 test("staff without Costs can't see costs, and only admins see the dashboard and taxes", async ({ browser }) => {
   const { data: soa } = await db()
     .from("statements")
@@ -267,7 +345,7 @@ test("staff without Costs can't see costs, and only admins see the dashboard and
     await expect(staffPage.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
     await expect(staffPage.getByText("Costs & profit")).toHaveCount(0);
 
-    for (const path of ["/admin/dashboard", "/admin/variables/taxes-and-fees", "/admin/variables/usd-conversion"]) {
+    for (const path of ["/admin/dashboard", "/admin/business-costs", "/admin/variables/taxes-and-fees", "/admin/variables/usd-conversion"]) {
       await staffPage.goto(path);
       await expect(staffPage.getByRole("heading", { name: "Permission Denied" })).toBeVisible();
     }

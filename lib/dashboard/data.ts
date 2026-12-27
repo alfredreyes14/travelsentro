@@ -95,7 +95,10 @@ export type TrendRow = {
   withCost: number;
   /** Costs of the SOAs with costs entered. */
   costs: number;
+  /** Of the SOAs with costs entered, before business costs. */
   profit: number;
+  /** Rent, permits and the like dated in this row; null when they couldn't load. */
+  businessCosts: number | null;
   collected: number;
   /** Still owed today on this row's sales. */
   outstanding: number;
@@ -170,6 +173,29 @@ export async function loadGapSales(
   return { missingCost: rows(cost), missingService: rows(service), staleIssued: rows(stale) };
 }
 
+/**
+ * Business costs (/admin/business-costs) per day, week or month, keyed by the
+ * same start dates as the trend rows. No entry means no costs. Null when it
+ * fails, so a failure never reads as ₱0.
+ */
+export async function loadBusinessCosts(
+  supabase: SupabaseClient<Database>,
+  from: string,
+  to: string,
+  bucket: TrendBucket
+): Promise<Map<string, number> | null> {
+  const { data, error } = await supabase.rpc("business_costs_by_range", {
+    p_from: from,
+    p_to: to,
+    p_bucket: bucket,
+  });
+  if (error || !data) {
+    logError("business_costs_by_range failed", error);
+    return null;
+  }
+  return new Map(data.map((row) => [row.bucket_start, Number(row.total)]));
+}
+
 /** The range split into days, weeks or months. Null when it fails. */
 export async function loadSalesTrend(
   supabase: SupabaseClient<Database>,
@@ -177,11 +203,10 @@ export async function loadSalesTrend(
   to: string,
   bucket: TrendBucket
 ): Promise<TrendRow[] | null> {
-  const { data, error } = await supabase.rpc("sales_trend_by_range", {
-    p_from: from,
-    p_to: to,
-    p_bucket: bucket,
-  });
+  const [{ data, error }, businessCosts] = await Promise.all([
+    supabase.rpc("sales_trend_by_range", { p_from: from, p_to: to, p_bucket: bucket }),
+    loadBusinessCosts(supabase, from, to, bucket),
+  ]);
   if (error || !data) {
     logError("sales_trend_by_range failed", error);
     return null;
@@ -196,6 +221,7 @@ export async function loadSalesTrend(
     withCost: Number(row.with_cost),
     costs: Number(row.costs),
     profit: Number(row.profit),
+    businessCosts: businessCosts ? (businessCosts.get(row.bucket_start) ?? 0) : null,
     collected: Number(row.collected),
     outstanding: Number(row.outstanding),
     overdue: Number(row.overdue),

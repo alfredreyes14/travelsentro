@@ -72,15 +72,23 @@ export function bucketLabels(
 }
 
 /**
- * Profit to show for one day, week or month. No sales is ₱0. Null when it
- * isn't known: sales without any costs entered, or dates still to come.
+ * Profit to show for one day, week or month: profit of the SOAs with costs
+ * entered, less the business costs. No sales and no costs is ₱0. Null for
+ * dates still to come with nothing on them, or when the business costs
+ * couldn't load.
  */
 export function profitPoint(row: {
   future: boolean;
   bookings: number;
-  withCost: number;
   profit: number;
+  businessCosts: number | null;
 }): number | null {
-  if (row.withCost > 0) return row.profit;
-  return row.bookings > 0 || row.future ? null : 0;
+  if (row.businessCosts === null) return null;
+  if (row.future && row.bookings === 0 && row.businessCosts === 0) return null;
+  return subtractPesos(row.profit, row.businessCosts);
+}
+
+/** a - b in whole centavos, so 0.3 - 0.1 is 0.2. */
+export function subtractPesos(a: number, b: number): number {
+  return (Math.round(a * 100) - Math.round(b * 100)) / 100;
 }
