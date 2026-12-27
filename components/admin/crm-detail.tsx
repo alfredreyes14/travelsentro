@@ -143,7 +143,7 @@ export function CrmDetail({
   /** The lead's confirmed SOAs (needs SOA View; the page decides). */
   bookingsSlot?: ReactNode;
   soaSlot?: ReactNode;
-  /** Passport copies and visa documents -- shown for both client types. */
+  /** Passport copies and visa documents -- B2C only (the page decides). */
   travelDocumentsSlot?: ReactNode;
   /** Admins only: linked quote/statement counts for "Delete customer". */
   deleteCustomer?: { quotes: number; statements: number; keptSales: number };

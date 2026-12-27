@@ -230,6 +230,22 @@ test.describe("the link refuses what it should", () => {
   });
 });
 
+test("the Travel documents section is B2C only, and follows a converted contact", async ({ page }) => {
+  const lead = await seedLead({ name: unique("E2E Docs Agency"), clientType: "b2b" });
+  await page.goto(`/admin/crm/${lead.id}`);
+  await expect(page.getByText("Transaction History")).toBeVisible();
+  await expect(page.getByText("Travel documents")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Convert to B2C" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Convert", exact: true }).click();
+  await expect(page.getByText("Travel documents")).toBeVisible();
+
+  await page.getByRole("button", { name: "Convert to B2B" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Convert", exact: true }).click();
+  await expect(page.getByText("Transaction History")).toBeVisible();
+  await expect(page.getByText("Travel documents")).toHaveCount(0);
+});
+
 test("staff can upload a passport they got in chat, on a B2C lead, and are reminded to delete it there", async ({ page }) => {
   const lead = await seedLead({ name: unique("E2E Staff Upload") });
   await page.goto(`/admin/crm/${lead.id}`);
