@@ -10,7 +10,7 @@ export type SoaEmailValues = z.infer<typeof soaEmailSchema>;
 
 /** How to reach us: closes every default document email (SOA, receipt, voucher). */
 export const CONTACT_US_LINE =
-  "If you have any questions, reply to this email or message us on WhatsApp or Facebook.";
+  "If you have any questions, send us a message on Messenger or WhatsApp.";
 
 /**
  * The send dialog's starting text. SoaEmail adds "Hi {name}," and the
