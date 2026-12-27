@@ -138,6 +138,9 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   await page.goto("/admin/dashboard");
   await expect(page.getByRole("heading", { name: "Sales Dashboard" })).toBeVisible();
   const departures = page.locator("[data-slot='card']").filter({ hasText: "Departing in the next 30 days" });
+  // Only the first 5 show at first; other tests' trips can come before this one.
+  const showMore = departures.getByText(/^Show \d+ more$/);
+  if (await showMore.isVisible()) await showMore.click();
   await expect(departures.getByRole("link", { name: formatSoaNo(soa!.soa_no) })).toBeVisible();
 
   // The margin names the chosen period, and the old breakdown card is gone.
@@ -145,13 +148,14 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   await expect(page.getByText("How the numbers add up")).toHaveCount(0);
 
   // The customer booked this month, so their source has at least one booked lead.
-  const conversion = page.locator("[data-slot='card']").filter({ hasText: "Conversion" });
+  const conversion = page.locator("[data-slot='card']").filter({ hasText: "Lead sources and conversion" });
   await expect(conversion.getByRole("row", { name: /Added by staff/ }).getByRole("cell").nth(2)).not.toHaveText("0");
 
-  // Both charts follow the chosen period and show a day's amounts on hover and with the keyboard.
+  // The charts follow the chosen period and show a day's amounts on hover and with the keyboard.
   for (const [title, ...labels] of [
     ["Sales and cash collected this month", "Net sales", "Cash collected"],
     ["Net sales less costs", "Profit"],
+    ["New leads and bookings this month", "New leads", "Bookings"],
   ]) {
     const card = page.locator("[data-slot='card']").filter({ hasText: title });
     const plot = card.getByRole("group", { name: /per day this month/ });
@@ -169,15 +173,15 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
 
   await page.goto("/admin/dashboard?range=last_12_months");
   await expect(page.getByText(/% margin in the last 12 months ·/)).toBeVisible();
-  await expect(page.getByRole("group", { name: /per month in the last 12 months/ })).toHaveCount(2);
+  await expect(page.getByRole("group", { name: /per month in the last 12 months/ })).toHaveCount(3);
 
-  // Changing the period changes the card labels, both charts and the date boxes.
+  // Changing the period changes the card labels, the charts and the date boxes.
   await page.getByRole("button", { name: "This quarter" }).click();
   await page.waitForURL(/range=this_quarter/);
   for (const label of ["Net sales", "Cash collected", "Profit", "Still owed on sales"]) {
     await expect(page.getByText(`${label} this quarter`, { exact: true }).first()).toBeVisible();
   }
-  await expect(page.getByRole("group", { name: /per week this quarter/ })).toHaveCount(2);
+  await expect(page.getByRole("group", { name: /per week this quarter/ })).toHaveCount(3);
   await expect(page.getByLabel("From")).toHaveValue(/-(01|04|07|10)-01$/);
 
   // Cancelling takes it off the dashboard's sales.
