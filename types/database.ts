@@ -1742,6 +1742,7 @@ export type Database = {
           reminders_paused: boolean;
           description: string | null;
           service_charge: number;
+          service_other: string | null;
           service_type: string | null;
           soa_no: string;
           status: string;
@@ -1792,6 +1793,7 @@ export type Database = {
           reminders_paused?: boolean;
           description?: string | null;
           service_charge?: number;
+          service_other?: string | null;
           service_type?: string | null;
           soa_no?: string;
           status?: string;
@@ -1842,6 +1844,7 @@ export type Database = {
           reminders_paused?: boolean;
           description?: string | null;
           service_charge?: number;
+          service_other?: string | null;
           service_type?: string | null;
           soa_no?: string;
           status?: string;

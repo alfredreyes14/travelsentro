@@ -281,6 +281,12 @@ export async function createStaff(permissions: Record<string, Record<string, boo
 
 // ------------------------------------------------ SOA form
 
+/** Picks the SOA's service, e.g. "Tour Package", in the SOA form. */
+export async function pickService(page: Page, label = "Tour Package") {
+  await page.getByRole("combobox", { name: "Service" }).click();
+  await page.getByRole("option", { name: label, exact: true }).click();
+}
+
 /** Picks the SOA's customer (a CRM contact) in the SOA form. */
 export async function pickCustomer(page: Page, name: string) {
   await page.getByPlaceholder("Pick a customer from the CRM...").fill(name);

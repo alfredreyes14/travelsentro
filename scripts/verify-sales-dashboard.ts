@@ -7,9 +7,19 @@
 import assert from "node:assert/strict";
 
 import { bucketLabels, compactPeso, lineSegments, niceScale, profitPoint } from "../lib/dashboard/chart";
+import { SERVICE_LABELS, toServiceTitle } from "../lib/crm/services";
 import { resolveRange, trendBucket } from "../lib/dashboard/range";
 
 const checks: Array<[string, () => void]> = [
+  [
+    "typed services show with each word capitalised",
+    () => {
+      assert.equal(toServiceTitle("dummy ticket"), "Dummy Ticket");
+      assert.equal(toServiceTitle(" DUMMY\n ticket "), "Dummy Ticket");
+      assert.equal(toServiceTitle("traveler's insurance"), "Traveler's Insurance");
+      for (const label of Object.values(SERVICE_LABELS)) assert.equal(toServiceTitle(label), label);
+    },
+  ],
   [
     "each preset has its own wording; unknown ones mean this month",
     () => {

@@ -11,7 +11,7 @@ import {
   loadSalesTrend,
   topPackages,
 } from "@/lib/dashboard/data";
-import { SERVICE_LABELS, toServiceKeys } from "@/lib/crm/services";
+import { SERVICE_LABELS, toServiceKeys, toServiceTitle } from "@/lib/crm/services";
 import { CLIENT_TYPE_LABELS, toClientType } from "@/lib/crm/stage";
 import { formatPeso } from "@/lib/soa/totals";
 import { PageHeader } from "@/components/admin/page-header";
@@ -230,7 +230,7 @@ export default async function SalesDashboardPage({
 
         <DashCard
           title="What was sold"
-          description="Top 10. Named by package, or by the SOA's description if it has no package."
+          description="Top 10 services."
         >
           <Tabs defaultValue="net_sales" className="gap-4">
             <TabsList aria-label="Rank by">
@@ -246,7 +246,7 @@ export default async function SalesDashboardPage({
                 <BreakdownList
                   empty={
                     undescribed && undescribed.count > 0
-                      ? "No sales with a package or description in this period."
+                      ? "No sales with a service in this period."
                       : "No confirmed sales in this period."
                   }
                   rows={topPackages(current.by_package, by).map((row) => {
@@ -254,7 +254,7 @@ export default async function SalesDashboardPage({
                     const bookings = bookingsLabel(row.bookings);
                     return {
                       key: `${row.kind ?? "item"}:${row.label}`,
-                      label: row.kind === "service" ? serviceLabel(row.label) : row.label,
+                      label: row.kind === "service" ? serviceLabel(row.label) : toServiceTitle(row.label),
                       value: row[by],
                       valueLabel: by === "bookings" ? bookings : amount,
                       detail: by === "bookings" ? amount : bookings,
@@ -269,8 +269,7 @@ export default async function SalesDashboardPage({
               <span>
                 <span className="font-semibold">{undescribed.count}</span> sale
                 {undescribed.count === 1 ? "" : "s"} ({formatPeso(undescribed.net_sales)}) not shown
-                above: no package or description. Open the SOA
-                to add a description.
+                above: no service set. Open the SOA to pick one.
               </span>
               <GapSaleLinks sales={undescribed.sales} />
             </div>

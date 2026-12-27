@@ -183,7 +183,11 @@ const soaHeaderShape = {
   // What the SOA is for, e.g. "Shanghai + Beijing Twin Cities".
   description: z.string().trim().max(200, "Keep it under 200 characters").optional(),
   // Booking details (for sales reports; not printed except travel dates).
-  serviceType: z.union([z.enum(SERVICE_KEYS), z.literal("")]).optional(),
+  serviceType: z
+    .union([z.enum(SERVICE_KEYS), z.literal("")], { error: "Pick a service" })
+    .refine((value): boolean => value !== "", "Pick a service"),
+  // What the service is, when it's "Other". Dropped for any other service.
+  serviceOther: z.string().trim().max(100, "Keep it under 100 characters").optional(),
   packageId: z.string().optional(),
   travelStart: z.union([isoDate, z.literal("")]).optional(),
   travelEnd: z.union([isoDate, z.literal("")]).optional(),
@@ -192,6 +196,15 @@ const soaHeaderShape = {
     .int("Use a whole number")
     .positive("Must be at least 1")
     .optional(),
+};
+
+const otherServiceNamed = {
+  check: (v: { serviceType: string; serviceOther?: string }) =>
+    v.serviceType !== "other" || Boolean(v.serviceOther?.trim()),
+  params: {
+    message: "Type what the service is",
+    path: ["serviceOther"],
+  },
 };
 
 const travelEndAfterStart = {
@@ -228,6 +241,7 @@ const soaFormBaseSchema = z
     fees: z.array(soaFeeSchema),
   })
   .refine(dueAfterIssue.check, dueAfterIssue.params)
+  .refine(otherServiceNamed.check, otherServiceNamed.params)
   .refine(travelEndAfterStart.check, travelEndAfterStart.params)
   .refine((v) => !v.fees.some((fee) => fee.type === "per_pax") || (v.pax ?? 0) > 0, {
     message: "A per-pax fee is ticked. Enter the number of pax.",
@@ -277,6 +291,7 @@ export const previousSoaFormSchema = z
     totalAmount: money.min(0, "Amount can't be negative"),
   })
   .refine(dueAfterIssue.check, dueAfterIssue.params)
+  .refine(otherServiceNamed.check, otherServiceNamed.params)
   .refine(travelEndAfterStart.check, travelEndAfterStart.params);
 
 export type SoaLineItem = z.infer<typeof soaLineItemSchema>;
@@ -300,6 +315,7 @@ export function todayInManila(): string {
 
 const emptyBookingValues = {
   serviceType: "" as const,
+  serviceOther: "",
   packageId: "",
   travelStart: "",
   travelEnd: "",
