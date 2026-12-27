@@ -154,7 +154,7 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
     ["Costs and profit, last 12 months", "Costs", "Profit"],
   ]) {
     const card = page.locator("[data-slot='card']").filter({ hasText: title });
-    const plot = card.getByRole("group");
+    const plot = card.getByRole("group", { name: /per month for the last 12 months/ });
     const tooltip = card.locator("[data-slot='chart-tooltip']");
     await plot.hover();
     await expect(tooltip).toContainText(first);
