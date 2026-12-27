@@ -217,6 +217,24 @@ test("a design is uploaded, a print run is generated on it, and one voucher is e
   // Turned a quarter: the number reads up the voucher.
   expect(batchPdf.content).toMatch(/(^|\n)0 -1 1 0 \S+ \S+ cm/);
 
+  // On photo paper: front and back together, as many vouchers per sheet as fit.
+  const fit = dialog.getByTestId("print-run-fit");
+  await expect(dialog.getByRole("combobox", { name: "Paper size" })).toContainText("4R (4 × 6 in)");
+  await expect(fit).toContainText("1 voucher per sheet, front and back together on the same side (3 sheets)");
+  await expect(fit).toContainText("borderless");
+  await dialog.getByRole("combobox", { name: "Paper size" }).click();
+  await page.getByRole("option", { name: "A4 (210 × 297 mm)" }).click();
+  await expect(fit).toContainText("5 vouchers per sheet, front and back together on the same side (1 sheet)");
+  await expect(fit).not.toContainText("borderless");
+  const sheetHref = await dialog.getByText("Open PDF").getAttribute("href");
+  expect(sheetHref).toBe(`/admin/vouchers/batches/${made![0].batch_id}/pdf?paper=a4`);
+  const sheet = await page.request.get(sheetHref!);
+  expect(sheet.status()).toBe(200);
+  const sheetPdf = readPdf(await sheet.body());
+  expect(sheetPdf).toMatchObject({ pages: 1, images: 2, width: 595, height: 842 });
+  for (const n of numbers) expect(sheetPdf.text.split(n)).toHaveLength(2);
+  expect((await page.request.get(`/admin/vouchers/batches/${made![0].batch_id}/pdf?paper=a9`)).status()).toBe(400);
+
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toBeHidden();
 
@@ -380,6 +398,66 @@ async function addVoucher(values: Record<string, unknown> = {}) {
   if (error) throw error;
   return data;
 }
+
+test("a physical voucher starts unassigned, and can be assigned and unassigned again", async ({ page }) => {
+  const contactName = unique("Voucher Guest");
+  const email = `${unique("voucher-guest").replace(/\s+/g, "-")}@example.com`;
+  const { data: contact, error } = await db()
+    .from("contacts")
+    .insert({ name: contactName, email })
+    .select("id")
+    .single();
+  if (error) throw error;
+  const title = unique("Physical Voucher");
+  const contactId = async () =>
+    (await db().from("vouchers").select("contact_id, type").eq("title", title).single()).data;
+
+  await page.goto("/admin/vouchers");
+  await page.getByRole("button", { name: "Add Voucher" }).click();
+  const dialog = page.getByRole("dialog");
+  const assignee = dialog.getByRole("combobox", { name: "Assigned to" });
+  await expect(assignee).toHaveValue("Unassigned");
+  await dialog.getByRole("combobox", { name: "Type" }).click();
+  await page.getByRole("option", { name: "Physical" }).click();
+  await expect(assignee).toHaveValue("Unassigned");
+  await dialog.getByLabel("Title").fill(title);
+  await dialog.getByLabel("Value").fill("₱500 off");
+  await dialog.getByRole("button", { name: "Add Voucher" }).click();
+  await expect(dialog).toBeHidden();
+  expect(await contactId()).toEqual({ contact_id: null, type: "physical" });
+
+  // Typing a name replaces "Unassigned".
+  const row = page.getByRole("row", { name: new RegExp(title) });
+  await row.getByText(title).click();
+  await assignee.click();
+  await page.keyboard.type(contactName);
+  await page.getByRole("option", { name: contactName }).click();
+  await expect(assignee).toHaveValue(`${contactName} (${email})`);
+  await dialog.getByRole("button", { name: "Save Changes" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toContainText(contactName);
+  expect((await contactId())!.contact_id).toBe(contact!.id);
+
+  await row.getByText(title).click();
+  await expect(assignee).toHaveValue(`${contactName} (${email})`);
+  // Emptying the box and typing finds contacts too.
+  await assignee.click();
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type(contactName);
+  await expect(page.getByRole("option", { name: contactName })).toBeVisible();
+  // Leaving it empty without picking keeps who it was assigned to.
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.press("Backspace");
+  await dialog.getByLabel("Title").click();
+  await expect(assignee).toHaveValue(`${contactName} (${email})`);
+  await assignee.click();
+  await page.getByRole("option", { name: "Unassigned" }).click();
+  await expect(assignee).toHaveValue("Unassigned");
+  await dialog.getByRole("button", { name: "Save Changes" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toContainText("Unassigned");
+  expect((await contactId())!.contact_id).toBeNull();
+});
 
 const voucherExists = async (id: string) =>
   ((await db().from("vouchers").select("id").eq("id", id)).data ?? []).length === 1;

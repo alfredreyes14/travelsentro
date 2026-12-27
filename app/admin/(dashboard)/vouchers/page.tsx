@@ -119,7 +119,15 @@ export default async function AdminVouchersPage() {
             vouchers={vouchers}
             partners={partners}
             contacts={contacts}
-            templates={templates.map((t) => ({ id: t.id, name: t.name, isArchived: t.isArchived }))}
+            templates={templates.map((t) => ({
+              id: t.id,
+              name: t.name,
+              isArchived: t.isArchived,
+              widthMm: t.widthMm,
+              imageWidth: t.imageWidth,
+              imageHeight: t.imageHeight,
+              hasBack: t.backImageUrl !== null,
+            }))}
           />
         </TabsContent>
 

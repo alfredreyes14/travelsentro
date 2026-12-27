@@ -9,6 +9,7 @@ import {
   parseTemplateFields,
   type TemplateField,
 } from "@/lib/vouchers/template-fields";
+import { sheetLayout, type PaperSize } from "@/lib/vouchers/print-sheet";
 import { getPrivateObjectBytes } from "@/lib/storage/r2-private";
 import type { Database } from "@/types/database";
 
@@ -18,6 +19,9 @@ import type { Database } from "@/types/database";
  * the printed voucher, the design filling it and the fields (the voucher
  * no.) printed on top. A design from before backs were required prints its
  * front only.
+ *
+ * A print run can instead be laid out on photo paper, as many vouchers per
+ * sheet as fit (lib/vouchers/print-sheet.ts).
  */
 
 export type VoucherPdfTemplate = {
@@ -46,7 +50,7 @@ function imageSource(image: VoucherPdfImage) {
   };
 }
 
-function VoucherPdfDocument({ data }: { data: VoucherPdfData }) {
+function VoucherPdfDocument({ data, paper }: { data: VoucherPdfData; paper?: PaperSize }) {
   // One image source per design side, reused on every page: the PDF then
   // holds the design once, however many vouchers it has.
   const sources = new Map(
@@ -56,51 +60,47 @@ function VoucherPdfDocument({ data }: { data: VoucherPdfData }) {
     ])
   );
 
+  const title = data.vouchers.length === 1 ? `Voucher ${data.vouchers[0].voucherNo}` : "Vouchers";
   return (
-    <Document title={data.vouchers.length === 1 ? `Voucher ${data.vouchers[0].voucherNo}` : "Vouchers"} author="TravelSentro">
-      {data.vouchers.flatMap((voucher) => {
-        const template = data.templates.get(voucher.templateId);
-        if (!template) return [];
-        const page = pageSizePt(template.widthMm, { width: template.imageWidth, height: template.imageHeight });
+    <Document title={title} author="TravelSentro">
+      {groupByDesign(data).map(({ template, vouchers }) => {
+        const size = pageSizePt(template.widthMm, { width: template.imageWidth, height: template.imageHeight });
         const images = sources.get(template.id)!;
-        const sides: TemplateSide[] = images.back ? ["front", "back"] : ["front"];
-        return sides.map((side) => (
-          <Page key={`${voucher.voucherNo}-${side}`} size={[page.width, page.height]} style={{ position: "relative" }}>
-            {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf's Image has no alt */}
-            <Image
-              src={images[side]!}
-              style={{ position: "absolute", top: 0, left: 0, width: page.width, height: page.height }}
-            />
-            {template.fields.filter((field) => field.side === side).map((field) => {
-              const box = fieldBox(field, page);
-              return (
-                <View
-                  key={field.key}
-                  style={{
-                    position: "absolute",
-                    left: box.left,
-                    top: box.top,
-                    width: box.width,
-                    height: box.height,
-                    ...(box.degrees !== 0
-                      ? { transform: `rotate(${box.degrees}deg)`, transformOrigin: box.origin }
-                      : {}),
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: field.font,
-                      fontSize: box.fontSize,
-                      lineHeight: 1,
-                      color: field.color,
-                      textAlign: box.textAlign,
-                    }}
-                  >
-                    {fieldValue(field.key, voucher)}
-                  </Text>
-                </View>
-              );
-            })}
+        const layout = paper ? sheetLayout({ ...template, hasBack: images.back !== null }, paper) : null;
+
+        if (!layout) {
+          const sides: TemplateSide[] = images.back ? ["front", "back"] : ["front"];
+          return vouchers.flatMap((voucher) =>
+            sides.map((side) => (
+              <Page key={`${voucher.voucherNo}-${side}`} size={[size.width, size.height]} style={{ position: "relative" }}>
+                <VoucherSide voucher={voucher} fields={template.fields} side={side} image={images[side]!} size={size} />
+              </Page>
+            ))
+          );
+        }
+
+        const perSheet = layout.vouchers.length;
+        return Array.from({ length: Math.ceil(vouchers.length / perSheet) }, (_, sheet) => (
+          <Page
+            key={`${template.id}-${vouchers[sheet * perSheet].voucherNo}`}
+            size={[layout.width, layout.height]}
+            style={{ position: "relative" }}
+          >
+            {vouchers.slice(sheet * perSheet, (sheet + 1) * perSheet).flatMap((voucher, i) =>
+              layout.vouchers[i].map(({ side, centerX, centerY, degrees }) => (
+                <VoucherSide
+                  key={`${voucher.voucherNo}-${side}`}
+                  voucher={voucher}
+                  fields={template.fields}
+                  side={side}
+                  image={images[side]!}
+                  size={size}
+                  left={centerX - size.width / 2}
+                  top={centerY - size.height / 2}
+                  degrees={degrees}
+                />
+              ))
+            )}
           </Page>
         ));
       })}
@@ -108,8 +108,90 @@ function VoucherPdfDocument({ data }: { data: VoucherPdfData }) {
   );
 }
 
-export async function renderVoucherPdf(data: VoucherPdfData): Promise<Buffer> {
-  return renderToBuffer(<VoucherPdfDocument data={data} />);
+/** Neighbouring vouchers on the same design, in order: one sheet holds one design. */
+function groupByDesign(data: VoucherPdfData) {
+  const groups: { template: VoucherPdfTemplate; vouchers: VoucherPdfItem[] }[] = [];
+  for (const voucher of data.vouchers) {
+    const template = data.templates.get(voucher.templateId);
+    if (!template) continue;
+    const last = groups.at(-1);
+    if (last?.template === template) last.vouchers.push(voucher);
+    else groups.push({ template, vouchers: [voucher] });
+  }
+  return groups;
+}
+
+/** One side of one voucher, with its top left corner at left/top, turned around its centre. */
+function VoucherSide({
+  voucher,
+  fields,
+  side,
+  image,
+  size,
+  left = 0,
+  top = 0,
+  degrees = 0,
+}: {
+  voucher: VoucherPdfItem;
+  fields: TemplateField[];
+  side: TemplateSide;
+  image: ReturnType<typeof imageSource>;
+  size: { width: number; height: number };
+  left?: number;
+  top?: number;
+  degrees?: number;
+}) {
+  return (
+    <View
+      style={{
+        position: "absolute",
+        left,
+        top,
+        width: size.width,
+        height: size.height,
+        overflow: "hidden",
+        ...(degrees !== 0 ? { transform: `rotate(${degrees}deg)` } : {}),
+      }}
+    >
+      {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf's Image has no alt */}
+      <Image src={image} style={{ position: "absolute", top: 0, left: 0, width: size.width, height: size.height }} />
+      {fields.filter((field) => field.side === side).map((field) => {
+        const box = fieldBox(field, size);
+        return (
+          <View
+            key={field.key}
+            style={{
+              position: "absolute",
+              left: box.left,
+              top: box.top,
+              width: box.width,
+              height: box.height,
+              ...(box.degrees !== 0
+                ? { transform: `rotate(${box.degrees}deg)`, transformOrigin: box.origin }
+                : {}),
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: field.font,
+                fontSize: box.fontSize,
+                lineHeight: 1,
+                color: field.color,
+                textAlign: box.textAlign,
+              }}
+            >
+              {fieldValue(field.key, voucher)}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** With a paper, vouchers share sheets of it; a design too big for it prints as without one. */
+export async function renderVoucherPdf(data: VoucherPdfData, paper?: PaperSize): Promise<Buffer> {
+  return renderToBuffer(<VoucherPdfDocument data={data} paper={paper} />);
 }
 
 type VoucherRow = Pick<Database["public"]["Tables"]["vouchers"]["Row"], "voucher_no" | "template_id">;
