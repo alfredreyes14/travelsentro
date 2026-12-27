@@ -47,7 +47,7 @@ export default async function AdminVouchersPage() {
     supabase.from("contacts").select("id, name, email, phone").order("name"),
     supabase
       .from("voucher_templates")
-      .select("id, name, width_mm, image_width, image_height, fields, is_archived")
+      .select("id, name, width_mm, image_width, image_height, fields, is_archived, back_storage_key")
       .order("created_at", { ascending: false }),
   ]);
 
@@ -73,6 +73,7 @@ export default async function AdminVouchersPage() {
     fields: parseTemplateFields(t.fields),
     isArchived: t.is_archived,
     imageUrl: `/admin/vouchers/templates/${t.id}/image`,
+    backImageUrl: t.back_storage_key ? `/admin/vouchers/templates/${t.id}/image?side=back` : null,
   }));
 
   const vouchers: VoucherListItem[] = (
@@ -94,6 +95,7 @@ export default async function AdminVouchersPage() {
     templateId: row.template_id,
     batchId: row.batch_id,
     createdAt: row.created_at,
+    isArchived: row.archived_at !== null,
   }));
 
   const partners = partnersResult.data ?? [];

@@ -4,8 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { logError } from "@/lib/log";
 
 /**
- * A whole print run (vouchers generated together) as one PDF, one voucher
- * per page in number order. Void vouchers are left out.
+ * A whole print run (vouchers generated together) as one PDF, in number
+ * order: each voucher's front, then its back. Void and archived vouchers
+ * are left out.
  */
 export async function GET(
   request: Request,
@@ -22,6 +23,7 @@ export async function GET(
     .select("voucher_no, template_id")
     .eq("batch_id", batchId)
     .neq("status", "void")
+    .is("archived_at", null)
     .order("voucher_no");
 
   if (error || !rows?.length) {

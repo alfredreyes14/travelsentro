@@ -5,6 +5,7 @@ import {
   fieldBox,
   fieldValue,
   pageSizePt,
+  type TemplateSide,
   parseTemplateFields,
   type TemplateField,
 } from "@/lib/vouchers/template-fields";
@@ -12,9 +13,11 @@ import { getPrivateObjectBytes } from "@/lib/storage/r2-private";
 import type { Database } from "@/types/database";
 
 /**
- * Vouchers printed on their uploaded design: one page per voucher, each
- * page the size of the printed voucher, the design filling it and the
- * fields (the voucher no.) printed on top.
+ * Vouchers printed on their uploaded design: each voucher's front, then
+ * its back (so a double-sided print pairs them up), each page the size of
+ * the printed voucher, the design filling it and the fields (the voucher
+ * no.) printed on top. A design from before backs were required prints its
+ * front only.
  */
 
 export type VoucherPdfTemplate = {
@@ -22,11 +25,12 @@ export type VoucherPdfTemplate = {
   widthMm: number;
   imageWidth: number;
   imageHeight: number;
-  contentType: string;
   fields: TemplateField[];
-  /** The design's bytes. */
-  image: Uint8Array;
+  front: VoucherPdfImage;
+  back: VoucherPdfImage | null;
 };
+
+type VoucherPdfImage = { contentType: string; bytes: Uint8Array };
 
 export type VoucherPdfItem = { voucherNo: string; templateId: string };
 
@@ -35,35 +39,53 @@ export type VoucherPdfData = {
   templates: Map<string, VoucherPdfTemplate>;
 };
 
+function imageSource(image: VoucherPdfImage) {
+  return {
+    data: Buffer.from(image.bytes),
+    format: image.contentType === "image/png" ? ("png" as const) : ("jpg" as const),
+  };
+}
+
 function VoucherPdfDocument({ data }: { data: VoucherPdfData }) {
-  // One image source per design, reused on every page: the PDF then holds
-  // the design once, however many vouchers it has.
+  // One image source per design side, reused on every page: the PDF then
+  // holds the design once, however many vouchers it has.
   const sources = new Map(
     [...data.templates.values()].map((t) => [
       t.id,
-      { data: Buffer.from(t.image), format: t.contentType === "image/png" ? ("png" as const) : ("jpg" as const) },
+      { front: imageSource(t.front), back: t.back ? imageSource(t.back) : null },
     ])
   );
 
   return (
     <Document title={data.vouchers.length === 1 ? `Voucher ${data.vouchers[0].voucherNo}` : "Vouchers"} author="TravelSentro">
-      {data.vouchers.map((voucher) => {
+      {data.vouchers.flatMap((voucher) => {
         const template = data.templates.get(voucher.templateId);
-        if (!template) return null;
+        if (!template) return [];
         const page = pageSizePt(template.widthMm, { width: template.imageWidth, height: template.imageHeight });
-        return (
-          <Page key={voucher.voucherNo} size={[page.width, page.height]} style={{ position: "relative" }}>
+        const images = sources.get(template.id)!;
+        const sides: TemplateSide[] = images.back ? ["front", "back"] : ["front"];
+        return sides.map((side) => (
+          <Page key={`${voucher.voucherNo}-${side}`} size={[page.width, page.height]} style={{ position: "relative" }}>
             {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf's Image has no alt */}
             <Image
-              src={sources.get(template.id)!}
+              src={images[side]!}
               style={{ position: "absolute", top: 0, left: 0, width: page.width, height: page.height }}
             />
-            {template.fields.map((field) => {
+            {template.fields.filter((field) => field.side === side).map((field) => {
               const box = fieldBox(field, page);
               return (
                 <View
                   key={field.key}
-                  style={{ position: "absolute", left: box.left, top: box.top, width: box.width }}
+                  style={{
+                    position: "absolute",
+                    left: box.left,
+                    top: box.top,
+                    width: box.width,
+                    height: box.height,
+                    ...(box.degrees !== 0
+                      ? { transform: `rotate(${box.degrees}deg)`, transformOrigin: box.origin }
+                      : {}),
+                  }}
                 >
                   <Text
                     style={{
@@ -80,7 +102,7 @@ function VoucherPdfDocument({ data }: { data: VoucherPdfData }) {
               );
             })}
           </Page>
-        );
+        ));
       })}
     </Document>
   );
@@ -107,20 +129,26 @@ export async function loadVoucherPdfData(
   if (templateIds.length > 0) {
     const { data, error } = await supabase
       .from("voucher_templates")
-      .select("id, width_mm, image_width, image_height, content_type, fields, storage_key")
+      .select(
+        "id, width_mm, image_width, image_height, content_type, fields, storage_key, back_storage_key, back_content_type"
+      )
       .in("id", templateIds);
     if (error) throw error;
 
     await Promise.all(
       (data ?? []).map(async (t) => {
+        const [front, back] = await Promise.all([
+          getPrivateObjectBytes(t.storage_key),
+          t.back_storage_key ? getPrivateObjectBytes(t.back_storage_key) : null,
+        ]);
         templates.set(t.id, {
           id: t.id,
           widthMm: Number(t.width_mm),
           imageWidth: t.image_width,
           imageHeight: t.image_height,
-          contentType: t.content_type,
           fields: parseTemplateFields(t.fields),
-          image: await getPrivateObjectBytes(t.storage_key),
+          front: { contentType: t.content_type, bytes: front },
+          back: back && t.back_content_type ? { contentType: t.back_content_type, bytes: back } : null,
         });
       })
     );

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { setVoucherTemplateArchived } from "@/actions/voucher-templates";
 import { TemplateEditor, TemplatePreview, type VoucherTemplateRecord } from "./template-editor";
+import { TEMPLATE_SIDES, TEMPLATE_SIDE_LABELS } from "@/lib/vouchers/template-fields";
 import { useCan } from "@/components/admin/permissions-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -56,7 +57,7 @@ export function TemplateList({ templates }: { templates: VoucherTemplateRecord[]
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-muted-foreground">
-          Upload a voucher design and mark where the voucher no. prints. Every voucher made on it
+          Upload a voucher design, front and back, and mark where the voucher no. prints. Every voucher made on it
           downloads as a PDF ready to print or email.
         </p>
         {canCreate ? (
@@ -66,8 +67,8 @@ export function TemplateList({ templates }: { templates: VoucherTemplateRecord[]
               <DialogHeader>
                 <DialogTitle>Add Design</DialogTitle>
                 <DialogDescription>
-                  Export the design from Canva (or similar) as PNG or JPG at print size, with the
-                  number area left blank.
+                  Export the front and back from Canva (or similar) as PNG or JPG at print size,
+                  both the same size, with the number area left blank.
                 </DialogDescription>
               </DialogHeader>
               {isCreateOpen ? <TemplateEditor mode="create" onSaved={handleSaved} /> : null}
@@ -89,11 +90,31 @@ export function TemplateList({ templates }: { templates: VoucherTemplateRecord[]
               data-testid="voucher-template-card"
               className={`flex flex-col gap-3 rounded-xl border border-border bg-card p-3 shadow-sm ${template.isArchived ? "opacity-60" : ""}`}
             >
-              <TemplatePreview
-                image={{ url: template.imageUrl, width: template.imageWidth, height: template.imageHeight }}
-                widthMm={template.widthMm}
-                fields={template.fields}
-              />
+              <div className="grid grid-cols-2 gap-2">
+                {TEMPLATE_SIDES.map((side) => {
+                  const url = side === "front" ? template.imageUrl : template.backImageUrl;
+                  return (
+                    <div key={side} className="flex flex-col gap-1">
+                      {url ? (
+                        <TemplatePreview
+                          image={{ url, width: template.imageWidth, height: template.imageHeight }}
+                          widthMm={template.widthMm}
+                          fields={template.fields}
+                          side={side}
+                        />
+                      ) : (
+                        <div
+                          className="flex items-center justify-center rounded-lg border border-dashed border-border p-2 text-center text-sm text-muted-foreground"
+                          style={{ aspectRatio: `${template.imageWidth} / ${template.imageHeight}` }}
+                        >
+                          No back yet
+                        </div>
+                      )}
+                      <span className="text-xs text-muted-foreground">{TEMPLATE_SIDE_LABELS[side]}</span>
+                    </div>
+                  );
+                })}
+              </div>
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="font-medium">{template.name}</p>
@@ -128,7 +149,9 @@ export function TemplateList({ templates }: { templates: VoucherTemplateRecord[]
           <DialogHeader>
             <DialogTitle>Edit Design</DialogTitle>
             <DialogDescription>
-              To use a different image, add it as a new design and archive this one.
+              {editing && !editing.backImageUrl
+                ? "This design has no back yet. Upload one to save your changes."
+                : "To use different images, add them as a new design and archive this one."}
             </DialogDescription>
           </DialogHeader>
           {editing ? <TemplateEditor mode="edit" template={editing} onSaved={handleSaved} /> : null}

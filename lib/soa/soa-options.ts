@@ -93,6 +93,7 @@ export async function loadSoaFormOptions(
       .from("vouchers")
       .select("id, voucher_no, title, value_label, code, status, contact_id")
       .in("status", ["available", "assigned", "redeemed"])
+      .is("archived_at", null)
       .order("created_at", { ascending: false }),
     supabase.rpc("list_contact_tags"),
     supabase

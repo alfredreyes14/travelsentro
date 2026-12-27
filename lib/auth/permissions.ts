@@ -87,8 +87,11 @@ export const MODULES = [
     key: "vouchers",
     label: "Vouchers",
     href: "/admin/vouchers",
-    actions: ["read", "create", "update"],
-    help: {},
+    actions: ["read", "create", "update", "delete"],
+    help: {
+      update: "Also archiving, restoring and emailing vouchers",
+      delete: "Permanently delete vouchers",
+    },
   },
   {
     key: "packages",
