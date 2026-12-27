@@ -18,6 +18,7 @@ import {
   type VoucherStatus,
   type VoucherType,
 } from "@/lib/vouchers/status";
+import type { SheetDesign } from "@/lib/vouchers/print-sheet";
 import { contactLabel } from "@/lib/crm/contact-label";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -67,7 +68,10 @@ const IN_HOUSE_VALUE = "";
 
 export type VoucherPartnerOption = { id: string; name: string };
 export type VoucherContactOption = { id: string; name: string; email: string | null; phone: string | null };
-export type VoucherTemplateOption = { id: string; name: string; isArchived: boolean };
+export type VoucherTemplateOption = { id: string; name: string; isArchived: boolean } & SheetDesign;
+
+/** The "Assigned to" choice for a voucher nobody has yet (contactId ""). */
+const UNASSIGNED: VoucherContactOption = { id: "", name: "Unassigned", email: null, phone: null };
 
 const NO_TEMPLATE_VALUE = "";
 const NO_TEMPLATE_LABEL = "No design (can't be printed or emailed)";
@@ -231,8 +235,8 @@ function VoucherFormBody({
     defaultValues,
   });
 
-  const selectedContact =
-    contacts.find((c) => c.id === form.watch("contactId")) ?? null;
+  const contactItems = [UNASSIGNED, ...contacts];
+  const selectedContact = contacts.find((c) => c.id === form.watch("contactId")) ?? UNASSIGNED;
 
   // Archived designs can't be picked, except the one already set.
   const templateItems = templates
@@ -431,21 +435,28 @@ function VoucherFormBody({
             name="contactId"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Assigned to (optional)</FormLabel>
+                <FormLabel>Assigned to</FormLabel>
                 <FormControl>
                   <Combobox
-                    items={contacts}
+                    items={contactItems}
                     value={selectedContact}
-                    onValueChange={(contact) =>
-                      field.onChange(contact?.id ?? "")
-                    }
+                    onValueChange={(contact, details) => {
+                      // Emptying the box is the start of typing another
+                      // name, not a choice: only picking changes it.
+                      if (details.reason === "input-clear") return;
+                      field.onChange(contact?.id ?? "");
+                    }}
                     itemToStringLabel={(contact: VoucherContactOption) =>
                       contactLabel(contact)
                     }
                   >
                     <ComboboxInputGroup>
-                      <ComboboxInput placeholder="Leave unassigned..." />
-                      {selectedContact ? (
+                      {/* Selected on focus, so typing a name replaces "Unassigned". */}
+                      <ComboboxInput
+                        placeholder="Search contacts..."
+                        onFocus={(event) => event.currentTarget.select()}
+                      />
+                      {selectedContact !== UNASSIGNED ? (
                         <ComboboxClear />
                       ) : (
                         <ComboboxTrigger />

@@ -1,12 +1,14 @@
 import { requireModuleOrRedirect } from "@/lib/auth/dal";
 import { loadVoucherPdfData, renderVoucherPdf, voucherPdfFileName } from "@/lib/pdf/voucher-pdf";
+import { isPaperSize } from "@/lib/vouchers/print-sheet";
 import { createClient } from "@/lib/supabase/server";
 import { logError } from "@/lib/log";
 
 /**
  * A whole print run (vouchers generated together) as one PDF, in number
- * order: each voucher's front, then its back. Void and archived vouchers
- * are left out.
+ * order. ?paper=4r (or 5r, 8r, a4) fits as many vouchers as it can on each
+ * sheet, front and back together; without it each side is its own page.
+ * Void and archived vouchers are left out.
  */
 export async function GET(
   request: Request,
@@ -15,7 +17,12 @@ export async function GET(
   await requireModuleOrRedirect("vouchers");
 
   const { batchId } = await params;
-  const download = new URL(request.url).searchParams.get("download") === "1";
+  const { searchParams } = new URL(request.url);
+  const download = searchParams.get("download") === "1";
+  const paper = searchParams.get("paper") ?? undefined;
+  if (paper !== undefined && !isPaperSize(paper)) {
+    return Response.json({ error: "Unknown paper size" }, { status: 400 });
+  }
   const supabase = await createClient();
 
   const { data: rows, error } = await supabase
@@ -37,7 +44,7 @@ export async function GET(
     if (data.vouchers.length === 0) {
       return Response.json({ error: "Design not found" }, { status: 404 });
     }
-    buffer = await renderVoucherPdf(data);
+    buffer = await renderVoucherPdf(data, paper);
     fileName = voucherPdfFileName(data.vouchers);
   } catch (err) {
     logError("Voucher batch PDF failed", err, { batchId });

@@ -22,6 +22,7 @@ import {
   type VoucherRecord,
   type VoucherTemplateOption,
 } from "./voucher-form";
+import { PrintRunPdf } from "./print-run-pdf";
 import { VoucherBatchForm } from "./voucher-batch-form";
 import { VoucherSendDialog, type VoucherEmailTarget } from "./voucher-send-dialog";
 import { VoucherDeleteDialog, type VoucherDeleteTarget } from "./voucher-delete-dialog";
@@ -246,6 +247,7 @@ export function VoucherTable({
   const [editingVoucher, setEditingVoucher] = useState<VoucherListItem | null>(
     null
   );
+  const editingDesign = templates.find((t) => t.id === editingVoucher?.templateId);
   const [isBatchOpen, setIsBatchOpen] = useState(false);
   const [emailing, setEmailing] = useState<VoucherEmailTarget | null>(null);
 
@@ -486,20 +488,17 @@ export function VoucherTable({
           <DialogHeader>
             <DialogTitle>Edit Voucher {editingVoucher?.voucherNo}</DialogTitle>
             {editingVoucher?.batchId ? (
-              <DialogDescription>
-                Part of a print run.{" "}
-                <a
-                  className="underline"
-                  href={`/admin/vouchers/batches/${editingVoucher.batchId}/pdf`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Open the whole print run as a PDF
-                </a>
-                .
-              </DialogDescription>
+              <DialogDescription>Part of a print run.</DialogDescription>
             ) : null}
           </DialogHeader>
+          {editingVoucher?.batchId && editingDesign ? (
+            <details className="rounded-lg border border-border p-3">
+              <summary className="cursor-pointer text-sm font-medium">Print the whole print run</summary>
+              <div className="pt-3">
+                <PrintRunPdf key={editingVoucher.id} batchId={editingVoucher.batchId} design={editingDesign} />
+              </div>
+            </details>
+          ) : null}
           {editingVoucher && (
             <VoucherForm
               mode="edit"

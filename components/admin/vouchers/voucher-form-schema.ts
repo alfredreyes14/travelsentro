@@ -20,7 +20,7 @@ export const voucherFormSchema = z.object({
 
 export type VoucherFormValues = z.infer<typeof voucherFormSchema>;
 
-/** Most vouchers one print run can make (one PDF page each). */
+/** Most vouchers one print run can make. */
 export const MAX_VOUCHER_BATCH = 500;
 
 /**

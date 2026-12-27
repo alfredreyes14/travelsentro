@@ -12,6 +12,7 @@ import {
   type VoucherBatchValues,
 } from "./voucher-form-schema";
 import type { VoucherPartnerOption, VoucherTemplateOption } from "./voucher-form";
+import { PrintRunPdf } from "./print-run-pdf";
 import { VOUCHER_TYPES, VOUCHER_TYPE_LABELS } from "@/lib/vouchers/status";
 import { numberFieldValue } from "@/components/admin/number-field-value";
 import { Button } from "@/components/ui/button";
@@ -35,11 +36,11 @@ import {
 const TYPE_ITEMS = VOUCHER_TYPES.map((value) => ({ value, label: VOUCHER_TYPE_LABELS[value] }));
 const IN_HOUSE_VALUE = "";
 
-type Generated = { batchId: string; count: number; firstNo: string; lastNo: string };
+type Generated = { batchId: string; count: number; firstNo: string; lastNo: string; design?: VoucherTemplateOption };
 
 /**
  * A print run: many new, unassigned vouchers on one design, numbered in
- * order, downloadable as one PDF (one voucher per page).
+ * order, downloadable as one PDF.
  */
 export function VoucherBatchForm({
   partners,
@@ -82,6 +83,7 @@ export function VoucherBatchForm({
           count: result.count ?? values.count,
           firstNo: result.firstNo ?? "",
           lastNo: result.lastNo ?? "",
+          design: activeTemplates.find((t) => t.id === values.templateId),
         });
       } else {
         toast.error(result.ok ? "Something went wrong. Please try again." : result.error);
@@ -94,7 +96,6 @@ export function VoucherBatchForm({
   }
 
   if (generated) {
-    const href = `/admin/vouchers/batches/${generated.batchId}/pdf`;
     return (
       <div className="flex flex-col gap-4">
         <p data-testid="voucher-batch-result">
@@ -104,17 +105,13 @@ export function VoucherBatchForm({
           </span>
           .
         </p>
+        {generated.design ? (
+          <PrintRunPdf batchId={generated.batchId} design={generated.design} count={generated.count} />
+        ) : null}
         <p className="text-sm text-muted-foreground">
-          Each voucher&apos;s front, then its back, at the design&apos;s printed size. You can download this print run
-          again from any of its vouchers.
+          You can download this print run again from any of its vouchers.
         </p>
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" render={<a href={href} target="_blank" rel="noreferrer" />}>
-            Open PDF
-          </Button>
-          <Button variant="outline" render={<a href={`${href}?download=1`} download />}>
-            Download PDF
-          </Button>
+        <div className="flex justify-end">
           <Button onClick={onDone}>Done</Button>
         </div>
       </div>
