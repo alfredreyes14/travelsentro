@@ -4,7 +4,12 @@ import Link from "next/link";
 import { requireAdminOrRedirect } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { RANGE_PRESETS, resolveRange } from "@/lib/dashboard/range";
-import { LEAD_SOURCE_LABELS, loadSalesSummary, loadSalesTrend } from "@/lib/dashboard/data";
+import {
+  LEAD_SOURCE_LABELS,
+  loadGapSales,
+  loadSalesSummary,
+  loadSalesTrend,
+} from "@/lib/dashboard/data";
 import { SERVICE_LABELS, toServiceKeys } from "@/lib/crm/services";
 import { CLIENT_TYPE_LABELS, toClientType } from "@/lib/crm/stage";
 import { formatPeso } from "@/lib/soa/totals";
@@ -14,6 +19,7 @@ import { TrendChart } from "@/components/admin/dashboard/trend-chart";
 import {
   BreakdownList,
   DashCard,
+  GapSaleLinks,
   KpiTile,
   Line,
   SoaLinkList,
@@ -51,10 +57,11 @@ export default async function SalesDashboardPage({
   const range = resolveRange(await searchParams);
 
   const supabase = await createClient();
-  const [current, previous, trend] = await Promise.all([
+  const [current, previous, trend, gapSales] = await Promise.all([
     loadSalesSummary(supabase, range.from, range.to),
     loadSalesSummary(supabase, range.previous.from, range.previous.to),
     loadSalesTrend(supabase, 12),
+    loadGapSales(supabase, range.from, range.to),
   ]);
 
   const header = (
@@ -167,8 +174,8 @@ export default async function SalesDashboardPage({
       </DashCard>
 
       <DashCard
-        title="Costs and profit, last 12 months"
-        description="Only confirmed SOAs with costs entered. Months without any have no bar or point."
+        title="Profit, last 12 months"
+        description="Net sales less costs. Only confirmed SOAs with costs entered; months without any have no point."
       >
         <ProfitChart rows={trend} />
       </DashCard>
@@ -371,23 +378,32 @@ export default async function SalesDashboardPage({
                 </li>
               ) : null}
               {gaps.missing_cost > 0 ? (
-                <li>
-                  <span className="font-semibold">{gaps.missing_cost}</span> sale
-                  {gaps.missing_cost === 1 ? " has" : "s have"} no costs entered (left out of profit).
+                <li className="flex flex-col gap-1">
+                  <span>
+                    <span className="font-semibold">{gaps.missing_cost}</span> sale
+                    {gaps.missing_cost === 1 ? " has" : "s have"} no costs entered (left out of profit).
+                  </span>
+                  <GapSaleLinks sales={gapSales.missingCost} />
                 </li>
               ) : null}
               {gaps.missing_service > 0 ? (
-                <li>
-                  <span className="font-semibold">{gaps.missing_service}</span> sale
-                  {gaps.missing_service === 1 ? " has" : "s have"} no service set (shown as
-                  &ldquo;Not set&rdquo;).
+                <li className="flex flex-col gap-1">
+                  <span>
+                    <span className="font-semibold">{gaps.missing_service}</span> sale
+                    {gaps.missing_service === 1 ? " has" : "s have"} no service set (shown as
+                    &ldquo;Not set&rdquo;).
+                  </span>
+                  <GapSaleLinks sales={gapSales.missingService} />
                 </li>
               ) : null}
               {gaps.stale_issued > 0 ? (
-                <li>
-                  <span className="font-semibold">{gaps.stale_issued}</span> SOA
-                  {gaps.stale_issued === 1 ? " has" : "s have"} been Issued for over 30 days.
-                  Confirm or cancel {gaps.stale_issued === 1 ? "it" : "them"}.
+                <li className="flex flex-col gap-1">
+                  <span>
+                    <span className="font-semibold">{gaps.stale_issued}</span> SOA
+                    {gaps.stale_issued === 1 ? " has" : "s have"} been Issued for over 30 days.
+                    Confirm or cancel {gaps.stale_issued === 1 ? "it" : "them"}.
+                  </span>
+                  <GapSaleLinks sales={gapSales.staleIssued} />
                 </li>
               ) : null}
             </ul>

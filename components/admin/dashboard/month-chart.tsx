@@ -162,16 +162,19 @@ export function MonthChart({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-hidden>
-        {series.map((s) => (
-          <span key={s.label} className="flex items-center gap-2">
-            <span
-              className={`shrink-0 ${s.type === "bar" ? "size-3 rounded-[3px]" : "h-0.5 w-4 rounded-full"} ${s.bg}`}
-            />
-            {s.legend ?? s.label}
-          </span>
-        ))}
-      </div>
+      {/* A single series is named by the card title. */}
+      {series.length > 1 ? (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-hidden>
+          {series.map((s) => (
+            <span key={s.label} className="flex items-center gap-2">
+              <span
+                className={`shrink-0 ${s.type === "bar" ? "size-3 rounded-[3px]" : "h-0.5 w-4 rounded-full"} ${s.bg}`}
+              />
+              {s.legend ?? s.label}
+            </span>
+          ))}
+        </div>
+      ) : null}
 
       <div ref={frameRef} className="relative flex" data-slot="month-chart">
         <svg width={AXIS_W} height={H} className="shrink-0" aria-hidden>

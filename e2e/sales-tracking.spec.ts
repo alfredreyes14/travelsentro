@@ -149,16 +149,15 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   await expect(conversion.getByRole("row", { name: /Added by staff/ }).getByRole("cell").nth(2)).not.toHaveText("0");
 
   // Both charts show a month's amounts on hover and with the keyboard.
-  for (const [title, first, second] of [
+  for (const [title, ...labels] of [
     ["Sales and cash collected, last 12 months", "Net sales", "Cash collected"],
-    ["Costs and profit, last 12 months", "Costs", "Profit"],
+    ["Profit, last 12 months", "Profit"],
   ]) {
     const card = page.locator("[data-slot='card']").filter({ hasText: title });
     const plot = card.getByRole("group", { name: /per month for the last 12 months/ });
     const tooltip = card.locator("[data-slot='chart-tooltip']");
     await plot.hover();
-    await expect(tooltip).toContainText(first);
-    await expect(tooltip).toContainText(second);
+    for (const label of labels) await expect(tooltip).toContainText(label);
     await page.getByRole("heading", { name: "Sales Dashboard" }).hover();
     await expect(tooltip).toHaveCount(0);
     await plot.focus();
@@ -191,6 +190,42 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   await db().from("receipts").delete().eq("statement_id", soa!.id);
   await db().from("statements").delete().eq("id", soa!.id);
   await db().from("contacts").delete().eq("id", customer.id);
+});
+
+test("Data to fix links to the SOAs with missing costs, no service or a late confirmation", async ({ page }) => {
+  // A month no other test uses, so other tests' sales don't fill the capped lists.
+  const month = { from: "2031-05-01", to: "2031-05-31", day: "2031-05-15" };
+  const customer = await seedLead({ name: unique("Gap Customer"), inquiry: false });
+  const row = (status: string, issueDate: string) => ({
+    contact_id: customer.id,
+    bill_to_name: unique("Gap E2E"),
+    issue_date: issueDate,
+    subtotal_amount: 1000,
+    total_amount: 1000,
+    status,
+  });
+  const { data: soas, error } = await db()
+    .from("statements")
+    .insert([row("confirmed", month.day), row("issued", manilaDay(-31))])
+    .select("id, soa_no, bill_to_name, status");
+  if (error) throw error;
+  const sale = soas.find((s) => s.status === "confirmed")!;
+  const stale = soas.find((s) => s.status === "issued")!;
+  const linkName = (s: typeof sale) => `${formatSoaNo(s.soa_no)} · ${s.bill_to_name}`;
+
+  try {
+    await page.goto(`/admin/dashboard?from=${month.from}&to=${month.to}`);
+    const lines = page.locator("[data-slot='card']").filter({ hasText: "Data to fix" }).getByRole("listitem");
+    await expect(lines.filter({ hasText: "no service set" }).getByRole("link", { name: linkName(sale) })).toBeVisible();
+    await expect(lines.filter({ hasText: "Issued for over 30 days" }).getByRole("link", { name: linkName(stale) })).toBeVisible();
+
+    await lines.filter({ hasText: "no costs entered" }).getByRole("link", { name: linkName(sale) }).click();
+    await page.waitForURL(`**/admin/soa/${sale.id}`);
+    await expect(page.getByRole("heading", { name: "Costs & profit" })).toBeVisible();
+  } finally {
+    await db().from("statements").delete().in("id", soas.map((s) => s.id));
+    await db().from("contacts").delete().eq("id", customer.id);
+  }
 });
 
 test("staff without Costs can't see costs, and only admins see the dashboard and taxes", async ({ browser }) => {

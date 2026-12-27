@@ -8,7 +8,7 @@ import { MonthChart } from "@/components/admin/dashboard/month-chart";
 
 /**
  * Net sales vs cash collected per month: grouped bars on one peso axis.
- * The table below also has the costs and profit of the chart after it.
+ * The table below also has each month's costs and profit.
  * Colors: reference categorical slots 1-2, validated in both modes.
  */
 export function TrendChart({ rows }: { rows: TrendRow[] }) {
