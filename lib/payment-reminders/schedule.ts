@@ -131,7 +131,7 @@ export function reminderEmailText(input: {
   }
   lines.push(
     "Your Statement of Account is attached to this email and includes our payment options.",
-    "If you've already paid, thank you! Please send us your proof of payment by messaging us on WhatsApp or Facebook so we can update our records.",
+    "If you've already paid, thank you! Please send us your proof of payment by messaging us on WhatsApp or Messenger so we can update our records.",
     "Thank you!"
   );
 

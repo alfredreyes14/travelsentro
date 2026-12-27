@@ -1,6 +1,6 @@
 import { Body, Container, Head, Heading, Html, Preview, Text } from "react-email";
 
-import { FACEBOOK_URL } from "@/lib/constants";
+import { buildMessengerLink } from "@/lib/messenger/link";
 import { buildWhatsAppLink } from "@/lib/whatsapp";
 
 /**
@@ -45,8 +45,8 @@ export function AutoReplyEmail({
               WhatsApp
             </a>{" "}
             or{" "}
-            <a href={FACEBOOK_URL} style={{ color: "#F49314" }}>
-              Facebook
+            <a href={buildMessengerLink()} style={{ color: "#F49314" }}>
+              Messenger
             </a>
             .
           </Text>
