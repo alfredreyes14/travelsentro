@@ -4,6 +4,7 @@ import Link from "next/link";
 import { requireModuleOrRedirect } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
+import { isViewableSoaFile } from "@/lib/soa/files";
 import { toSoaKind } from "@/lib/soa/soa-row";
 import { toSoaStatus } from "@/lib/soa/status";
 import { formatPeso } from "@/lib/soa/totals";
@@ -24,7 +25,7 @@ export default async function AdminSoaPage() {
   const { data, error } = await supabase
     .from("statements")
     .select(
-      "id, soa_no, kind, status, original_no, bill_to_name, issue_date, total_amount, amount_paid, balance, next_due_date, deleted_at, contacts(id, name, client_type), deleter:profiles!statements_deleted_by_fkey(name, email)"
+      "id, soa_no, kind, status, original_no, bill_to_name, issue_date, total_amount, amount_paid, balance, next_due_date, deleted_at, file_content_type, contacts(id, name, client_type), deleter:profiles!statements_deleted_by_fkey(name, email)"
     )
     .order("issue_date", { ascending: false })
     .order("soa_no", { ascending: false });
@@ -46,6 +47,7 @@ export default async function AdminSoaPage() {
     balance: number;
     next_due_date: string | null;
     deleted_at: string | null;
+    file_content_type: string | null;
     contacts: { id: string; name: string; client_type: string } | null;
     deleter: { name: string | null; email: string } | null;
   }>;
@@ -66,6 +68,11 @@ export default async function AdminSoaPage() {
     balance: Number(row.balance),
     nextDueDate: row.next_due_date,
     deletedAt: row.deleted_at,
+    attachment: !row.file_content_type
+      ? null
+      : isViewableSoaFile(row.file_content_type)
+        ? "viewable"
+        : "download-only",
     deletedByName: row.deleter ? row.deleter.name?.trim() || row.deleter.email : null,
   }));
 

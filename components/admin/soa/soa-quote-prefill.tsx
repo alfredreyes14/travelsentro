@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { getSoaQuotePrefill } from "@/actions/soa";
 import type { SoaQuotePrefill } from "@/lib/soa/quote-mapping";
-import { isBlankSoaLineItem } from "@/lib/soa/poster-mapping";
+import { isUntouchedSoaLineItem } from "@/lib/soa/poster-mapping";
 import type { SoaFormValues } from "./soa-form-schema";
 import {
   AlertDialog,
@@ -23,7 +23,7 @@ const blank = (value: unknown) => typeof value !== "string" || value.trim() === 
 
 /**
  * Fills the SOA from a quote when one is linked. Header fields are filled
- * only where still blank. Line items replace the untouched starter row; if
+ * only where still blank. Line items replace the untouched starter rows; if
  * the SOA already has line items, staff are asked before they're replaced.
  */
 export function useSoaQuotePrefill(form: UseFormReturn<SoaFormValues>) {
@@ -74,7 +74,7 @@ export function useSoaQuotePrefill(form: UseFormReturn<SoaFormValues>) {
     }
 
     const current = form.getValues("lineItems");
-    if (current.every((item) => isBlankSoaLineItem(item))) {
+    if (current.every((item) => isUntouchedSoaLineItem(item))) {
       replaceLineItems(prefill);
       toast.success("Filled in from the quote. Check the prices and quantities.");
     } else {

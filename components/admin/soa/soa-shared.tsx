@@ -520,6 +520,7 @@ export function SoaActionBar({
   readOnly = false,
   onPreview,
   isPreviewing = false,
+  canView = true,
 }: {
   soaId?: string;
   isDirty: boolean;
@@ -531,6 +532,8 @@ export function SoaActionBar({
   /** Opens the PDF of the unsaved form; shown while there's something unsaved. */
   onPreview?: () => void;
   isPreviewing?: boolean;
+  /** False when the attached original is Word or Excel, which only downloads. */
+  canView?: boolean;
 }) {
   const [isSendOpen, setIsSendOpen] = useState(false);
   const canCreate = useCan("soa", "create");
@@ -547,14 +550,16 @@ export function SoaActionBar({
           </span>
         ) : (
           <>
-            <Button
-              variant="outline"
-              size="lg"
-              nativeButton={false}
-              render={<a href={pdfHref} target="_blank" rel="noopener" />}
-            >
-              View
-            </Button>
+            {canView ? (
+              <Button
+                variant="outline"
+                size="lg"
+                nativeButton={false}
+                render={<a href={pdfHref} target="_blank" rel="noopener" />}
+              >
+                View
+              </Button>
+            ) : null}
             <Button
               variant="outline"
               size="lg"

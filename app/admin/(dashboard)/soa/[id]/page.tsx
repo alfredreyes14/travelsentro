@@ -27,6 +27,7 @@ import { SoaCostsCard } from "@/components/admin/soa/soa-costs-card";
 import { DeletedNotice } from "@/components/admin/soa/deleted-notice";
 import { PaymentRemindersCard } from "@/components/admin/payment-reminders/payment-reminders-card";
 import { costLineSchema } from "@/lib/soa/costs";
+import { isViewableSoaFile } from "@/lib/soa/files";
 import { toSoaStatus } from "@/lib/soa/status";
 import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
@@ -218,7 +219,11 @@ export default async function EditSoaPage({
           defaultValues={previousValues}
           savedFile={
             soa.file_name && soa.file_size_bytes
-              ? { name: soa.file_name, sizeBytes: soa.file_size_bytes }
+              ? {
+                  name: soa.file_name,
+                  sizeBytes: soa.file_size_bytes,
+                  viewable: isViewableSoaFile(soa.file_content_type),
+                }
               : null
           }
         />

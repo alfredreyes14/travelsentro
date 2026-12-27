@@ -20,6 +20,7 @@ import {
   type SoaTax,
 } from "./soa-form-schema";
 import { wholeNumberInputProps } from "./whole-number-input";
+import { isDefaultExclusion } from "@/lib/soa/default-exclusion";
 import type { RequestRemove } from "@/components/admin/itinerary-fields/remove-confirmation";
 import {
   applyPaymentsToInstallments,
@@ -223,6 +224,16 @@ export function SoaLineItemsFields({
 
   const noun = section === "inclusion" ? "inclusion" : "exclusion";
 
+  /** A new exclusion goes above the "Anything not mentioned..." line that closes the list. */
+  function addLine() {
+    const last = indexes.at(-1);
+    if (last !== undefined && isDefaultExclusion(watched[last])) {
+      items.insert(last, newSoaLine(section));
+    } else {
+      items.append(newSoaLine(section));
+    }
+  }
+
   return (
     <div className="flex flex-col gap-2">
       {indexes.length === 0 ? (
@@ -387,7 +398,7 @@ export function SoaLineItemsFields({
           type="button"
           variant="secondary"
           size="sm"
-          onClick={() => items.append(newSoaLine(section))}
+          onClick={addLine}
         >
           Add {noun}
         </Button>

@@ -4,7 +4,7 @@ import type { SoaFormValues, SoaPayment } from "../components/admin/soa/soa-form
 export const SAMPLE: SoaFormValues = {
   billToName: "Maria Santos",
   billToDetails: "maria@example.com\n0917 123 4567",
-  contactId: "",
+  contactId: "c-1",
   quoteId: "",
   issueDate: "2026-11-06",
   dueDate: "2026-11-20",

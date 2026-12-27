@@ -6,7 +6,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { format, parseISO } from "date-fns";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { FileTextIcon, XIcon } from "lucide-react";
+import { DownloadIcon, EyeIcon, FileTextIcon, XIcon } from "lucide-react";
 
 import {
   createPreviousSoa,
@@ -30,7 +30,7 @@ import {
   type SoaEmailDefaults,
 } from "./soa-shared";
 import { DOCUMENT_ACCEPT, checkDocument, formatBytes } from "@/lib/crm/documents";
-import type { SoaFileChange } from "@/lib/soa/files";
+import { isViewableSoaFile, type SoaFileChange } from "@/lib/soa/files";
 import type {
   SoaContactOption,
   SoaPackageOption,
@@ -53,7 +53,17 @@ import { useCan } from "@/components/admin/permissions-provider";
 const GENERIC_ERROR_MESSAGE =
   "Something went wrong saving your changes. Please try again.";
 
-export type SavedSoaFile = { name: string; sizeBytes: number };
+/** `viewable`: the browser can open it in a tab (not Word or Excel). */
+export type SavedSoaFile = { name: string; sizeBytes: number; viewable: boolean };
+
+/** Opens a picked, not yet uploaded file in a new tab. */
+function viewPickedFile(file: File, contentType: string) {
+  // Some systems leave the type blank, which would open as plain text.
+  const url = URL.createObjectURL(new Blob([file], { type: contentType }));
+  window.open(url, "_blank");
+  // Long enough for the tab to load it.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
 
 /** Uploads a picked file straight to storage; the save then records it. */
 async function uploadFile(file: File): Promise<SoaFileChange | { error: string }> {
@@ -139,7 +149,7 @@ export function PreviousSoaForm({
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [pickedFile, setPickedFile] = useState<File | null>(null);
+  const [pickedFile, setPickedFile] = useState<{ file: File; contentType: string } | null>(null);
   const [removeSaved, setRemoveSaved] = useState(false);
 
   const form = useForm<PreviousSoaFormValues>({
@@ -153,10 +163,15 @@ export function PreviousSoaForm({
   const dueDate = useWatch({ control: form.control, name: "dueDate" });
 
   const shownFile = pickedFile
-    ? { name: pickedFile.name, sizeBytes: pickedFile.size }
+    ? {
+        name: pickedFile.file.name,
+        sizeBytes: pickedFile.file.size,
+        viewable: isViewableSoaFile(pickedFile.contentType),
+      }
     : savedFile && !removeSaved
       ? savedFile
       : null;
+  const fileHref = `/admin/soa/${soaId}/pdf`;
   const fileChanged = pickedFile !== null || removeSaved;
 
   function pickFile(file: File | undefined) {
@@ -166,7 +181,7 @@ export function PreviousSoaForm({
       toast.error(checked.error);
       return;
     }
-    setPickedFile(file);
+    setPickedFile({ file, contentType: checked.contentType });
   }
 
   function clearFile() {
@@ -180,7 +195,7 @@ export function PreviousSoaForm({
     try {
       let fileChange: SoaFileChange = removeSaved ? { action: "remove" } : { action: "keep" };
       if (pickedFile) {
-        const uploaded = await uploadFile(pickedFile);
+        const uploaded = await uploadFile(pickedFile.file);
         if ("error" in uploaded) {
           toast.error(uploaded.error);
           setIsSubmitting(false);
@@ -304,19 +319,63 @@ export function PreviousSoaForm({
             description="Attach the original SOA — PDF, image, Word or Excel, up to 20 MB. It's what View, Download and Email use; without one, a PDF is made from the amounts above."
           >
             {shownFile ? (
-              <div className="flex items-center gap-3 rounded-lg border border-input bg-muted/30 p-3 text-sm">
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border border-input bg-muted/30 p-3 text-sm">
                 <FileTextIcon className="size-5 shrink-0 text-muted-foreground" />
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-40">
                   <p className="truncate font-medium">{shownFile.name}</p>
                   <p className="text-muted-foreground">
                     {formatBytes(shownFile.sizeBytes)}
                     {pickedFile ? " · uploads when you save" : ""}
                   </p>
                 </div>
-                <Button type="button" variant="ghost" size="sm" onClick={clearFile} aria-label="Remove file">
-                  <XIcon className="size-4" />
-                  Remove
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {pickedFile ? (
+                    // Not uploaded yet: opened from the computer, never the saved file.
+                    shownFile.viewable ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label="View picked file"
+                        onClick={() => viewPickedFile(pickedFile.file, pickedFile.contentType)}
+                      >
+                        <EyeIcon />
+                        View
+                      </Button>
+                    ) : null
+                  ) : (
+                    // Links, so they still work while the fieldset is disabled
+                    // (view-only staff, deleted SOAs).
+                    <>
+                      {shownFile.viewable ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label="View attached document"
+                          nativeButton={false}
+                          render={<a href={fileHref} target="_blank" rel="noopener" />}
+                        >
+                          <EyeIcon />
+                          View
+                        </Button>
+                      ) : null}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label="Download attached document"
+                        nativeButton={false}
+                        render={<a href={`${fileHref}?download=1`} download />}
+                      >
+                        <DownloadIcon />
+                        Download
+                      </Button>
+                    </>
+                  )}
+                  <Button type="button" variant="ghost" size="sm" onClick={clearFile} aria-label="Remove file">
+                    <XIcon className="size-4" />
+                    Remove
+                  </Button>
+                </div>
               </div>
             ) : null}
             <input
@@ -352,6 +411,7 @@ export function PreviousSoaForm({
           createLabel="Add Previous SOA"
           emailDefaults={emailDefaults}
           readOnly={readOnly}
+          canView={!savedFile || savedFile.viewable}
         />
       </form>
     </Form>

@@ -1,5 +1,8 @@
+import { randomUUID } from "node:crypto";
+
 import { expect, test, type Page } from "@playwright/test";
 
+import { MOCK_URL } from "./env";
 import { db, pickCustomer, seedLead, unique } from "./helpers";
 
 /**
@@ -9,6 +12,8 @@ import { db, pickCustomer, seedLead, unique } from "./helpers";
  * "Please fix the highlighted fields" with no field to fix.
  */
 
+/** Closes the exclusions of every new SOA. */
+const DEFAULT_EXCLUSION = "Anything not mentioned in the above inclusions.";
 const FIX_BEFORE_SAVING = "Please fix the highlighted fields before saving.";
 
 /** YYYY-MM-DD in Manila, `offset` days from today. */
@@ -174,21 +179,23 @@ test("a line with errors can be removed, or switched to no price", async ({ page
   await page.locator('input[name="lineItems.0.description"]').fill("Adult");
   await page.locator('input[name="lineItems.0.unitPrice"]').fill("1000");
 
-  // Line 2: blank. Line 3: described but priced with no price.
+  // Row 1 is the default exclusion, so new inclusions are rows 2 and 3.
+  // Inclusion 2: blank. Inclusion 3: described but priced with no price.
   await page.getByRole("button", { name: "Add inclusion" }).click();
   await page.getByRole("button", { name: "Add inclusion" }).click();
-  await page.locator('input[name="lineItems.2.description"]').fill("Daily breakfast");
+  await page.locator('input[name="lineItems.3.description"]').fill("Daily breakfast");
   await saveExpectingErrors(page, "Create Statement");
   await expect(page.getByText("Please type this line")).toBeVisible();
 
   await page.getByRole("switch", { name: "Has a price: Inclusion 3" }).click();
   await page.getByRole("button", { name: "Remove Inclusion 2" }).click();
-  await expect(page.locator('input[name="lineItems.2.description"]')).toHaveCount(0);
+  await expect(page.locator('input[name="lineItems.3.description"]')).toHaveCount(0);
   await createAndWait(page);
 
   const soa = await statement(billTo);
   expect(soa.line_items).toEqual([
     expect.objectContaining({ description: "Adult", priced: true, quantity: 1, unitPrice: 1000 }),
+    expect.objectContaining({ section: "exclusion", description: DEFAULT_EXCLUSION, priced: false }),
     expect.objectContaining({ description: "Daily breakfast", priced: false }),
   ]);
   expect(soa.total_amount).toBe(1000);
@@ -225,6 +232,40 @@ test("removing a saved exclusion doesn't add an inclusion", async ({ page }) => 
   expect((await statement(billTo)).line_items).toEqual([
     expect.objectContaining({ section: "inclusion", description: "Adult", quantity: 2, unitPrice: 1000 }),
   ]);
+  await removeStatement(billTo);
+});
+
+test("a new SOA starts with the default exclusion, which can be removed for good", async ({ page }) => {
+  const billTo = unique("SOA default exclusion E2E");
+  const customer = await addCustomer();
+  await open(page, "/admin/soa/new");
+  await expect(page.locator('input[name="lineItems.1.description"]')).toHaveValue(DEFAULT_EXCLUSION);
+  await pickCustomer(page, customer.name);
+  await page.getByLabel("Bill to", { exact: true }).fill(billTo);
+  await page.locator('input[name="lineItems.0.description"]').fill("Adult");
+  await page.locator('input[name="lineItems.0.unitPrice"]').fill("1000");
+
+  // A new exclusion goes above it.
+  await page.getByRole("button", { name: "Add exclusion" }).click();
+  await page.locator('input[name="lineItems.1.description"]').fill("Travel tax");
+  await expect(page.locator('input[name="lineItems.2.description"]')).toHaveValue(DEFAULT_EXCLUSION);
+  await createAndWait(page);
+  const saved = await statement(billTo);
+  expect((saved.line_items as Array<{ description: string }>).map((l) => l.description)).toEqual([
+    "Adult",
+    "Travel tax",
+    DEFAULT_EXCLUSION,
+  ]);
+
+  await open(page, `/admin/soa/${saved.id}`);
+  await page.getByRole("button", { name: "Remove Exclusion 2" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await press(page, "Save Changes");
+  await expect(page.getByText("Statement saved.")).toBeVisible();
+
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(page.locator('input[name="lineItems.1.description"]')).toHaveValue("Travel tax");
+  await expect(page.locator('input[name="lineItems.2.description"]')).toHaveCount(0);
   await removeStatement(billTo);
 });
 
@@ -374,6 +415,97 @@ test("a previous SOA's cleared total shows blank, and retyping it saves", async 
   await expect(page.getByText("Statement saved.")).toBeVisible();
   expect((await statement(billTo)).total_amount).toBe(5000);
   await removeStatement(billTo);
+});
+
+/** A previous SOA with an attached original in the fake storage. */
+async function addPreviousSoaWithFile(
+  billTo: string,
+  file: { name: string; type: string; ext: string },
+  extra: Record<string, unknown> = {}
+) {
+  const key = `statements/${randomUUID()}.${file.ext}`;
+  const body = "attached original";
+  await fetch(`${MOCK_URL}/s3/e2e-private/${key}`, {
+    method: "PUT",
+    body,
+    headers: { "content-type": file.type },
+  });
+  const { data, error } = await db()
+    .from("statements")
+    .insert({
+      kind: "previous",
+      bill_to_name: billTo,
+      contact_id: (await addCustomer()).id,
+      issue_date: manilaDay(),
+      subtotal_amount: 5000,
+      total_amount: 5000,
+      file_storage_key: key,
+      file_name: file.name,
+      file_content_type: file.type,
+      file_size_bytes: body.length,
+      ...extra,
+    })
+    .select("id")
+    .single();
+  if (error) throw error;
+  return { id: data.id as string, body };
+}
+
+const ATTACHED_PDF = { name: "old-soa.pdf", type: "application/pdf", ext: "pdf" };
+
+test("a previous SOA's attached document can be viewed and downloaded, even once deleted", async ({ page }) => {
+  for (const extra of [{}, { deleted_at: new Date().toISOString() }]) {
+    const billTo = unique("Previous SOA file E2E");
+    const { id, body } = await addPreviousSoaWithFile(billTo, ATTACHED_PDF, extra);
+    await open(page, `/admin/soa/${id}`);
+
+    const view = page.getByRole("button", { name: "View attached document" });
+    await expect(view).toHaveAttribute("href", `/admin/soa/${id}/pdf`);
+    await expect(view).toHaveAttribute("target", "_blank");
+    const opened = await page.request.get(`/admin/soa/${id}/pdf`);
+    expect(opened.status()).toBe(200);
+    expect(await opened.text()).toBe(body);
+
+    await expect(page.getByRole("button", { name: "Download attached document" })).toHaveAttribute(
+      "href",
+      `/admin/soa/${id}/pdf?download=1`
+    );
+    // The storage link says whether the browser opens the file or saves it.
+    for (const [query, disposition] of [["", "inline"], ["?download=1", "attachment"]]) {
+      const redirect = await page.request.get(`/admin/soa/${id}/pdf${query}`, { maxRedirects: 0 });
+      const link = new URL(redirect.headers()["location"]);
+      expect(link.searchParams.get("response-content-disposition")).toMatch(new RegExp(`^${disposition};`));
+      expect(link.searchParams.get("response-content-type")).toBe("application/pdf");
+    }
+    await removeStatement(billTo);
+  }
+});
+
+test("a picked file doesn't open the saved one, and Word files only download", async ({ page }) => {
+  const billTo = unique("Previous SOA picked file E2E");
+  const { id } = await addPreviousSoaWithFile(billTo, ATTACHED_PDF);
+  await open(page, `/admin/soa/${id}`);
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "new.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4 new"),
+  });
+  await expect(page.getByText("new.pdf")).toBeVisible();
+  await expect(page.getByRole("button", { name: "View picked file" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "View attached document" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Download attached document" })).toHaveCount(0);
+  await removeStatement(billTo);
+
+  const wordBillTo = unique("Previous SOA Word E2E");
+  const word = await addPreviousSoaWithFile(wordBillTo, {
+    name: "old-soa.doc",
+    type: "application/msword",
+    ext: "doc",
+  });
+  await open(page, `/admin/soa/${word.id}`);
+  await expect(page.getByRole("button", { name: "Download attached document" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^View/ })).toHaveCount(0);
+  await removeStatement(wordBillTo);
 });
 
 test("the customer can be switched, and every change is logged", async ({ page }) => {
