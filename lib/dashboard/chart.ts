@@ -1,5 +1,9 @@
 /** Pure maths behind the dashboard charts (components/admin/dashboard). */
 
+import { endOfMonth, format, isSameDay, isSameMonth, isSameYear, parseISO, startOfMonth } from "date-fns";
+
+import type { TrendBucket } from "./range";
+
 /** Short peso label for the axis: ₱1.25M, ₱850K, ₱2.5K, ₱900. */
 export function compactPeso(value: number): string {
   const abs = Math.abs(value);
@@ -44,4 +48,39 @@ export function lineSegments(values: Array<number | null>): Array<Array<[number,
     segments[segments.length - 1].push([i, value]);
   });
   return segments;
+}
+
+/** Text for one bar or point: `tick` under the axis, `name` in the tooltip and table. */
+export function bucketLabels(
+  rows: Array<{ start: string; end: string }>,
+  bucket: TrendBucket
+): Array<{ tick: string; name: string }> {
+  return rows.map((row) => {
+    const start = parseISO(row.start);
+    const end = parseISO(row.end);
+    const days = isSameDay(start, end)
+      ? format(start, "MMM d, yyyy")
+      : isSameYear(start, end)
+        ? `${format(start, "MMM d")} – ${format(end, isSameMonth(start, end) ? "d, yyyy" : "MMM d, yyyy")}`
+        : `${format(start, "MMM d, yyyy")} – ${format(end, "MMM d, yyyy")}`;
+    if (bucket !== "month") return { tick: format(start, "MMM d"), name: days };
+    // The year only where a month name could be read as another year's.
+    const tick = format(start, rows.length > 8 && rows.length <= 12 ? "MMM" : "MMM yy");
+    const whole = isSameDay(start, startOfMonth(start)) && isSameDay(end, endOfMonth(end));
+    return { tick, name: whole ? format(start, "MMMM yyyy") : days };
+  });
+}
+
+/**
+ * Profit to show for one day, week or month. No sales is ₱0. Null when it
+ * isn't known: sales without any costs entered, or dates still to come.
+ */
+export function profitPoint(row: {
+  future: boolean;
+  bookings: number;
+  withCost: number;
+  profit: number;
+}): number | null {
+  if (row.withCost > 0) return row.profit;
+  return row.bookings > 0 || row.future ? null : 0;
 }

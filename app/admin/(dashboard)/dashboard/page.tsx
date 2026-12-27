@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { requireAdminOrRedirect } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
-import { RANGE_PRESETS, resolveRange } from "@/lib/dashboard/range";
+import { RANGE_PRESETS, resolveRange, trendBucket } from "@/lib/dashboard/range";
 import {
   LEAD_SOURCE_LABELS,
   loadGapSales,
@@ -56,11 +56,15 @@ export default async function SalesDashboardPage({
   await requireAdminOrRedirect();
   const range = resolveRange(await searchParams);
 
+  const bucket = trendBucket(range.from, range.to);
+  // Remounts what keeps its own state (date boxes, chart scroll) on a new range.
+  const rangeKey = `${range.from}:${range.to}`;
+
   const supabase = await createClient();
   const [current, previous, trend, gapSales] = await Promise.all([
     loadSalesSummary(supabase, range.from, range.to),
     loadSalesSummary(supabase, range.previous.from, range.previous.to),
-    loadSalesTrend(supabase, 12),
+    loadSalesTrend(supabase, range.from, range.to, bucket),
     loadGapSales(supabase, range.from, range.to),
   ]);
 
@@ -89,6 +93,18 @@ export default async function SalesDashboardPage({
     s.net_sales_with_cost > 0
       ? `${pct(s.profit, s.net_sales_with_cost)} margin ${range.phrase}`
       : null;
+  // Owed on the period's sales. Without the trend, only the all-dates total is known.
+  const allOwed = current.receivables;
+  const owed = trend
+    ? {
+        outstanding: trend.reduce((sum, row) => sum + row.outstanding, 0),
+        overdue: trend.reduce((sum, row) => sum + row.overdue, 0),
+        overdue_count: trend.reduce((sum, row) => sum + row.overdueCount, 0),
+      }
+    : allOwed;
+  const owedScope = trend
+    ? `${formatPeso(allOwed.outstanding)} owed on all confirmed SOAs, any date`
+    : "all confirmed SOAs, any date";
   const cancelledPaid = current.collected.cancelled;
   const gaps = current.gaps;
   const hasGaps =
@@ -116,7 +132,7 @@ export default async function SalesDashboardPage({
             </Button>
           ))}
         </div>
-        <form className="flex flex-wrap items-end gap-2" action="/admin/dashboard">
+        <form key={rangeKey} className="flex flex-wrap items-end gap-2" action="/admin/dashboard">
           <label className="flex flex-col gap-1 text-sm">
             From
             <Input type="date" name="from" defaultValue={range.from} required className="w-40" />
@@ -133,13 +149,13 @@ export default async function SalesDashboardPage({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiTile
-          label="Net sales"
+          label={`Net sales ${range.phrase}`}
           value={s.net_sales}
           previous={prev?.net_sales}
           note={`${s.bookings} confirmed booking${s.bookings === 1 ? "" : "s"}${s.pax > 0 ? ` · ${s.pax} pax` : ""} · excludes taxes`}
         />
         <KpiTile
-          label="Cash collected"
+          label={`Cash collected ${range.phrase}`}
           value={current.collected.confirmed}
           previous={previous?.collected.confirmed}
           note={
@@ -149,7 +165,7 @@ export default async function SalesDashboardPage({
           }
         />
         <KpiTile
-          label="Profit"
+          label={`Profit ${range.phrase}`}
           value={s.profit}
           previous={prev && prev.with_cost > 0 ? prev.profit : undefined}
           note={
@@ -159,25 +175,25 @@ export default async function SalesDashboardPage({
           }
         />
         <KpiTile
-          label="Still owed by customers"
-          value={current.receivables.outstanding}
+          label={trend ? `Still owed on sales ${range.phrase}` : "Still owed by customers"}
+          value={owed.outstanding}
           note={
-            current.receivables.overdue > 0
-              ? `${formatPeso(current.receivables.overdue)} overdue on ${current.receivables.overdue_count} SOA${current.receivables.overdue_count === 1 ? "" : "s"} · all confirmed SOAs, today`
-              : "Nothing overdue · all confirmed SOAs, today"
+            owed.overdue > 0
+              ? `${formatPeso(owed.overdue)} overdue on ${owed.overdue_count} SOA${owed.overdue_count === 1 ? "" : "s"} · ${owedScope}`
+              : `Nothing overdue · ${owedScope}`
           }
         />
       </div>
 
-      <DashCard title="Sales and cash collected, last 12 months">
-        <TrendChart rows={trend} />
+      <DashCard title={`Sales and cash collected ${range.phrase}`} description={`Per ${bucket}.`}>
+        <TrendChart key={rangeKey} rows={trend} bucket={bucket} phrase={range.phrase} />
       </DashCard>
 
       <DashCard
-        title="Profit, last 12 months"
-        description="Net sales less costs. Only confirmed SOAs with costs entered; months without any have no point."
+        title={`Profit ${range.phrase}`}
+        description={`Per ${bucket}. Net sales less costs, on confirmed SOAs with costs entered. No sales shows as ₱0; sales without any costs entered leave a gap.`}
       >
-        <ProfitChart rows={trend} />
+        <ProfitChart key={rangeKey} rows={trend} bucket={bucket} phrase={range.phrase} />
       </DashCard>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 xl:grid-cols-3">

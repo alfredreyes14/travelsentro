@@ -2321,6 +2321,22 @@ export type Database = {
           with_cost: number;
         }[];
       };
+      sales_trend_by_range: {
+        Args: { p_bucket: string; p_from: string; p_to: string };
+        Returns: {
+          bookings: number;
+          bucket_end: string;
+          bucket_start: string;
+          collected: number;
+          costs: number;
+          net_sales: number;
+          outstanding: number;
+          overdue: number;
+          overdue_count: number;
+          profit: number;
+          with_cost: number;
+        }[];
+      };
       has_module_permission: {
         Args: { action: string; module: string; uid: string };
         Returns: boolean;

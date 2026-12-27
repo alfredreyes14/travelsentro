@@ -148,13 +148,13 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   const conversion = page.locator("[data-slot='card']").filter({ hasText: "Conversion" });
   await expect(conversion.getByRole("row", { name: /Added by staff/ }).getByRole("cell").nth(2)).not.toHaveText("0");
 
-  // Both charts show a month's amounts on hover and with the keyboard.
+  // Both charts follow the chosen period and show a day's amounts on hover and with the keyboard.
   for (const [title, ...labels] of [
-    ["Sales and cash collected, last 12 months", "Net sales", "Cash collected"],
-    ["Profit, last 12 months", "Profit"],
+    ["Sales and cash collected this month", "Net sales", "Cash collected"],
+    ["Net sales less costs", "Profit"],
   ]) {
     const card = page.locator("[data-slot='card']").filter({ hasText: title });
-    const plot = card.getByRole("group", { name: /per month for the last 12 months/ });
+    const plot = card.getByRole("group", { name: /per day this month/ });
     const tooltip = card.locator("[data-slot='chart-tooltip']");
     await plot.hover();
     for (const label of labels) await expect(tooltip).toContainText(label);
@@ -169,6 +169,16 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
 
   await page.goto("/admin/dashboard?range=last_12_months");
   await expect(page.getByText(/% margin in the last 12 months ·/)).toBeVisible();
+  await expect(page.getByRole("group", { name: /per month in the last 12 months/ })).toHaveCount(2);
+
+  // Changing the period changes the card labels, both charts and the date boxes.
+  await page.getByRole("button", { name: "This quarter" }).click();
+  await page.waitForURL(/range=this_quarter/);
+  for (const label of ["Net sales", "Cash collected", "Profit", "Still owed on sales"]) {
+    await expect(page.getByText(`${label} this quarter`, { exact: true }).first()).toBeVisible();
+  }
+  await expect(page.getByRole("group", { name: /per week this quarter/ })).toHaveCount(2);
+  await expect(page.getByLabel("From")).toHaveValue(/-(01|04|07|10)-01$/);
 
   // Cancelling takes it off the dashboard's sales.
   await page.goto(`/admin/soa/${soa!.id}`);

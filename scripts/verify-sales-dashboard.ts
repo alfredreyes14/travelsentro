@@ -6,8 +6,8 @@
  */
 import assert from "node:assert/strict";
 
-import { compactPeso, lineSegments, niceScale } from "../lib/dashboard/chart";
-import { resolveRange } from "../lib/dashboard/range";
+import { bucketLabels, compactPeso, lineSegments, niceScale, profitPoint } from "../lib/dashboard/chart";
+import { resolveRange, trendBucket } from "../lib/dashboard/range";
 
 const checks: Array<[string, () => void]> = [
   [
@@ -55,6 +55,38 @@ const checks: Array<[string, () => void]> = [
     () => {
       assert.deepEqual(lineSegments([5, null, -1, 0, null, null]), [[[0, 5]], [[2, -1], [3, 0]]]);
       assert.deepEqual(lineSegments([null, null]), []);
+    },
+  ],
+  [
+    "the charts go by day, week or month to suit the range",
+    () => {
+      assert.equal(trendBucket("2026-12-01", "2026-12-31"), "day");
+      assert.equal(trendBucket("2026-12-01", "2027-01-01"), "week");
+      assert.equal(trendBucket("2026-07-01", "2026-09-30"), "week");
+      assert.equal(trendBucket("2026-01-01", "2026-12-31"), "month");
+    },
+  ],
+  [
+    "a day, week or month cut by the range names its dates",
+    () => {
+      const name = (start: string, end: string, bucket: "day" | "week" | "month") =>
+        bucketLabels([{ start, end }], bucket)[0].name;
+      assert.equal(name("2026-12-05", "2026-12-05", "day"), "Dec 5, 2026");
+      assert.equal(name("2026-12-07", "2026-12-13", "week"), "Dec 7 – 13, 2026");
+      assert.equal(name("2026-11-30", "2026-12-06", "week"), "Nov 30 – Dec 6, 2026");
+      assert.equal(name("2026-12-28", "2027-01-03", "week"), "Dec 28, 2026 – Jan 3, 2027");
+      assert.equal(name("2026-02-01", "2026-02-28", "month"), "February 2026");
+      assert.equal(name("2025-12-28", "2025-12-31", "month"), "Dec 28 – 31, 2025");
+    },
+  ],
+  [
+    "no sales is a profit of 0; unknown profit and future dates stay empty",
+    () => {
+      const row = { future: false, bookings: 0, withCost: 0, profit: 0 };
+      assert.equal(profitPoint(row), 0);
+      assert.equal(profitPoint({ ...row, bookings: 2 }), null);
+      assert.equal(profitPoint({ ...row, future: true }), null);
+      assert.equal(profitPoint({ ...row, bookings: 2, withCost: 1, profit: -50 }), -50);
     },
   ],
 ];
