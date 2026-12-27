@@ -1,24 +1,36 @@
 /**
- * Pure-logic checks for the sales dashboard: the period wording used in the
- * Profit tile, and the charts' axis and line maths. No network access.
+ * Pure-logic checks for the sales dashboard: the period wording and
+ * comparison dates, and the charts' axis and line maths. No network access.
  *
  * Run via `npm run verify:sales-dashboard`.
  */
 import assert from "node:assert/strict";
+import { mock } from "node:test";
 
 import {
   bucketLabels,
   compactPeso,
   countedSales,
+  dateSpan,
   lineSegments,
   niceScale,
   profitPoint,
   runningProfit,
   subtractPesos,
 } from "../lib/dashboard/chart";
+import { SERVICE_LABELS, toServiceTitle } from "../lib/crm/services";
 import { resolveRange, trendBucket } from "../lib/dashboard/range";
 
 const checks: Array<[string, () => void]> = [
+  [
+    "typed services show with each word capitalised",
+    () => {
+      assert.equal(toServiceTitle("dummy ticket"), "Dummy Ticket");
+      assert.equal(toServiceTitle(" DUMMY\n ticket "), "Dummy Ticket");
+      assert.equal(toServiceTitle("traveler's insurance"), "Traveler's Insurance");
+      for (const label of Object.values(SERVICE_LABELS)) assert.equal(toServiceTitle(label), label);
+    },
+  ],
   [
     "each preset has its own wording; unknown ones mean this month",
     () => {
@@ -39,6 +51,57 @@ const checks: Array<[string, () => void]> = [
       assert.equal(range.label, "Jan 5, 2026 – Feb 10, 2026");
       assert.equal(range.phrase, "from Jan 5, 2026 to Feb 10, 2026");
       assert.equal(resolveRange({ from: "2026-01-05", to: "2026-01-05" }).phrase, "on Jan 5, 2026");
+    },
+  ],
+  [
+    "a period that isn't over is compared up to the same day",
+    () => {
+      const previous = (today: string, range?: string) => {
+        mock.timers.enable({ apis: ["Date"], now: new Date(`${today}T12:00:00+08:00`) });
+        try {
+          const { from, to } = resolveRange({ range }).previous;
+          return `${from} ${to}`;
+        } finally {
+          mock.timers.reset();
+        }
+      };
+      assert.equal(previous("2026-12-10"), "2026-11-01 2026-11-10");
+      assert.equal(previous("2026-12-01"), "2026-11-01 2026-11-01");
+      // Over, or on its last day: the whole month before, even if longer or shorter.
+      assert.equal(previous("2026-12-31"), "2026-11-01 2026-11-30");
+      assert.equal(previous("2027-02-28"), "2027-01-01 2027-01-31");
+      assert.equal(previous("2027-03-30"), "2027-02-01 2027-02-28");
+      assert.equal(previous("2026-12-10", "last_month"), "2026-10-01 2026-10-31");
+      assert.equal(previous("2026-12-10", "this_quarter"), "2026-07-01 2026-09-10");
+      assert.equal(previous("2026-06-30", "this_quarter"), "2026-01-01 2026-03-31");
+      assert.equal(previous("2026-12-10", "this_year"), "2025-01-01 2025-12-10");
+      assert.equal(previous("2028-12-10", "this_year"), "2027-01-01 2027-12-10");
+      assert.equal(previous("2026-12-10", "last_12_months"), "2024-12-11 2025-12-10");
+    },
+  ],
+  [
+    "a custom range is compared with the same number of days just before",
+    () => {
+      mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-10T12:00:00+08:00") });
+      try {
+        const previous = (from: string, to: string) => resolveRange({ from, to }).previous;
+        assert.deepEqual(previous("2026-11-11", "2026-11-20"), { from: "2026-11-01", to: "2026-11-10" });
+        // Dec 6 to 10 so far: 5 days.
+        assert.deepEqual(previous("2026-12-06", "2026-12-25"), { from: "2026-12-01", to: "2026-12-05" });
+      } finally {
+        mock.timers.reset();
+      }
+      assert.equal(dateSpan("2026-11-01", "2026-11-10"), "Nov 1 – 10, 2026");
+    },
+  ],
+  [
+    "counts have whole-number ticks",
+    () => {
+      assert.deepEqual(niceScale([1], true).ticks, [0, 1]);
+      assert.deepEqual(niceScale([3, 0], true).ticks, [0, 1, 2, 3]);
+      assert.deepEqual(niceScale([9], true).ticks, [0, 5, 10]);
+      assert.deepEqual(niceScale([90], true).ticks, [0, 25, 50, 75, 100]);
+      assert.deepEqual(niceScale([], true).ticks, [0, 1, 2, 3, 4]);
     },
   ],
   [

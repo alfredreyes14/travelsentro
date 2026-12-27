@@ -20,6 +20,15 @@ export const SERVICE_LABELS: Record<ServiceKey, string> = {
   other: "Other",
 };
 
+/** "dummy TICKET" -> "Dummy Ticket": how a typed service shows in reports. */
+export function toServiceTitle(text: string): string {
+  return text
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase()
+    .replace(/(^|[\s/(&-])(\p{L})/gu, (_, before: string, letter: string) => before + letter.toUpperCase());
+}
+
 /** Service keys read from the database, with anything unknown dropped. */
 export function toServiceKeys(values: readonly string[]): ServiceKey[] {
   return values.filter((value): value is ServiceKey =>

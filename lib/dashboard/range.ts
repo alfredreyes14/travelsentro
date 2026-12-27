@@ -32,7 +32,7 @@ export type DateRange = {
   label: string;
   /** The range inside a sentence: "25% margin this month". */
   phrase: string;
-  /** The same number of days just before, for "vs previous period". */
+  /** What to compare with. For a range that isn't over, only as many days as have passed. */
   previous: { from: string; to: string };
 };
 
@@ -49,10 +49,24 @@ export function trendBucket(from: string, to: string): TrendBucket {
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const day = (date: Date) => format(date, "yyyy-MM-dd");
 
-function previousOf(from: string, to: string) {
-  const length = differenceInCalendarDays(parseISO(to), parseISO(from));
+/** The same number of days just before the range, or before its days so far. */
+function daysBefore(from: string, to: string, today: string) {
+  const end = from <= today && today < to ? today : to;
+  const length = differenceInCalendarDays(parseISO(end), parseISO(from));
   const prevTo = subDays(parseISO(from), 1);
   return { from: day(subDays(prevTo, length)), to: day(prevTo) };
+}
+
+/**
+ * The calendar month, quarter or year before the one starting at `from`. When
+ * that one isn't over yet, only up to the same day: on Dec 10, "this month"
+ * is compared with Nov 1 to 10, not with all of November.
+ */
+function periodBefore(from: Date, to: Date, today: Date, months: number) {
+  const lastDay = subDays(from, 1);
+  const sameDay = subMonths(today, months);
+  const soFar = day(today) < day(to) && sameDay < lastDay;
+  return { from: day(subMonths(from, months)), to: day(soFar ? sameDay : lastDay) };
 }
 
 /**
@@ -77,13 +91,14 @@ export function resolveRange(params: { range?: string; from?: string; to?: strin
       to: params.to,
       label: `${first} – ${last}`,
       phrase: first === last ? `on ${first}` : `from ${first} to ${last}`,
-      previous: previousOf(params.from, params.to),
+      previous: daysBefore(params.from, params.to, day(today)),
     };
   }
 
   let from: Date;
   let to: Date;
-  let previous: { from: string; to: string } | null = null;
+  /** Length of the calendar period; null for the rolling 12 months. */
+  let months: number | null = null;
   const chosen = RANGE_PRESETS.find((p) => p.key === params.range) ?? RANGE_PRESETS[0];
   const preset = chosen.key;
 
@@ -92,17 +107,18 @@ export function resolveRange(params: { range?: string; from?: string; to?: strin
       const last = subMonths(today, 1);
       from = startOfMonth(last);
       to = endOfMonth(last);
-      const before = subMonths(today, 2);
-      previous = { from: day(startOfMonth(before)), to: day(endOfMonth(before)) };
+      months = 1;
       break;
     }
     case "this_quarter":
       from = startOfQuarter(today);
       to = endOfQuarter(today);
+      months = 3;
       break;
     case "this_year":
       from = startOfYear(today);
       to = endOfYear(today);
+      months = 12;
       break;
     case "last_12_months":
       from = addDays(subMonths(today, 12), 1);
@@ -111,10 +127,7 @@ export function resolveRange(params: { range?: string; from?: string; to?: strin
     default:
       from = startOfMonth(today);
       to = endOfMonth(today);
-      {
-        const before = subMonths(today, 1);
-        previous = { from: day(startOfMonth(before)), to: day(endOfMonth(before)) };
-      }
+      months = 1;
   }
 
   return {
@@ -123,6 +136,9 @@ export function resolveRange(params: { range?: string; from?: string; to?: strin
     to: day(to),
     label: chosen.label,
     phrase: chosen.phrase,
-    previous: previous ?? previousOf(day(from), day(to)),
+    previous:
+      months === null
+        ? daysBefore(day(from), day(to), day(today))
+        : periodBefore(from, to, today, months),
   };
 }

@@ -17,15 +17,17 @@ export function compactPeso(value: number): string {
 /**
  * An axis that covers every value and always includes zero, with ticks on
  * round numbers (1, 2, 2.5 or 5 x 10^n apart). Goes below zero for losses.
+ * `whole` is for counts: no ticks between whole numbers.
  */
-export function niceScale(values: number[]): { min: number; max: number; ticks: number[] } {
+export function niceScale(values: number[], whole = false): { min: number; max: number; ticks: number[] } {
   const low = Math.min(0, ...values);
   const high = Math.max(0, ...values);
-  let step = 250;
+  let step = whole ? 1 : 250;
   if (high > low) {
     const rough = (high - low) / 4;
     const power = 10 ** Math.floor(Math.log10(rough));
-    step = [1, 2, 2.5, 5].map((m) => m * power).find((s) => s >= rough) ?? 10 * power;
+    step = [1, 2, 2.5, 5].map((m) => m * power).find((s) => s >= rough && (!whole || Number.isInteger(s))) ??
+      Math.max(10 * power, whole ? 1 : 0);
   }
   const first = Math.floor(low / step);
   const last = high > low ? Math.ceil(high / step) : 4;
@@ -50,6 +52,16 @@ export function lineSegments(values: Array<number | null>): Array<Array<[number,
   return segments;
 }
 
+/** "Dec 7 – 13, 2026": two dates without repeating the month or year. */
+export function dateSpan(from: string, to: string): string {
+  const start = parseISO(from);
+  const end = parseISO(to);
+  if (isSameDay(start, end)) return format(start, "MMM d, yyyy");
+  return isSameYear(start, end)
+    ? `${format(start, "MMM d")} – ${format(end, isSameMonth(start, end) ? "d, yyyy" : "MMM d, yyyy")}`
+    : `${format(start, "MMM d, yyyy")} – ${format(end, "MMM d, yyyy")}`;
+}
+
 /** Text for one bar or point: `tick` under the axis, `name` in the tooltip and table. */
 export function bucketLabels(
   rows: Array<{ start: string; end: string }>,
@@ -58,11 +70,7 @@ export function bucketLabels(
   return rows.map((row) => {
     const start = parseISO(row.start);
     const end = parseISO(row.end);
-    const days = isSameDay(start, end)
-      ? format(start, "MMM d, yyyy")
-      : isSameYear(start, end)
-        ? `${format(start, "MMM d")} – ${format(end, isSameMonth(start, end) ? "d, yyyy" : "MMM d, yyyy")}`
-        : `${format(start, "MMM d, yyyy")} – ${format(end, "MMM d, yyyy")}`;
+    const days = dateSpan(row.start, row.end);
     if (bucket !== "month") return { tick: format(start, "MMM d"), name: days };
     // The year only where a month name could be read as another year's.
     const tick = format(start, rows.length > 8 && rows.length <= 12 ? "MMM" : "MMM yy");

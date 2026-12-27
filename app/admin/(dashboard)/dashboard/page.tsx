@@ -3,21 +3,23 @@ import Link from "next/link";
 
 import { requireAdminOrRedirect } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
+import { dateSpan } from "@/lib/dashboard/chart";
 import { RANGE_PRESETS, resolveRange, trendBucket } from "@/lib/dashboard/range";
 import {
   LEAD_SOURCE_LABELS,
   loadBusinessCosts,
   loadGapSales,
+  loadLeadsTrend,
   loadSalesSummary,
   loadSalesTrend,
   topPackages,
 } from "@/lib/dashboard/data";
 import { subtractPesos } from "@/lib/dashboard/chart";
 import { BUSINESS_COSTS_PATH } from "@/lib/business-costs/schema";
-import { SERVICE_LABELS, toServiceKeys } from "@/lib/crm/services";
-import { CLIENT_TYPE_LABELS, toClientType } from "@/lib/crm/stage";
+import { SERVICE_LABELS, toServiceKeys, toServiceTitle } from "@/lib/crm/services";
 import { formatPeso } from "@/lib/soa/totals";
 import { PageHeader } from "@/components/admin/page-header";
+import { LeadsChart } from "@/components/admin/dashboard/leads-chart";
 import { ProfitChart } from "@/components/admin/dashboard/profit-chart";
 import { TrendChart } from "@/components/admin/dashboard/trend-chart";
 import {
@@ -72,10 +74,11 @@ export default async function SalesDashboardPage({
   const rangeKey = `${range.from}:${range.to}`;
 
   const supabase = await createClient();
-  const [current, previous, trend, gapSales, costsByMonth, previousCostsByMonth] = await Promise.all([
+  const [current, previous, trend, leads, gapSales, costsByMonth, previousCostsByMonth] = await Promise.all([
     loadSalesSummary(supabase, range.from, range.to),
     loadSalesSummary(supabase, range.previous.from, range.previous.to),
     loadSalesTrend(supabase, range.from, range.to, bucket),
+    loadLeadsTrend(supabase, range.from, range.to, bucket),
     loadGapSales(supabase, range.from, range.to),
     loadBusinessCosts(supabase, range.from, range.to, "month"),
     loadBusinessCosts(supabase, range.previous.from, range.previous.to, "month"),
@@ -101,6 +104,15 @@ export default async function SalesDashboardPage({
 
   const s = current.sales;
   const prev = previous?.sales;
+  const previousDates = dateSpan(range.previous.from, range.previous.to);
+  // Where leads came from, with what each source sold in the period.
+  const sources = [
+    ...new Set([...current.lead_conversion, ...current.by_source].map((row) => row.key)),
+  ].map((key) => ({
+    key,
+    leads: current.lead_conversion.find((row) => row.key === key),
+    netSales: current.by_source.find((row) => row.key === key)?.net_sales ?? 0,
+  }));
   // Same SOAs on both sides: the period's confirmed SOAs with costs entered.
   const businessCosts = sumCosts(costsByMonth);
   const previousCosts = sumCosts(previousCostsByMonth);
@@ -169,12 +181,14 @@ export default async function SalesDashboardPage({
           label={`Net sales ${range.phrase}`}
           value={s.net_sales}
           previous={prev?.net_sales}
+          previousDates={previousDates}
           note={`${s.bookings} confirmed booking${s.bookings === 1 ? "" : "s"}${s.pax > 0 ? ` · ${s.pax} pax` : ""} · excludes taxes`}
         />
         <KpiTile
           label={`Cash collected ${range.phrase}`}
           value={current.collected.confirmed}
           previous={previous?.collected.confirmed}
+          previousDates={previousDates}
           note={
             cancelledPaid > 0
               ? `Payments on confirmed SOAs, by the date paid · leaves out ${formatPeso(cancelledPaid)} paid on cancelled SOAs (check for refunds owed)`
@@ -192,6 +206,7 @@ export default async function SalesDashboardPage({
               ? subtractPesos(prev.profit, previousCosts)
               : undefined
           }
+          previousDates={previousDates}
           note={
             <>
               {businessCosts === null ? (
@@ -239,7 +254,14 @@ export default async function SalesDashboardPage({
         <ProfitChart key={rangeKey} rows={trend} bucket={bucket} phrase={range.phrase} />
       </DashCard>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 xl:grid-cols-3">
+      <DashCard
+        title={`New leads and bookings ${range.phrase}`}
+        description={`Per ${bucket}. Leads often book weeks after they first reach out, so compare the trends, not one ${bucket}'s leads with its bookings.`}
+      >
+        <LeadsChart key={rangeKey} rows={trend} leads={leads} bucket={bucket} phrase={range.phrase} />
+      </DashCard>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <DashCard title="By service" description="Net sales; profit where costs are entered, before business costs.">
           <BreakdownList
             empty="No confirmed sales in this period."
@@ -254,21 +276,9 @@ export default async function SalesDashboardPage({
           />
         </DashCard>
 
-        <DashCard title="By lead source" description="Where the customer first came from.">
-          <BreakdownList
-            empty="No confirmed sales in this period."
-            rows={current.by_source.map((row) => ({
-              key: row.key,
-              label: LEAD_SOURCE_LABELS[row.key] ?? row.key,
-              value: row.net_sales,
-              detail: `${row.bookings} booking${row.bookings === 1 ? "" : "s"}`,
-            }))}
-          />
-        </DashCard>
-
         <DashCard
           title="What was sold"
-          description="Top 10. Named by package, or by the SOA's description if it has no package."
+          description="Top 10 services."
         >
           <Tabs defaultValue="net_sales" className="gap-4">
             <TabsList aria-label="Rank by">
@@ -284,7 +294,7 @@ export default async function SalesDashboardPage({
                 <BreakdownList
                   empty={
                     undescribed && undescribed.count > 0
-                      ? "No sales with a package or description in this period."
+                      ? "No sales with a service in this period."
                       : "No confirmed sales in this period."
                   }
                   rows={topPackages(current.by_package, by).map((row) => {
@@ -292,7 +302,7 @@ export default async function SalesDashboardPage({
                     const bookings = bookingsLabel(row.bookings);
                     return {
                       key: `${row.kind ?? "item"}:${row.label}`,
-                      label: row.kind === "service" ? serviceLabel(row.label) : row.label,
+                      label: row.kind === "service" ? serviceLabel(row.label) : toServiceTitle(row.label),
                       value: row[by],
                       valueLabel: by === "bookings" ? bookings : amount,
                       detail: by === "bookings" ? amount : bookings,
@@ -307,8 +317,7 @@ export default async function SalesDashboardPage({
               <span>
                 <span className="font-semibold">{undescribed.count}</span> sale
                 {undescribed.count === 1 ? "" : "s"} ({formatPeso(undescribed.net_sales)}) not shown
-                above: no package or description. Open the SOA
-                to add a description.
+                above: no service set. Open the SOA to pick one.
               </span>
               <GapSaleLinks sales={undescribed.sales} />
             </div>
@@ -327,45 +336,37 @@ export default async function SalesDashboardPage({
           />
         </DashCard>
 
-        <DashCard title="By client type">
-          <BreakdownList
-            empty="No confirmed sales in this period."
-            rows={current.by_client_type.map((row) => ({
-              key: row.key,
-              label: row.key === "none" ? "No CRM contact" : CLIENT_TYPE_LABELS[toClientType(row.key)],
-              value: row.net_sales,
-              detail: `${row.bookings} booking${row.bookings === 1 ? "" : "s"}`,
-            }))}
-          />
-        </DashCard>
-
         <DashCard
-          title="Conversion"
-          description="Leads who came in or booked in this period, and quotes made in it. Booked means they have a confirmed SOA, whatever its date."
+          title="Lead sources and conversion"
+          description="Leads added to the CRM or booked in this period. Booked means they have a confirmed SOA, whatever its date. Net sales are this period's only."
         >
-          {current.lead_conversion.length === 0 ? (
+          {sources.length === 0 ? (
             <p className="text-sm text-muted-foreground">No leads came in or booked in this period.</p>
           ) : (
-            <table className="w-full text-sm tabular-nums">
-              <thead className="text-muted-foreground">
-                <tr>
-                  <th className="py-1 text-left font-medium">Source</th>
-                  <th className="py-1 text-right font-medium">Leads</th>
-                  <th className="py-1 text-right font-medium">Booked</th>
-                  <th className="py-1 text-right font-medium">Rate</th>
-                </tr>
-              </thead>
-              <tbody>
-                {current.lead_conversion.map((row) => (
-                  <tr key={row.key} className="border-t">
-                    <td className="py-1">{LEAD_SOURCE_LABELS[row.key] ?? row.key}</td>
-                    <td className="text-right">{row.leads}</td>
-                    <td className="text-right">{row.converted}</td>
-                    <td className="text-right">{pct(row.converted, row.leads)}</td>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm tabular-nums">
+                <thead className="text-muted-foreground">
+                  <tr>
+                    <th className="py-1 text-left font-medium">Source</th>
+                    <th className="py-1 pl-3 text-right font-medium">Leads</th>
+                    <th className="py-1 pl-3 text-right font-medium">Booked</th>
+                    <th className="py-1 pl-3 text-right font-medium">Rate</th>
+                    <th className="py-1 pl-3 text-right font-medium">Net sales</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {sources.map((row) => (
+                    <tr key={row.key} className="border-t">
+                      <td className="py-1">{LEAD_SOURCE_LABELS[row.key] ?? row.key}</td>
+                      <td className="py-1 pl-3 text-right whitespace-nowrap">{row.leads?.leads ?? "—"}</td>
+                      <td className="py-1 pl-3 text-right whitespace-nowrap">{row.leads?.converted ?? "—"}</td>
+                      <td className="py-1 pl-3 text-right whitespace-nowrap">{row.leads ? pct(row.leads.converted, row.leads.leads) : "—"}</td>
+                      <td className="py-1 pl-3 text-right whitespace-nowrap">{formatPeso(row.netSales)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           <Line
             label={`Quotes → confirmed SOAs (${current.quotes.converted} of ${current.quotes.created})`}
@@ -405,6 +406,7 @@ export default async function SalesDashboardPage({
         </DashCard>
         <DashCard title="Departing in the next 30 days" description="Amount shown is the balance still owed.">
           <SoaLinkList
+            limit={5}
             empty="No departures in the next 30 days (or no travel dates entered)."
             dateLabel={(d) => `departs ${shortDate(d)}`}
             rows={current.departures.map((row) => ({
@@ -419,90 +421,66 @@ export default async function SalesDashboardPage({
         </DashCard>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <DashCard title="Not yet sales" description="SOAs dated in this period that aren't confirmed.">
-          <div className="flex flex-col gap-1.5">
-            <Line
-              label={`Issued, waiting on the client (${current.pipeline.issued_count})`}
-              value={formatPeso(current.pipeline.issued_total)}
-            />
-            <Line
-              label={`Cancelled (${current.pipeline.cancelled_count})`}
-              value={formatPeso(current.pipeline.cancelled_total)}
-            />
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="self-start"
-            nativeButton={false}
-            render={<Link href="/admin/soa" />}
-          >
-            Open Statements
-          </Button>
-        </DashCard>
-
-        <DashCard
-          title="Data to fix"
-          description="These make the numbers above incomplete."
-        >
-          {!hasGaps ? (
-            <p className="text-sm text-muted-foreground">Nothing to fix.</p>
-          ) : (
-            <ul className="flex flex-col gap-2 text-sm">
-              {gaps.confirmed_leads_without_sale_count > 0 ? (
-                <li className="flex flex-col gap-1">
-                  <span>
-                    <span className="font-semibold">{gaps.confirmed_leads_without_sale_count}</span>{" "}
-                    lead{gaps.confirmed_leads_without_sale_count === 1 ? " is" : "s are"} at a
-                    confirmed/won stage with no confirmed SOA. Their sales aren&apos;t counted.
-                  </span>
-                  <span className="flex flex-wrap gap-x-3 gap-y-1">
-                    {gaps.confirmed_leads_without_sale.map((lead) => (
-                      <Link
-                        key={lead.id}
-                        href={`/admin/crm/${lead.id}`}
-                        className="text-primary underline-offset-4 hover:underline"
-                      >
-                        {lead.name}
-                      </Link>
-                    ))}
-                  </span>
-                </li>
-              ) : null}
-              {gaps.missing_cost > 0 ? (
-                <li className="flex flex-col gap-1">
-                  <span>
-                    <span className="font-semibold">{gaps.missing_cost}</span> sale
-                    {gaps.missing_cost === 1 ? " has" : "s have"} no costs entered (left out of profit).
-                  </span>
-                  <GapSaleLinks sales={gapSales.missingCost} />
-                </li>
-              ) : null}
-              {gaps.missing_service > 0 ? (
-                <li className="flex flex-col gap-1">
-                  <span>
-                    <span className="font-semibold">{gaps.missing_service}</span> sale
-                    {gaps.missing_service === 1 ? " has" : "s have"} no service set (shown as
-                    &ldquo;Not set&rdquo;).
-                  </span>
-                  <GapSaleLinks sales={gapSales.missingService} />
-                </li>
-              ) : null}
-              {gaps.stale_issued > 0 ? (
-                <li className="flex flex-col gap-1">
-                  <span>
-                    <span className="font-semibold">{gaps.stale_issued}</span> SOA
-                    {gaps.stale_issued === 1 ? " has" : "s have"} been Issued for over 30 days.
-                    Confirm or cancel {gaps.stale_issued === 1 ? "it" : "them"}.
-                  </span>
-                  <GapSaleLinks sales={gapSales.staleIssued} />
-                </li>
-              ) : null}
-            </ul>
-          )}
-        </DashCard>
-      </div>
+      <DashCard
+        title="Data to fix"
+        description="These make the numbers above incomplete."
+      >
+        {!hasGaps ? (
+          <p className="text-sm text-muted-foreground">Nothing to fix.</p>
+        ) : (
+          <ul className="flex flex-col gap-2 text-sm">
+            {gaps.confirmed_leads_without_sale_count > 0 ? (
+              <li className="flex flex-col gap-1">
+                <span>
+                  <span className="font-semibold">{gaps.confirmed_leads_without_sale_count}</span>{" "}
+                  lead{gaps.confirmed_leads_without_sale_count === 1 ? " is" : "s are"} at a
+                  confirmed/won stage with no confirmed SOA. Their sales aren&apos;t counted.
+                </span>
+                <span className="flex flex-wrap gap-x-3 gap-y-1">
+                  {gaps.confirmed_leads_without_sale.map((lead) => (
+                    <Link
+                      key={lead.id}
+                      href={`/admin/crm/${lead.id}`}
+                      className="text-primary underline-offset-4 hover:underline"
+                    >
+                      {lead.name}
+                    </Link>
+                  ))}
+                </span>
+              </li>
+            ) : null}
+            {gaps.missing_cost > 0 ? (
+              <li className="flex flex-col gap-1">
+                <span>
+                  <span className="font-semibold">{gaps.missing_cost}</span> sale
+                  {gaps.missing_cost === 1 ? " has" : "s have"} no costs entered (left out of profit).
+                </span>
+                <GapSaleLinks sales={gapSales.missingCost} />
+              </li>
+            ) : null}
+            {gaps.missing_service > 0 ? (
+              <li className="flex flex-col gap-1">
+                <span>
+                  <span className="font-semibold">{gaps.missing_service}</span> sale
+                  {gaps.missing_service === 1 ? " has" : "s have"} no service set (shown as
+                  &ldquo;Not set&rdquo;).
+                </span>
+                <GapSaleLinks sales={gapSales.missingService} />
+              </li>
+            ) : null}
+            {gaps.stale_issued > 0 ? (
+              <li className="flex flex-col gap-1">
+                <span>
+                  <span className="font-semibold">{gaps.stale_issued}</span> SOA
+                  {gaps.stale_issued === 1 ? " has" : "s have"} been Issued for over 30 days.
+                  Confirm or cancel {gaps.stale_issued === 1 ? "it" : "them"}.
+                </span>
+                <GapSaleLinks sales={gapSales.staleIssued} />
+              </li>
+            ) : null}
+          </ul>
+        )}
+      </DashCard>
     </div>
   );
 }

@@ -38,7 +38,7 @@ function barPath(x: number, w: number, top: number, zero: number): string {
 }
 
 /**
- * The shared chart over days, weeks or months: bars side by side and lines on one peso axis,
+ * The shared chart over days, weeks or months: bars side by side and lines on one axis (pesos or counts),
  * with a tooltip for the one under the pointer. A tap or the arrow keys
  * work too. The axis stays put while the plot scrolls on phones, and the
  * tooltip sits outside the scrolling part so it is never cut off.
@@ -49,15 +49,18 @@ export function PeriodChart({
   series,
   notes,
   label,
+  unit = "peso",
 }: {
   /** `tick` goes under the axis, `name` in the tooltip. */
   points: Array<{ key: string; tick: string; name: string }>;
   /** Index of the point that has today, or the last one. Phones start there. */
   latest: number;
   series: ChartSeries[];
-  /** Short text per point (a line break starts a new line), shown under the values in the tooltip. */
+  /** Short text per point (a line break starts a new line), shown under the values in the tooltip; "" for none. */
   notes: string[];
   label: string;
+  /** "count" for whole numbers of things, like bookings. */
+  unit?: "peso" | "count";
 }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -109,7 +112,8 @@ export function PeriodChart({
   const band = plotW / Math.max(count, 1);
   const tickEvery = Math.ceil(TICK_W / band);
   const { min, max, ticks } = niceScale(
-    series.flatMap((s) => s.values.filter((v): v is number => v !== null))
+    series.flatMap((s) => s.values.filter((v): v is number => v !== null)),
+    unit === "count"
   );
   const y = (value: number) => PAD.top + ((max - value) / (max - min)) * PLOT_H;
   const center = (i: number) => band * i + band / 2;
@@ -169,7 +173,8 @@ export function PeriodChart({
           bottom: H - PAD.top + 4,
         };
 
-  const amount = (value: number | null) => (value === null ? "—" : formatPeso(value));
+  const amount = (value: number | null) => 
+    value === null ? "—" : unit === "count" ? value.toLocaleString("en-US") : formatPeso(value);
 
   return (
     <div className="flex flex-col gap-3">
@@ -198,7 +203,7 @@ export function PeriodChart({
               dominantBaseline="middle"
               className="fill-muted-foreground text-[11px] tabular-nums"
             >
-              {compactPeso(t)}
+              {unit === "count" ? t.toLocaleString("en-US") : compactPeso(t)}
             </text>
           ))}
         </svg>
@@ -334,7 +339,9 @@ export function PeriodChart({
                 </span>
               </span>
             ))}
-            <span className="text-xs whitespace-pre-line text-muted-foreground">{notes[active]}</span>
+            {notes[active] ? (
+              <span className="text-xs whitespace-pre-line text-muted-foreground">{notes[active]}</span>
+            ) : null}
           </div>
         ) : null}
       </div>

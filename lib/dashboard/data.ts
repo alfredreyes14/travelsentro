@@ -8,7 +8,7 @@ import type { TrendBucket } from "@/lib/dashboard/range";
 import { logError } from "@/lib/log";
 import { addDays } from "@/lib/payment-reminders/schedule";
 
-/** What sales_dashboard() returns (latest: supabase/migrations/*_sales_dashboard_sale_descriptions.sql). */
+/** What sales_dashboard() returns (latest: supabase/migrations/*_soa_service_other_text.sql). */
 export type SalesSummary = {
   sales: {
     bookings: number;
@@ -34,11 +34,11 @@ export type SalesSummary = {
   by_service: Array<{ key: string; bookings: number; net_sales: number; with_cost: number; profit: number }>;
   by_client_type: Array<{ key: string; bookings: number; net_sales: number }>;
   /**
-   * kind 'item': label is the package name, or the SOA's description when it
-   * has no package. Any other kind means the database doesn't have the newer
-   * function yet: 'service' has a service key as its label, the rest are
-   * ready to show. Holds the top 10 by net sales and the top 10 by bookings
-   * together, so sort and cut it to 10 with topPackages().
+   * kind 'item': label is the service, or what was typed for "Other", as
+   * typed (show it with toServiceTitle()). Any other kind means the database
+   * doesn't have the newer function yet: 'service' has a service key as its
+   * label, the rest are ready to show. Holds the top 10 by net sales and the
+   * top 10 by bookings together, so sort and cut it to 10 with topPackages().
    */
   by_package: Array<{
     kind?: "item" | "package" | "service";
@@ -48,8 +48,8 @@ export type SalesSummary = {
     net_sales: number;
   }>;
   /**
-   * Sales with no package and no description, left out of by_package. sales
-   * lists up to 20. Missing when the database doesn't have the newer function.
+   * Sales with no service, left out of by_package. sales lists up to 20.
+   * Missing when the database doesn't have the newer function.
    */
   undescribed?: { count: number; net_sales: number; sales: GapSale[] };
   by_staff: Array<{ label: string; bookings: number; net_sales: number }>;
@@ -194,6 +194,28 @@ export async function loadBusinessCosts(
     return null;
   }
   return new Map(data.map((row) => [row.bucket_start, Number(row.total)]));
+}
+
+/** New leads by the first day of each TrendRow (its `start`). */
+export type LeadsTrend = Record<string, number>;
+
+/** New leads for the same days, weeks or months as loadSalesTrend(). Null when it fails. */
+export async function loadLeadsTrend(
+  supabase: SupabaseClient<Database>,
+  from: string,
+  to: string,
+  bucket: TrendBucket
+): Promise<LeadsTrend | null> {
+  const { data, error } = await supabase.rpc("leads_trend_by_range", {
+    p_from: from,
+    p_to: to,
+    p_bucket: bucket,
+  });
+  if (error || !data) {
+    logError("leads_trend_by_range failed", error);
+    return null;
+  }
+  return Object.fromEntries(data.map((row) => [row.bucket_start, Number(row.leads)]));
 }
 
 /** The range split into days, weeks or months. Null when it fails. */

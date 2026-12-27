@@ -174,6 +174,7 @@ const PREVIOUS = {
   quoteId: "",
   issueDate: "2025-08-01",
   dueDate: "2025-09-01",
+  serviceType: "tour_package" as const,
   remarks: "",
   originalNo: "2025-0142",
   totalAmount: 154000.5,
@@ -207,6 +208,32 @@ function checkPreviousPrint(): void {
     t.total === 154000.5 && t.totalPaid === 50000 && t.balance === 104000.5 &&
       soaFormSchema.safeParse(printed).success,
     JSON.stringify(t)
+  );
+}
+
+function checkService(): void {
+  const passes = (v: object) =>
+    soaFormSchema.safeParse({ ...SAMPLE, ...v }).success &&
+    previousSoaFormSchema.safeParse({ ...PREVIOUS, ...v }).success;
+  const refused = (v: object) =>
+    !soaFormSchema.safeParse({ ...SAMPLE, ...v }).success &&
+    !previousSoaFormSchema.safeParse({ ...PREVIOUS, ...v }).success;
+  record(
+    "a service is required, and Other must be typed in",
+    refused({ serviceType: "" }) &&
+      refused({ serviceType: undefined }) &&
+      refused({ serviceType: "other" }) &&
+      refused({ serviceType: "other", serviceOther: "  " }) &&
+      passes({ serviceType: "other", serviceOther: "Dummy ticket" }) &&
+      passes({ serviceType: "visa_services" }),
+    "checked"
+  );
+  const row = (serviceType: "other" | "visa_services") =>
+    soaValuesToRow({ ...SAMPLE, serviceType, serviceOther: " Dummy ticket " }).service_other;
+  record(
+    "the typed service is kept only for Other",
+    row("other") === "Dummy ticket" && row("visa_services") === null,
+    `${row("other")} / ${row("visa_services")}`
   );
 }
 
@@ -796,6 +823,7 @@ async function main(): Promise<void> {
   checkPreviousRoundTrip();
   checkPreviousPrint();
   checkPreviousSchema();
+  checkService();
   checkFileKeys();
   checkViewableFiles();
   checkEmailSchema();

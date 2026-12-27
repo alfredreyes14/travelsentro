@@ -8,6 +8,7 @@ export const SAMPLE: SoaFormValues = {
   quoteId: "",
   issueDate: "2026-11-06",
   dueDate: "2026-11-20",
+  serviceType: "tour_package",
   lineItems: [
     { section: "inclusion", kind: "item", priced: true, description: "Coron 3D2N package – Adult", quantity: 2, unitPrice: 8999.5 },
     { section: "inclusion", kind: "item", priced: true, description: "Coron 3D2N package – Child", quantity: 1, unitPrice: 6500 },

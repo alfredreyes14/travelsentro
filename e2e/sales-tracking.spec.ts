@@ -138,6 +138,9 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   await page.goto("/admin/dashboard");
   await expect(page.getByRole("heading", { name: "Sales Dashboard" })).toBeVisible();
   const departures = page.locator("[data-slot='card']").filter({ hasText: "Departing in the next 30 days" });
+  // Only the first 5 show at first; other tests' trips can come before this one.
+  const showMore = departures.getByText(/^Show \d+ more$/);
+  if (await showMore.isVisible()) await showMore.click();
   await expect(departures.getByRole("link", { name: formatSoaNo(soa!.soa_no) })).toBeVisible();
 
   // The margin names the chosen period, and the old breakdown card is gone.
@@ -145,13 +148,14 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   await expect(page.getByText("How the numbers add up")).toHaveCount(0);
 
   // The customer booked this month, so their source has at least one booked lead.
-  const conversion = page.locator("[data-slot='card']").filter({ hasText: "Conversion" });
+  const conversion = page.locator("[data-slot='card']").filter({ hasText: "Lead sources and conversion" });
   await expect(conversion.getByRole("row", { name: /Added by staff/ }).getByRole("cell").nth(2)).not.toHaveText("0");
 
-  // Both charts follow the chosen period and show a day's amounts on hover and with the keyboard.
+  // The charts follow the chosen period and show a day's amounts on hover and with the keyboard.
   for (const [title, ...labels] of [
     ["Sales and cash collected this month", "Net sales", "Cash collected"],
     ["Sales less SOA costs", "Sales", "Total costs", "Profit so far", "Business costs"],
+    ["New leads and bookings this month", "New leads", "Bookings"],
   ]) {
     const card = page.locator("[data-slot='card']").filter({ hasText: title });
     const plot = card.getByRole("group", { name: /per day this month/ });
@@ -169,15 +173,15 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
 
   await page.goto("/admin/dashboard?range=last_12_months");
   await expect(page.getByText(/% margin in the last 12 months ·/)).toBeVisible();
-  await expect(page.getByRole("group", { name: /per month in the last 12 months/ })).toHaveCount(2);
+  await expect(page.getByRole("group", { name: /per month in the last 12 months/ })).toHaveCount(3);
 
-  // Changing the period changes the card labels, both charts and the date boxes.
+  // Changing the period changes the card labels, the charts and the date boxes.
   await page.getByRole("button", { name: "This quarter" }).click();
   await page.waitForURL(/range=this_quarter/);
   for (const label of ["Net sales", "Cash collected", "Profit", "Still owed on sales"]) {
     await expect(page.getByText(`${label} this quarter`, { exact: true }).first()).toBeVisible();
   }
-  await expect(page.getByRole("group", { name: /per week this quarter/ })).toHaveCount(2);
+  await expect(page.getByRole("group", { name: /per week this quarter/ })).toHaveCount(3);
   await expect(page.getByLabel("From")).toHaveValue(/-(01|04|07|10)-01$/);
 
   // Cancelling takes it off the dashboard's sales.
@@ -291,7 +295,7 @@ test("business costs are added, changed and deleted, and come off the profit cha
     await expect(tile).toContainText("₱5,000.00 from sales less ₱7,000.50 business costs");
     const chart = page.locator("[data-slot='card']").filter({ hasText: "Sales less SOA costs" });
     await expect(chart.getByText("1 sale (₱9,000.00) not counted: no costs entered.")).toBeVisible();
-    await page.getByText("Show as a table").click();
+    await page.getByText("Show as a table").first().click();
     await expect(row("Aug 15, 2031")).toContainText("₱7,000.50");
     await expect(row("Aug 15, 2031")).toContainText(/2,000\.50 \(1\/2\)/);
 
@@ -315,6 +319,43 @@ test("business costs are added, changed and deleted, and come off the profit cha
     await db().from("business_costs").delete().eq("description", rent);
     await db().from("statements").delete().in("id", soas.map((s) => s.id));
     await db().from("contacts").delete().eq("id", customer.id);
+  }
+});
+
+test("What was sold names sales by service, matching typed ones in any case", async ({ page }) => {
+  // A month no other test uses.
+  const month = { from: "2031-07-01", to: "2031-07-31", day: "2031-07-15" };
+  const row = (service_type: string | null, service_other: string | null, total: number) => ({
+    bill_to_name: unique("Sold E2E"),
+    description: "Not a service",
+    issue_date: month.day,
+    subtotal_amount: total,
+    total_amount: total,
+    status: "confirmed",
+    service_type,
+    service_other,
+  });
+  const { data: soas, error } = await db()
+    .from("statements")
+    .insert([
+      row("other", "Dummy Ticket", 1000),
+      row("other", "dummy  ticket", 500),
+      row("visa_services", null, 700),
+      row(null, null, 300),
+    ])
+    .select("id");
+  if (error) throw error;
+
+  try {
+    await page.goto(`/admin/dashboard?from=${month.from}&to=${month.to}`);
+    const card = page.locator("[data-slot='card']").filter({ hasText: "What was sold" });
+    await expect(card.getByText("Dummy Ticket", { exact: true })).toHaveCount(1);
+    await expect(card.getByText("₱1,500.00")).toBeVisible();
+    await expect(card.getByText("Visa Services", { exact: true })).toBeVisible();
+    await expect(card.getByText("Not a service")).toHaveCount(0);
+    await expect(card.getByText(/not shown above: no service set/)).toBeVisible();
+  } finally {
+    await db().from("statements").delete().in("id", soas.map((s) => s.id));
   }
 });
 

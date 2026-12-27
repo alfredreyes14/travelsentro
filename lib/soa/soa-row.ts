@@ -47,6 +47,7 @@ export type SoaRowPatch = Pick<
   | "fees"
   | "fee_amount"
   | "service_type"
+  | "service_other"
   | "package_id"
   | "travel_start"
   | "travel_end"
@@ -71,6 +72,7 @@ export type SoaContentRow = Pick<
   | "taxes"
   | "fees"
   | "service_type"
+  | "service_other"
   | "package_id"
   | "travel_start"
   | "travel_end"
@@ -91,6 +93,7 @@ export type PreviousSoaContentRow = Pick<
   | "original_no"
   | "total_amount"
   | "service_type"
+  | "service_other"
   | "package_id"
   | "travel_start"
   | "travel_end"
@@ -144,6 +147,7 @@ function headerToRow(values: {
   remarks?: string;
   description?: string;
   serviceType?: string;
+  serviceOther?: string;
   packageId?: string;
   travelStart?: string;
   travelEnd?: string;
@@ -151,6 +155,7 @@ function headerToRow(values: {
 }) {
   return {
     service_type: values.serviceType || null,
+    service_other: values.serviceType === "other" ? blankToNull(values.serviceOther) : null,
     package_id: values.packageId || null,
     travel_start: values.travelStart || null,
     travel_end: values.travelEnd || null,
@@ -177,6 +182,7 @@ function headerToValues(row: SoaContentRow | PreviousSoaContentRow) {
     remarks: row.remarks ?? "",
     description: row.description ?? "",
     serviceType: toServiceKeys(row.service_type ? [row.service_type] : [])[0] ?? ("" as const),
+    serviceOther: row.service_other ?? "",
     packageId: row.package_id ?? "",
     travelStart: row.travel_start ?? "",
     travelEnd: row.travel_end ?? "",
