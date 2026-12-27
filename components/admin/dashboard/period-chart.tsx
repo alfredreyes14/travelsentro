@@ -55,7 +55,7 @@ export function PeriodChart({
   /** Index of the point that has today, or the last one. Phones start there. */
   latest: number;
   series: ChartSeries[];
-  /** One short line per point, shown under the values in the tooltip. */
+  /** Short text per point (a line break starts a new line), shown under the values in the tooltip. */
   notes: string[];
   label: string;
 }) {
@@ -334,7 +334,7 @@ export function PeriodChart({
                 </span>
               </span>
             ))}
-            <span className="text-xs text-muted-foreground">{notes[active]}</span>
+            <span className="text-xs whitespace-pre-line text-muted-foreground">{notes[active]}</span>
           </div>
         ) : null}
       </div>

@@ -230,7 +230,11 @@ export default async function SalesDashboardPage({
 
       <DashCard
         title={`Profit ${range.phrase}`}
-        description={`Per ${bucket}. Net sales less SOA costs and business costs. No costs shows as ₱0. Sales with no SOA costs entered are left out until you add them.`}
+        description={`Sales less SOA costs and business costs. ${
+          bucket === "month"
+            ? "Bars and profit are per month."
+            : `Bars are per ${bucket}; the line adds up profit from ${shortDate(range.from)}.`
+        }`}
       >
         <ProfitChart key={rangeKey} rows={trend} bucket={bucket} phrase={range.phrase} />
       </DashCard>

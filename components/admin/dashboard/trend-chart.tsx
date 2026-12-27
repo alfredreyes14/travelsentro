@@ -1,7 +1,7 @@
 "use client";
 
 import type { TrendRow } from "@/lib/dashboard/data";
-import { bucketLabels, profitPoint } from "@/lib/dashboard/chart";
+import { bucketLabels, profitPoint, runningProfit } from "@/lib/dashboard/chart";
 import type { TrendBucket } from "@/lib/dashboard/range";
 import { formatPeso } from "@/lib/soa/totals";
 import { PeriodChart } from "@/components/admin/dashboard/period-chart";
@@ -34,6 +34,8 @@ export function TrendChart({
   }
   const labels = bucketLabels(rows, bucket);
   const profit = rows.map(profitPoint);
+  // The profit chart's line is a running total, except by month.
+  const soFar = bucket === "month" ? null : runningProfit(rows);
   return (
     <figure className="flex flex-col gap-3">
       <PeriodChart
@@ -69,7 +71,7 @@ export function TrendChart({
       <details className="text-sm">
         <summary className="cursor-pointer text-muted-foreground">Show as a table</summary>
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[680px] text-right tabular-nums">
+          <table className="w-full min-w-[760px] text-right tabular-nums">
             <thead className="text-muted-foreground">
               <tr>
                 <th className="py-1 text-left font-medium capitalize">{bucket}</th>
@@ -78,6 +80,7 @@ export function TrendChart({
                 <th className="py-1 font-medium">SOA costs*</th>
                 <th className="py-1 font-medium">Business costs</th>
                 <th className="py-1 font-medium">Profit*</th>
+                {soFar ? <th className="py-1 font-medium">Profit so far*</th> : null}
                 <th className="py-1 font-medium">Collected</th>
               </tr>
             </thead>
@@ -95,6 +98,7 @@ export function TrendChart({
                       <span className="text-muted-foreground"> ({row.withCost}/{row.bookings})</span>
                     ) : null}
                   </td>
+                  {soFar ? <td>{soFar[i] === null ? "—" : formatPeso(soFar[i])}</td> : null}
                   <td>{formatPeso(row.collected)}</td>
                 </tr>
               ))}

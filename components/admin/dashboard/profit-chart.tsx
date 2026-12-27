@@ -1,22 +1,36 @@
 "use client";
 
 import type { TrendRow } from "@/lib/dashboard/data";
-import { bucketLabels, profitPoint } from "@/lib/dashboard/chart";
+import { bucketLabels, countedSales, profitPoint, runningProfit } from "@/lib/dashboard/chart";
 import type { TrendBucket } from "@/lib/dashboard/range";
+import { formatPeso } from "@/lib/soa/totals";
 import { PeriodChart } from "@/components/admin/dashboard/period-chart";
 import { latestPoint } from "@/components/admin/dashboard/trend-chart";
 
-function costedNote({ bookings, withCost, future }: TrendRow): string {
-  if (bookings === 0) return future ? "Still to come" : "No sales";
-  return `${withCost} of ${bookings} sale${bookings === 1 ? "" : "s"} with SOA costs entered`;
+function tooltipNote(row: TrendRow): string {
+  const { bookings, withCost, future } = row;
+  const sales =
+    bookings === 0
+      ? future
+        ? "Still to come"
+        : "No sales"
+      : withCost === bookings
+        ? `${bookings} sale${bookings === 1 ? "" : "s"}`
+        : `${withCost} of ${bookings} sale${bookings === 1 ? "" : "s"} counted (costs entered)`;
+  return `SOA costs ${formatPeso(row.costs)}\nBusiness costs ${formatPeso(row.businessCosts ?? 0)}\n${sales}`;
 }
 
+const sumPesos = (values: number[]) =>
+  values.reduce((sum, value) => sum + Math.round(value * 100), 0) / 100;
+
 /**
- * Costs as bars and profit as a line over the chosen dates. No costs is ₱0.
- * Sales without SOA costs entered add nothing to profit (they'd overstate
- * it), and the tooltip says how many were counted.
- * Colors: reference categorical slots 5, 7 and 6, unlike the trend chart's
- * two, validated together in both modes.
+ * Sales and total costs as bars, profit as a line. By day or week the line is
+ * the running total, so it ends on the Profit card's number; by month it is
+ * each month's own profit. No costs is ₱0. Sales without SOA costs entered
+ * are left out of the bars and the line (they'd overstate profit) and named
+ * under the chart.
+ * Colors: reference categorical slots 1 (net sales, as on the trend chart),
+ * 5 and 6, validated together in both modes.
  */
 export function ProfitChart({
   rows,
@@ -39,41 +53,52 @@ export function ProfitChart({
     );
   }
   const labels = bucketLabels(rows, bucket);
+  const running = bucket !== "month";
+  const sales = rows.map(countedSales);
+  const leftOut = rows.reduce((sum, row) => sum + row.bookings - row.withCost, 0);
   return (
-    <PeriodChart
-      label={`Costs and profit per ${bucket} ${phrase}. Use the left and right arrow keys to read each ${bucket}. The table under the sales chart has the same numbers.`}
-      points={rows.map((row, i) => ({ key: row.start, ...labels[i] }))}
-      latest={latestPoint(rows)}
-      notes={rows.map(costedNote)}
-      series={[
-        {
-          label: "SOA costs",
-          legend: "SOA costs (by statement date)",
-          type: "bar",
-          fill: "fill-[#ee7fac] dark:fill-[#e24d8b]",
-          stroke: "stroke-[#ee7fac] dark:stroke-[#e24d8b]",
-          bg: "bg-[#ee7fac] dark:bg-[#e24d8b]",
-          values: rows.map((row) => row.costs),
-        },
-        {
-          label: "Business costs",
-          legend: "Business costs (by cost date)",
-          type: "bar",
-          fill: "fill-[#6a4ce2] dark:fill-[#9887ef]",
-          stroke: "stroke-[#6a4ce2] dark:stroke-[#9887ef]",
-          bg: "bg-[#6a4ce2] dark:bg-[#9887ef]",
-          values: rows.map((row) => row.businessCosts),
-        },
-        {
-          label: "Profit",
-          legend: "Profit after both",
-          type: "line",
-          fill: "fill-[#008a17] dark:fill-[#0aac23]",
-          stroke: "stroke-[#008a17] dark:stroke-[#0aac23]",
-          bg: "bg-[#008a17] dark:bg-[#0aac23]",
-          values: rows.map(profitPoint),
-        },
-      ]}
-    />
+    <div className="flex flex-col gap-3">
+      <PeriodChart
+        label={`Sales, costs and ${running ? "profit so far" : "profit"} per ${bucket} ${phrase}. Use the left and right arrow keys to read each ${bucket}. The table under the sales chart has the profit and costs too.`}
+        points={rows.map((row, i) => ({ key: row.start, ...labels[i] }))}
+        latest={latestPoint(rows)}
+        notes={rows.map(tooltipNote)}
+        series={[
+          {
+            label: "Sales",
+            legend: "Sales (with costs entered)",
+            type: "bar",
+            fill: "fill-[#257de0] dark:fill-[#338ced]",
+            stroke: "stroke-[#257de0] dark:stroke-[#338ced]",
+            bg: "bg-[#257de0] dark:bg-[#338ced]",
+            values: sales.map((s) => s.counted),
+          },
+          {
+            label: "Total costs",
+            legend: "Total costs (SOA + business)",
+            type: "bar",
+            fill: "fill-[#ee7fac] dark:fill-[#e24d8b]",
+            stroke: "stroke-[#ee7fac] dark:stroke-[#e24d8b]",
+            bg: "bg-[#ee7fac] dark:bg-[#e24d8b]",
+            values: rows.map((row) => sumPesos([row.costs, row.businessCosts ?? 0])),
+          },
+          {
+            label: running ? "Profit so far" : "Profit",
+            legend: running ? "Profit so far (running total)" : "Profit per month",
+            type: "line",
+            fill: "fill-[#008a17] dark:fill-[#0aac23]",
+            stroke: "stroke-[#008a17] dark:stroke-[#0aac23]",
+            bg: "bg-[#008a17] dark:bg-[#0aac23]",
+            values: running ? runningProfit(rows) : rows.map(profitPoint),
+          },
+        ]}
+      />
+      {leftOut > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {leftOut} sale{leftOut === 1 ? "" : "s"} ({formatPeso(sumPesos(sales.map((s) => s.leftOut)))})
+          not counted: no costs entered. See &ldquo;Data to fix&rdquo; below.
+        </p>
+      ) : null}
+    </div>
   );
 }

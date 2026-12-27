@@ -6,7 +6,16 @@
  */
 import assert from "node:assert/strict";
 
-import { bucketLabels, compactPeso, lineSegments, niceScale, profitPoint, subtractPesos } from "../lib/dashboard/chart";
+import {
+  bucketLabels,
+  compactPeso,
+  countedSales,
+  lineSegments,
+  niceScale,
+  profitPoint,
+  runningProfit,
+  subtractPesos,
+} from "../lib/dashboard/chart";
 import { resolveRange, trendBucket } from "../lib/dashboard/range";
 
 const checks: Array<[string, () => void]> = [
@@ -91,6 +100,30 @@ const checks: Array<[string, () => void]> = [
       assert.equal(profitPoint({ ...row, bookings: 2, profit: 5000 }), 5000);
       assert.equal(profitPoint({ ...row, businessCosts: null }), null);
       assert.equal(subtractPesos(0.3, 0.1), 0.2);
+    },
+  ],
+  [
+    "running profit ends on the range's profit, and skips empty future dates",
+    () => {
+      const row = { future: false, bookings: 0, profit: 0, businessCosts: 0 };
+      assert.deepEqual(
+        runningProfit([
+          { ...row, businessCosts: 15000 },
+          row,
+          { ...row, bookings: 1, profit: 20000.1 },
+          { ...row, businessCosts: 12500.3 },
+          { ...row, future: true },
+          { ...row, future: true, businessCosts: 100 },
+        ]),
+        [-15000, -15000, 5000.1, -7500.2, null, -7600.2]
+      );
+    },
+  ],
+  [
+    "sales without costs entered are split from the counted ones",
+    () => {
+      assert.deepEqual(countedSales({ netSales: 29000, costs: 15000, profit: 5000 }), { counted: 20000, leftOut: 9000 });
+      assert.deepEqual(countedSales({ netSales: 9000, costs: 0, profit: 0 }), { counted: 0, leftOut: 9000 });
     },
   ],
 ];

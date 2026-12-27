@@ -88,6 +88,29 @@ export function profitPoint(row: {
   return subtractPesos(row.profit, row.businessCosts);
 }
 
+/**
+ * Profit from the start of the range up to each row, so the last point is the
+ * range's profit. Null where the row itself has nothing to show.
+ */
+export function runningProfit(rows: Array<Parameters<typeof profitPoint>[0]>): Array<number | null> {
+  let cents = 0;
+  return rows.map((row) => {
+    const profit = profitPoint(row);
+    if (profit === null) return null;
+    cents += Math.round(profit * 100);
+    return cents / 100;
+  });
+}
+
+/**
+ * Net sales split into those counted in profit (SOAs with costs entered,
+ * whose sales are their profit plus their costs) and those left out.
+ */
+export function countedSales(row: { netSales: number; costs: number; profit: number }) {
+  const counted = Math.round(row.profit * 100) + Math.round(row.costs * 100);
+  return { counted: counted / 100, leftOut: (Math.round(row.netSales * 100) - counted) / 100 };
+}
+
 /** a - b in whole centavos, so 0.3 - 0.1 is 0.2. */
 export function subtractPesos(a: number, b: number): number {
   return (Math.round(a * 100) - Math.round(b * 100)) / 100;
