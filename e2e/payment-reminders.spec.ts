@@ -188,7 +188,7 @@ test("staff can send a reminder by hand and pause automatic ones", async ({ page
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByLabel("To")).toHaveValue(lead.email!);
     await expect(dialog.getByLabel("Subject")).toHaveValue(`Overdue payment: ${formatSoaNo(soa.soa_no)}`);
-    await expect(dialog.getByLabel("Message")).toHaveValue(/Your payment of ₱10,000\.00/);
+    await expect(dialog.getByLabel("Message")).toHaveValue(/your payment of ₱10,000\.00 for SOA-/);
     await dialog.getByRole("button", { name: "Send reminder" }).click();
     await expect(page.getByText(`Reminder for ${formatSoaNo(soa.soa_no)} sent to ${lead.email}.`)).toBeVisible();
 

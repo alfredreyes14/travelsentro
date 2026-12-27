@@ -6,7 +6,8 @@ import { toast } from "sonner";
 
 import type { SoaFormValues, SoaLineItem } from "./soa-form-schema";
 import { SoaPosterImportButton, type SoaPosterImport } from "./soa-poster-import-button";
-import { isBlankSoaLineItem } from "@/lib/soa/poster-mapping";
+import { isDefaultExclusion, withDefaultExclusion } from "@/lib/soa/default-exclusion";
+import { isUntouchedSoaLineItem } from "@/lib/soa/poster-mapping";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,7 +22,9 @@ import { Button } from "@/components/ui/button";
 
 function importedSummary(lines: SoaLineItem[]): string {
   const inclusions = lines.filter((l) => l.section === "inclusion").length;
-  const exclusions = lines.filter((l) => l.section === "exclusion").length;
+  const exclusions = lines.filter(
+    (l) => l.section === "exclusion" && !isDefaultExclusion(l)
+  ).length;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const needsPrice = lines.some((l) => l.priced && l.unitPrice === undefined);
   return (
@@ -41,7 +44,9 @@ export function SoaPosterImportCard() {
   const [pending, setPending] = useState<SoaLineItem[] | null>(null);
 
   function apply(lines: SoaLineItem[], mode: "replace" | "append") {
-    const next = mode === "replace" ? lines : [...form.getValues("lineItems"), ...lines];
+    const next = withDefaultExclusion(
+      mode === "replace" ? lines : [...form.getValues("lineItems"), ...lines]
+    );
     form.setValue("lineItems", next, { shouldDirty: true, shouldValidate: false });
     toast.success(importedSummary(lines));
   }
@@ -51,7 +56,7 @@ export function SoaPosterImportCard() {
       form.setValue("description", description, { shouldDirty: true });
     }
     const current = form.getValues("lineItems");
-    if (current.every((line) => isBlankSoaLineItem(line))) apply(lineItems, "replace");
+    if (current.every((line) => isUntouchedSoaLineItem(line))) apply(lineItems, "replace");
     else setPending(lineItems);
   }
 

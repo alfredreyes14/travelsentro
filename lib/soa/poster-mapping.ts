@@ -1,5 +1,6 @@
 import type { SoaLineItem } from "@/components/admin/soa/soa-form-schema";
 import type { PosterExtraction } from "@/lib/packages/poster-prompt";
+import { isDefaultExclusion, withDefaultExclusion } from "@/lib/soa/default-exclusion";
 
 function clean(text: string | null | undefined): string {
   return (text ?? "").trim();
@@ -9,8 +10,8 @@ function clean(text: string | null | undefined): string {
  * Flyer -> SOA line items: the package at its per-pax price as a priced
  * inclusion (price left blank when the flyer doesn't print one), each
  * inclusion as an unpriced inclusion, and each exclusion as an exclusion
- * not added to the total. Pure: no I/O. Returns [] when the flyer yields
- * nothing usable.
+ * not added to the total, closed by the default exclusion. Pure: no I/O.
+ * Returns [] when the flyer yields nothing usable.
  */
 export function mapPosterToSoaLineItems(raw: PosterExtraction): SoaLineItem[] {
   const inclusions = raw.inclusions.map(clean).filter(Boolean);
@@ -40,7 +41,7 @@ export function mapPosterToSoaLineItems(raw: PosterExtraction): SoaLineItem[] {
   for (const text of exclusions) {
     items.push({ section: "exclusion", kind: "item", description: text, priced: false });
   }
-  return items;
+  return items.length > 0 ? withDefaultExclusion(items) : [];
 }
 
 /** "Boracay Escape (3D2N)" -- the flyer's title with its duration, or "". */
@@ -60,5 +61,15 @@ export function isBlankSoaLineItem(item: Partial<SoaLineItem> | undefined): bool
   return (
     !clean(item.description) &&
     (price === undefined || price === null || (typeof price === "number" && !Number.isFinite(price)))
+  );
+}
+
+/**
+ * A line a new SOA starts with that staff haven't touched: the blank row or
+ * the default exclusion. Only these are replaced without asking.
+ */
+export function isUntouchedSoaLineItem(item: Partial<SoaLineItem> | undefined): boolean {
+  return (
+    isBlankSoaLineItem(item) || (isDefaultExclusion(item) && !item?.priced && !item?.optional)
   );
 }

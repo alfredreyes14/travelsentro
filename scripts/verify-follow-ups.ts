@@ -144,7 +144,7 @@ for (const sequence of FOLLOW_UP_SEQUENCES) {
 }
 
 const first = followUpEmailTemplate("no_reply", 1, "Palawan Escape");
-check("no_reply 1 names the package", applyNameTemplate(first.subject, "Ana"), "Ana, let's check dates for your Palawan Escape trip");
+check("no_reply 1 names the package", applyNameTemplate(first.subject, "Ana"), "Ana, let's plan your Palawan Escape trip");
 check("no_reply 1 asks for group size and dates", first.body.includes("how many people") && first.body.includes("travel dates"), true);
 check("quote 1 asks for passport copies", followUpEmailTemplate("quote", 1).body.includes("passport"), true);
 check("quote without package says 'your trip'", followUpEmailTemplate("quote", 1).subject, "Ready to reserve your trip?");

@@ -1,5 +1,6 @@
 import type { SoaLineItem } from "@/components/admin/soa/soa-form-schema";
 import type { ServiceKey } from "@/lib/crm/services";
+import { withDefaultExclusion } from "@/lib/soa/default-exclusion";
 
 /** The parts of a quote an SOA is filled in from. */
 export type QuoteForSoa = {
@@ -39,7 +40,8 @@ const clean = (text: string | null | undefined) => (text ?? "").trim();
  *               unit "Pax"); an additional-fee line when the one travel
  *               date has a fee; then each inclusion, unpriced.
  *   Exclusions: each exclusion, not added to the total (staff switch on
- *               "Add to total" for the ones the agency collects).
+ *               "Add to total" for the ones the agency collects), closed by
+ *               the default exclusion.
  *
  * Travel dates fill in only when the quote has exactly one date range;
  * with several, staff pick the customer's dates themselves. The quote's
@@ -97,6 +99,6 @@ export function mapQuoteToSoa(quote: QuoteForSoa, pax?: number): SoaQuotePrefill
     packageId: quote.sourcePackageId ?? "",
     serviceType: quote.source === "package" && quote.sourcePackageId ? "tour_package" : "",
     remarks: clean(quote.remarks),
-    lineItems,
+    lineItems: withDefaultExclusion(lineItems),
   };
 }

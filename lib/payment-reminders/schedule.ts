@@ -123,15 +123,16 @@ export function reminderEmailText(input: {
       ? `This is a friendly reminder that your payment of ${amount} for ${input.soaNo} is due on ${date}.`
       : tone === "due"
         ? `This is a friendly reminder that your payment of ${amount} for ${input.soaNo} is due today, ${date}.`
-        : `Your payment of ${amount} for ${input.soaNo} was due on ${date}. Please settle it as soon as you can.`;
+        : `Our records show that your payment of ${amount} for ${input.soaNo} was due on ${date}. Please settle it as soon as possible, or message us if you have any concerns.`;
 
   const lines = [opening];
   if (toCents(input.balance) > toCents(input.amountDue)) {
     lines.push(`Your total remaining balance is ${formatPeso(input.balance)}.`);
   }
   lines.push(
-    "Your Statement of Account is attached, with our payment options.",
-    "If you've already paid, please ignore this email, and thank you! You can reply to this email or message us on WhatsApp or Facebook with your proof of payment."
+    "Your Statement of Account is attached to this email and includes our payment options.",
+    "If you've already paid, thank you! Please send us your proof of payment by messaging us on WhatsApp or Messenger so we can update our records.",
+    "Thank you!"
   );
 
   return { subject, message: lines.join("\n\n") };

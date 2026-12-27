@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { soaEmailSchema } from "@/lib/soa/email-schema";
+import { CONTACT_US_LINE, soaEmailSchema } from "@/lib/soa/email-schema";
 
 /** Voucher emails: the subject is set by the server (it has the voucher no.). */
 export const voucherEmailSchema = z.object({
@@ -16,5 +16,5 @@ export function voucherEmailSubject(voucherNo: string): string {
 
 /** The send dialog's starting text. */
 export function defaultVoucherMessage(voucher: { title: string; valueLabel: string }): string {
-  return `Please find attached your TravelSentro voucher: ${voucher.title} (${voucher.valueLabel}).\n\nJust show it (printed or on your phone) when you book with us. If you have any questions, reply to this email or message us on WhatsApp or Facebook.\n\nThank you!`;
+  return `Your TravelSentro voucher is attached to this email: ${voucher.title} (${voucher.valueLabel}).\n\nTo use it, show us a printed or digital copy when you book.\n\n${CONTACT_US_LINE}\n\nThank you!`;
 }

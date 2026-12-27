@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { SERVICE_KEYS } from "@/lib/crm/services";
+import { defaultExclusionLine } from "@/lib/soa/default-exclusion";
 import { computeSoaTotals, isPricedLine, scheduleGap } from "@/lib/soa/totals";
 
 export { isPricedLine };
@@ -321,7 +322,7 @@ export function emptySoaValues(
     dueDate: "",
     serviceCharge: undefined,
     // Blank, not 0, so there's nothing to delete before typing a price.
-    lineItems: [newSoaLine("inclusion")],
+    lineItems: [newSoaLine("inclusion"), defaultExclusionLine()],
     discounts: [],
     installments: [],
     paymentTerms: "",

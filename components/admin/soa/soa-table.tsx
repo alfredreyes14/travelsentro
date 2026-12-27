@@ -68,6 +68,8 @@ export type SoaListItem = {
   /** Soft-deleted: shown only under the Deleted filter. */
   deletedAt: string | null;
   deletedByName: string | null;
+  /** The original attached to a previous SOA; Word and Excel can't be viewed. */
+  attachment: "viewable" | "download-only" | null;
 };
 
 type SoaFilter = SoaStatus | "all" | "deleted";
@@ -285,24 +287,26 @@ export function SoaTable({ statements }: { statements: SoaListItem[] }) {
                       {canUpdate && !soa.deletedAt ? "Edit" : "Open (read-only)"}
                     </TooltipContent>
                   </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          nativeButton={false}
-                          render={
-                            <a href={`/admin/soa/${soa.id}/pdf`} target="_blank" rel="noopener" />
-                          }
-                        />
-                      }
-                    >
-                      <EyeIcon />
-                      <span className="sr-only">View</span>
-                    </TooltipTrigger>
-                    <TooltipContent>View PDF</TooltipContent>
-                  </Tooltip>
+                  {soa.attachment !== "download-only" ? (
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            nativeButton={false}
+                            render={
+                              <a href={`/admin/soa/${soa.id}/pdf`} target="_blank" rel="noopener" />
+                            }
+                          />
+                        }
+                      >
+                        <EyeIcon />
+                        <span className="sr-only">View</span>
+                      </TooltipTrigger>
+                      <TooltipContent>{soa.attachment ? "View attached document" : "View PDF"}</TooltipContent>
+                    </Tooltip>
+                  ) : null}
                   <Tooltip>
                     <TooltipTrigger
                       render={
@@ -317,7 +321,9 @@ export function SoaTable({ statements }: { statements: SoaListItem[] }) {
                       <DownloadIcon />
                       <span className="sr-only">Download</span>
                     </TooltipTrigger>
-                    <TooltipContent>Download PDF</TooltipContent>
+                    <TooltipContent>
+                      {soa.attachment ? "Download attached document" : "Download PDF"}
+                    </TooltipContent>
                   </Tooltip>
                   {soa.deletedAt ? (
                     <RestoreButton kind="soa" id={soa.id} label={formatSoaNo(soa.soaNo)} iconOnly />

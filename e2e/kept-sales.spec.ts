@@ -79,25 +79,26 @@ async function deleteCustomer(page: Page, contactId: string, name: string) {
   await dialog.getByRole("button", { name: "Delete customer" }).click();
 }
 
-async function totalBilled(page: Page) {
+async function netSales(page: Page) {
   await page.goto(`/admin/dashboard?from=${MONTH.from}&to=${MONTH.to}`);
-  const row = page.getByText("Total billed to customers").locator("..");
-  await expect(row).toBeVisible();
-  return (await row.textContent())?.replace("Total billed to customers", "").trim();
+  // The tile, not the chart's table header of the same name.
+  const tile = page.getByText("Net sales", { exact: true }).first().locator("..");
+  await expect(tile).toBeVisible();
+  return (await tile.textContent())?.trim();
 }
 
 test("the sales dashboard shows the same totals after the customer is deleted", async ({ page }) => {
   const lead = await seedLead({ name: unique("E2E Dashboard Buyer") });
   // Earlier runs on the same database leave their own sales in this month.
-  const empty = await totalBilled(page);
+  const empty = await netSales(page);
   await addStatement({ contactId: lead.id, name: lead.name, total: 12345 });
-  const before = await totalBilled(page);
+  const before = await netSales(page);
   expect(before).not.toBe(empty);
 
   await deleteCustomer(page, lead.id, lead.name);
   await page.waitForURL(/\/admin\/crm$/);
 
-  expect(await totalBilled(page)).toBe(before);
+  expect(await netSales(page)).toBe(before);
 });
 
 test("a kept sale keeps amounts and receipts, but loses names, numbers and receipt references", async ({ page }) => {

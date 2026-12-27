@@ -22,7 +22,9 @@ export function InternalNotificationEmail({
   return (
     <Html>
       <Head />
-      <Preview>New inquiry from {name}</Preview>
+      <Preview>
+        {`New inquiry from ${name}${packageName ? ` about ${packageName}` : ""}`}
+      </Preview>
       <Body style={{ backgroundColor: "#FAF7F2", fontFamily: "sans-serif" }}>
         <Container
           style={{
@@ -54,7 +56,7 @@ export function InternalNotificationEmail({
               textDecoration: "none",
             }}
           >
-            View in CRM
+            Open this lead
           </Button>
         </Container>
       </Body>

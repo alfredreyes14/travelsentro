@@ -24,6 +24,7 @@ import {
   storedLinesToValues,
   type SoaContentRow,
 } from "../lib/soa/soa-row";
+import { DEFAULT_SOA_EXCLUSION } from "../lib/soa/default-exclusion";
 import { mapQuoteToSoa, type QuoteForSoa } from "../lib/soa/quote-mapping";
 import { renderSoaPdf } from "../lib/pdf/soa-pdf";
 
@@ -58,7 +59,7 @@ const note = (section: SoaLineSection, description: string): SoaLineItem => ({
 export const BILLING_SAMPLE: SoaFormValues = {
   billToName: "Ms. Ricarose Dionisio",
   billToDetails: "Metro Manila",
-  contactId: "",
+  contactId: "c-1",
   quoteId: "",
   description: "Shanghai + Beijing Twin Cities",
   issueDate: "2026-11-30",
@@ -268,7 +269,8 @@ function checkQuoteMapping(): void {
       p.serviceType === "tour_package" &&
       p.billToName === "Ricarose Dionisio" &&
       p.remarks === "Rates subject to change." &&
-      layout === "inclusion:true,inclusion:true,inclusion:false,exclusion:false" &&
+      layout === "inclusion:true,inclusion:true,inclusion:false,exclusion:false,exclusion:false" &&
+      p.lineItems.at(-1)?.description === DEFAULT_SOA_EXCLUSION &&
       p.lineItems[0].quantity === 3 &&
       p.lineItems[0].unitPrice === 51935 &&
       p.lineItems[1].unitPrice === 2000,
@@ -286,9 +288,22 @@ function checkQuoteMapping(): void {
     "quote -> SOA: several date ranges leave dates blank; no fee line; pax defaults to 1",
     many.travelStart === "" &&
       many.serviceType === "" &&
-      many.lineItems.length === 1 &&
+      many.lineItems.length === 2 &&
+      many.lineItems[1].description === DEFAULT_SOA_EXCLUSION &&
       many.lineItems[0].quantity === 1,
     JSON.stringify(many.lineItems)
+  );
+  const own = mapQuoteToSoa({
+    ...QUOTE,
+    exclusions: [{ label: "* anything not mentioned in the above inclusions" }, { label: "Group visa" }],
+  });
+  record(
+    "a quote that already has the default exclusion doesn't repeat it; it goes last",
+    own.lineItems
+      .filter((l) => l.section === "exclusion")
+      .map((l) => l.description)
+      .join("|") === `Group visa|${DEFAULT_SOA_EXCLUSION}`,
+    JSON.stringify(own.lineItems)
   );
   const filled = { ...BILLING_SAMPLE, lineItems: p.lineItems };
   record(

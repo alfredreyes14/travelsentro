@@ -58,7 +58,7 @@ export function FollowUpEmail({
             Hi {name},
           </Heading>
           {splitParagraphs(body).map((paragraph, i) => (
-            <Text key={i} style={{ color: "#021F4A", fontSize: "16px" }}>
+            <Text key={i} style={{ color: "#021F4A", fontSize: "16px", whiteSpace: "pre-line" }}>
               {paragraph}
             </Text>
           ))}
@@ -73,12 +73,13 @@ export function FollowUpEmail({
               href={whatsappUrl}
               style={{ ...buttonStyle, backgroundColor: "#F49314" }}
             >
-              Chat on WhatsApp
+              Chat with us on WhatsApp
             </Button>
           </Section>
+          <Text style={{ color: "#6B7280", fontSize: "14px" }}>The TravelSentro Team</Text>
           <Text style={{ color: "#6B7280", fontSize: "12px" }}>
-            You&apos;re receiving this because you asked TravelSentro about a
-            trip.{" "}
+            You&apos;re receiving this email because you asked TravelSentro
+            about a trip.{" "}
             <a href={unsubscribeUrl} style={{ color: "#6B7280" }}>
               Unsubscribe
             </a>

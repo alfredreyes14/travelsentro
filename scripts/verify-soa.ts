@@ -8,7 +8,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { previousSoaFormSchema, soaFormSchema, soaFormSchemaFor } from "../components/admin/soa/soa-form-schema";
+import { emptySoaValues, previousSoaFormSchema, soaFormSchema, soaFormSchemaFor } from "../components/admin/soa/soa-form-schema";
 import {
   applyPaymentsToInstallments,
   computeNextDueDate,
@@ -26,7 +26,7 @@ import {
   type PreviousSoaContentRow,
   type SoaContentRow,
 } from "../lib/soa/soa-row";
-import { isSoaFileKey } from "../lib/soa/files";
+import { isSoaFileKey, isViewableSoaFile } from "../lib/soa/files";
 import { soaEmailSchema } from "../lib/soa/email-schema";
 import { renderReceiptPdf, renderSoaPdf } from "../lib/pdf/soa-pdf";
 import { pesoAmountInWords } from "../lib/soa/amount-in-words";
@@ -34,7 +34,17 @@ import { computeProfit, costTotal } from "../lib/soa/costs";
 import { SAMPLE, SAMPLE_PAYMENTS } from "./verify-soa-sample";
 import { receiptFormSchema } from "../components/admin/receipts/receipt-form-schema";
 import { receiptToPayment, receiptValuesToRow, sortPayments } from "../lib/receipts/receipt-row";
-import { isBlankSoaLineItem, mapPosterToSoaLineItems } from "../lib/soa/poster-mapping";
+import {
+  isBlankSoaLineItem,
+  isUntouchedSoaLineItem,
+  mapPosterToSoaLineItems,
+} from "../lib/soa/poster-mapping";
+import {
+  DEFAULT_SOA_EXCLUSION,
+  defaultExclusionLine,
+  isDefaultExclusion,
+  withDefaultExclusion,
+} from "../lib/soa/default-exclusion";
 import type { PosterExtraction } from "../lib/packages/poster-prompt";
 import { convertPosterToPhp } from "../lib/packages/poster-currency";
 
@@ -101,8 +111,8 @@ function checkRoundTrip(): void {
     soaFormSchema.safeParse(back).success &&
     JSON.stringify(computeSoaTotals(back)) === JSON.stringify(computeSoaTotals(SAMPLE)) &&
     back.discounts[1].voucherCode === "HTL-2026-001" &&
-    back.contactId === "" &&
-    row.contact_id === null;
+    back.contactId === "c-1" &&
+    row.contact_id === "c-1";
   record("values survive soaValuesToRow -> JSON -> soaRowToFormValues", ok, JSON.stringify(back));
 }
 
@@ -160,7 +170,7 @@ function checkStoredAmounts(): void {
 const PREVIOUS = {
   billToName: "ABC Corp.",
   billToDetails: "",
-  contactId: "",
+  contactId: "c-1",
   quoteId: "",
   issueDate: "2025-08-01",
   dueDate: "2025-09-01",
@@ -401,6 +411,21 @@ function checkFileKeys(): void {
   );
 }
 
+function checkViewableFiles(): void {
+  const view = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+  const download = [
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "text/html",
+    null,
+  ];
+  record(
+    "PDFs and photos can be viewed; Word and Excel only downloaded",
+    view.every(isViewableSoaFile) && !download.some(isViewableSoaFile),
+    "checked"
+  );
+}
+
 function checkEmailSchema(): void {
   const ok = soaEmailSchema.safeParse({ to: " Maria@Example.com ", subject: "SOA", message: "Hi" });
   const bad = soaEmailSchema.safeParse({ to: "not-an-email", subject: "SOA", message: "Hi" });
@@ -441,13 +466,14 @@ function checkPosterMapping(): void {
     { section: "inclusion", kind: "item", description: "Roundtrip airfare", priced: false },
     { section: "inclusion", kind: "item", description: "2 nights hotel", priced: false },
     { section: "exclusion", kind: "item", description: "Travel tax", priced: false },
+    { section: "exclusion", kind: "item", description: "Anything not mentioned in the above inclusions.", priced: false },
   ]);
   record("poster -> line items", JSON.stringify(items) === expected, JSON.stringify(items));
 
   const noPrice = mapPosterToSoaLineItems({ ...EMPTY_POSTER, name: "Siargao 4D3N", durationLabel: "4D3N" });
   record(
     "poster without price leaves it blank; duration not repeated",
-    noPrice.length === 1 && noPrice[0].description === "Siargao 4D3N" && noPrice[0].unitPrice === undefined,
+    noPrice.length === 2 && noPrice[0].description === "Siargao 4D3N" && noPrice[0].unitPrice === undefined,
     JSON.stringify(noPrice)
   );
 
@@ -458,6 +484,66 @@ function checkPosterMapping(): void {
   const typed = isBlankSoaLineItem({ description: "Hotel", quantity: 1, unitPrice: undefined as unknown as number });
   const priced = isBlankSoaLineItem({ description: "", quantity: 1, unitPrice: 0 });
   record("blank starter row detection", blank && !typed && !priced, `blank=${blank} typed=${typed} priced=${priced}`);
+}
+
+function checkDefaultExclusion(): void {
+  const fresh = emptySoaValues();
+  record(
+    "a new SOA starts with the default exclusion, unpriced; a priced line is still required",
+    JSON.stringify(fresh.lineItems[1]) ===
+      '{"section":"exclusion","kind":"item","description":"Anything not mentioned in the above inclusions.","priced":false}' &&
+      fresh.lineItems.length === 2 &&
+      !soaFormSchema.safeParse({ ...SAMPLE, lineItems: [defaultExclusionLine()] }).success,
+    JSON.stringify(fresh.lineItems)
+  );
+
+  const exclusion = (description: string) => ({ ...defaultExclusionLine(), description });
+  const same = [
+    "*ANYTHING NOT MENTIONED IN THE ABOVE INCLUSIONS",
+    "• Anything not mentioned  in the above inclusions.",
+    " - anything not mentioned in the above inclusions. ",
+  ];
+  const once = mapPosterToSoaLineItems({ ...EMPTY_POSTER, name: "X", exclusions: [...same, "Visa"] });
+  record(
+    "a poster that already prints the line doesn't repeat it; it goes last",
+    once.slice(1).map((l) => l.description).join("|") === `Visa|${DEFAULT_SOA_EXCLUSION}`,
+    JSON.stringify(once)
+  );
+  record(
+    "only an exclusion with those words counts as the line",
+    same.every((text) => isDefaultExclusion(exclusion(text))) &&
+      !isDefaultExclusion(exclusion("Anything not mentioned")) &&
+      !isDefaultExclusion({ ...exclusion(DEFAULT_SOA_EXCLUSION), section: "inclusion" }),
+    "checked"
+  );
+
+  // "Add below": the SOA's own copy and the poster's become one, last, as staff set it.
+  const merged = withDefaultExclusion([
+    exclusion("Tips"),
+    { ...defaultExclusionLine(), optional: true },
+    ...once,
+  ]);
+  record(
+    "adding a poster below keeps one copy, last, with staff's settings",
+    merged.filter(isDefaultExclusion).length === 1 && merged.at(-1)?.optional === true && merged.length === 4,
+    JSON.stringify(merged)
+  );
+
+  record(
+    "the starter lines alone don't ask to replace; anything typed or switched on does",
+    fresh.lineItems.every(isUntouchedSoaLineItem) &&
+      !isUntouchedSoaLineItem(exclusion("Visa")) &&
+      !isUntouchedSoaLineItem({ ...defaultExclusionLine(), optional: true }) &&
+      !isUntouchedSoaLineItem({ ...defaultExclusionLine(), priced: true }),
+    "checked"
+  );
+
+  const saved = JSON.parse(JSON.stringify(soaValuesToRow(SAMPLE))) as SoaContentRow;
+  record(
+    "opening a saved SOA doesn't add the line",
+    !soaRowToFormValues(saved).lineItems.some(isDefaultExclusion),
+    "checked"
+  );
 }
 
 const WITH_SCHEDULE = {
@@ -711,9 +797,11 @@ async function main(): Promise<void> {
   checkPreviousPrint();
   checkPreviousSchema();
   checkFileKeys();
+  checkViewableFiles();
   checkEmailSchema();
   checkInstallments();
   checkPosterMapping();
+  checkDefaultExclusion();
   checkTaxes();
   checkFees();
   checkUsdPoster();

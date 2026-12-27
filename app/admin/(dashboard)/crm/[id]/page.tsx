@@ -431,46 +431,50 @@ export default async function CrmContactPage({
     );
   }
 
-  // Passport copies and visa documents, for every lead.
-  const [travelDocsResult, requestsResult] = await Promise.all([
-    supabase
-      .from("contact_documents")
-      .select("id, file_name, size_bytes, uploaded_by_name, uploaded_by_customer, created_at")
-      .eq("contact_id", id)
-      .eq("kind", "travel")
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("document_requests")
-      .select("id, created_at, created_by_name, expires_at, disabled_at, upload_count")
-      .eq("contact_id", id)
-      .order("created_at", { ascending: false })
-      .limit(20),
-  ]);
-  if (travelDocsResult.error) logError("Failed to load travel documents", travelDocsResult.error);
-  if (requestsResult.error) logError("Failed to load document requests", requestsResult.error);
-  const travelDocumentsSlot = (
-    <TravelDocumentsCard
-      contactId={id}
-      canEdit={canEdit}
-      tripEndDate={contact.trip_end_date}
-      documents={(travelDocsResult.data ?? []).map((document) => ({
-        id: document.id,
-        fileName: document.file_name,
-        sizeBytes: document.size_bytes,
-        uploadedByName: document.uploaded_by_name,
-        uploadedByCustomer: document.uploaded_by_customer,
-        createdAt: document.created_at,
-      }))}
-      requests={(requestsResult.data ?? []).map((request) => ({
-        id: request.id,
-        createdAt: request.created_at,
-        createdByName: request.created_by_name,
-        expiresAt: request.expires_at,
-        uploadCount: request.upload_count,
-        open: isRequestOpen(request),
-      }))}
-    />
-  );
+  // Passport copies and visa documents, B2C only. Files a B2B contact already
+  // has are still deleted by the nightly clean-up (lib/privacy/erase.ts).
+  let travelDocumentsSlot: React.ReactNode = null;
+  if (clientType === "b2c") {
+    const [travelDocsResult, requestsResult] = await Promise.all([
+      supabase
+        .from("contact_documents")
+        .select("id, file_name, size_bytes, uploaded_by_name, uploaded_by_customer, created_at")
+        .eq("contact_id", id)
+        .eq("kind", "travel")
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("document_requests")
+        .select("id, created_at, created_by_name, expires_at, disabled_at, upload_count")
+        .eq("contact_id", id)
+        .order("created_at", { ascending: false })
+        .limit(20),
+    ]);
+    if (travelDocsResult.error) logError("Failed to load travel documents", travelDocsResult.error);
+    if (requestsResult.error) logError("Failed to load document requests", requestsResult.error);
+    travelDocumentsSlot = (
+      <TravelDocumentsCard
+        contactId={id}
+        canEdit={canEdit}
+        tripEndDate={contact.trip_end_date}
+        documents={(travelDocsResult.data ?? []).map((document) => ({
+          id: document.id,
+          fileName: document.file_name,
+          sizeBytes: document.size_bytes,
+          uploadedByName: document.uploaded_by_name,
+          uploadedByCustomer: document.uploaded_by_customer,
+          createdAt: document.created_at,
+        }))}
+        requests={(requestsResult.data ?? []).map((request) => ({
+          id: request.id,
+          createdAt: request.created_at,
+          createdByName: request.created_by_name,
+          expiresAt: request.expires_at,
+          uploadCount: request.upload_count,
+          open: isRequestOpen(request),
+        }))}
+      />
+    );
+  }
 
   // "Delete this customer" (admins only) says what goes and what stays.
   let deleteCustomer: { quotes: number; statements: number; keptSales: number } | undefined;
