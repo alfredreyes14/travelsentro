@@ -105,7 +105,7 @@ export function VoucherBatchForm({
           .
         </p>
         <p className="text-sm text-muted-foreground">
-          One voucher per page, at the design&apos;s printed size. You can download this print run
+          Each voucher&apos;s front, then its back, at the design&apos;s printed size. You can download this print run
           again from any of its vouchers.
         </p>
         <div className="flex flex-wrap justify-end gap-2">

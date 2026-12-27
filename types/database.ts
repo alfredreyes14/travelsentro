@@ -2167,6 +2167,10 @@ export type Database = {
       };
       voucher_templates: {
         Row: {
+          back_content_type: string | null;
+          back_image_height: number | null;
+          back_image_width: number | null;
+          back_storage_key: string | null;
           content_type: string;
           created_at: string;
           created_by_name: string | null;
@@ -2181,6 +2185,10 @@ export type Database = {
           width_mm: number;
         };
         Insert: {
+          back_content_type?: string | null;
+          back_image_height?: number | null;
+          back_image_width?: number | null;
+          back_storage_key?: string | null;
           content_type: string;
           created_at?: string;
           created_by_name?: string | null;
@@ -2195,6 +2203,10 @@ export type Database = {
           width_mm: number;
         };
         Update: {
+          back_content_type?: string | null;
+          back_image_height?: number | null;
+          back_image_width?: number | null;
+          back_storage_key?: string | null;
           content_type?: string;
           created_at?: string;
           created_by_name?: string | null;
@@ -2212,6 +2224,7 @@ export type Database = {
       };
       vouchers: {
         Row: {
+          archived_at: string | null;
           batch_id: string | null;
           code: string | null;
           contact_id: string | null;
@@ -2229,6 +2242,7 @@ export type Database = {
           voucher_no: string;
         };
         Insert: {
+          archived_at?: string | null;
           batch_id?: string | null;
           code?: string | null;
           contact_id?: string | null;
@@ -2246,6 +2260,7 @@ export type Database = {
           voucher_no?: string;
         };
         Update: {
+          archived_at?: string | null;
           batch_id?: string | null;
           code?: string | null;
           contact_id?: string | null;
@@ -2517,6 +2532,10 @@ export type Database = {
       write_package_children: {
         Args: { p_inclusions: Json; p_itinerary: Json; p_package_id: string; p_travel_dates: Json };
         Returns: undefined;
+      };
+      voucher_issue_details: {
+        Args: { p_voucher_id: string };
+        Returns: { is_assigned: boolean; is_emailed: boolean; is_on_soa: boolean; is_redeemed: boolean }[];
       };
     };
     Enums: {

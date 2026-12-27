@@ -17,6 +17,7 @@ import { SoaEmail } from "@/components/email/soa-email";
 import { FROM_EMAIL, resend } from "@/lib/resend";
 import { loadVoucherPdfData, renderVoucherPdf, voucherPdfFileName } from "@/lib/pdf/voucher-pdf";
 import { voucherEmailSchema, voucherEmailSubject, type VoucherEmailValues } from "@/lib/vouchers/email";
+import type { VoucherIssueReason } from "@/lib/vouchers/status";
 import { logError } from "@/lib/log";
 
 const GENERIC_ERROR_MESSAGE =
@@ -258,4 +259,90 @@ export async function sendVoucherEmail(
   return sendError
     ? { ok: false, error: "Couldn't send the email. Please try again." }
     : { ok: true, voucherNo: voucher.voucher_no };
+}
+
+/**
+ * Archived vouchers are hidden from the list, the SOA voucher picker and
+ * print-run PDFs. They keep their status and can be restored.
+ */
+export async function setVoucherArchived(id: string, archived: boolean): Promise<ActionResult> {
+  await requireModule("vouchers", "update");
+
+  if (!idSchema.safeParse(id).success || typeof archived !== "boolean") {
+    return { ok: false, error: GENERIC_ERROR_MESSAGE };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("vouchers")
+    .update({ archived_at: archived ? new Date().toISOString() : null })
+    .eq("id", id)
+    .select("id");
+
+  if (error || !data?.length) {
+    if (error) logError("setVoucherArchived failed", error);
+    return { ok: false, error: GENERIC_ERROR_MESSAGE };
+  }
+
+  revalidatePath("/admin/vouchers");
+  return { ok: true };
+}
+
+const DELETE_ERROR_MESSAGE = "Something went wrong deleting that voucher. Please try again.";
+
+/** Why a voucher counts as issued; empty when it hasn't been. */
+export async function getVoucherIssueReasons(
+  id: string
+): Promise<{ ok: true; reasons: VoucherIssueReason[] } | { ok: false; error: string }> {
+  await requireModule("vouchers", "delete");
+  if (!idSchema.safeParse(id).success) return { ok: false, error: DELETE_ERROR_MESSAGE };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("voucher_issue_details", { p_voucher_id: id });
+  if (error) {
+    logError("voucher_issue_details failed", error);
+    return { ok: false, error: DELETE_ERROR_MESSAGE };
+  }
+  const details = data?.[0];
+  if (!details) return { ok: false, error: "That voucher no longer exists." };
+
+  const reasons: VoucherIssueReason[] = [];
+  if (details.is_assigned) reasons.push("assigned");
+  if (details.is_redeemed) reasons.push("redeemed");
+  if (details.is_emailed) reasons.push("emailed");
+  if (details.is_on_soa) reasons.push("on_soa");
+  return { ok: true, reasons };
+}
+
+/**
+ * Permanently deletes a voucher and its email log. An issued voucher is
+ * only deleted with `confirmedIssued`, which the dialog sends after showing
+ * the warning; without it the reasons come back, so a voucher issued while
+ * the dialog was open still gets its warning.
+ */
+export async function deleteVoucher(
+  id: string,
+  confirmedIssued: boolean
+): Promise<ActionResult & { reasons?: VoucherIssueReason[] }> {
+  await requireModule("vouchers", "delete");
+
+  const issue = await getVoucherIssueReasons(id);
+  if (!issue.ok) return issue;
+  if (issue.reasons.length > 0 && confirmedIssued !== true) {
+    return {
+      ok: false,
+      error: "This voucher has been issued. Please check the warning first.",
+      reasons: issue.reasons,
+    };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("vouchers").delete().eq("id", id).select("id");
+  if (error || !data?.length) {
+    if (error) logError("deleteVoucher failed", error);
+    return { ok: false, error: DELETE_ERROR_MESSAGE };
+  }
+
+  revalidatePath("/admin/vouchers");
+  return { ok: true };
 }

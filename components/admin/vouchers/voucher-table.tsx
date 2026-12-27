@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
-import { FileDownIcon, MailIcon, SearchIcon } from "lucide-react";
+import { toast } from "sonner";
+import { ArchiveIcon, ArchiveRestoreIcon, FileDownIcon, MailIcon, SearchIcon, TrashIcon } from "lucide-react";
 import {
   useReactTable,
   getCoreRowModel,
@@ -13,6 +14,7 @@ import {
   type ColumnFiltersState,
 } from "@tanstack/react-table";
 
+import { setVoucherArchived } from "@/actions/vouchers";
 import {
   VoucherForm,
   type VoucherPartnerOption,
@@ -22,6 +24,7 @@ import {
 } from "./voucher-form";
 import { VoucherBatchForm } from "./voucher-batch-form";
 import { VoucherSendDialog, type VoucherEmailTarget } from "./voucher-send-dialog";
+import { VoucherDeleteDialog, type VoucherDeleteTarget } from "./voucher-delete-dialog";
 import { DataTableToolbar } from "@/components/admin/data-table-toolbar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -64,6 +67,7 @@ export type VoucherListItem = VoucherRecord & {
   contactLabel: string | null;
   contactEmail: string | null;
   createdAt: string;
+  isArchived: boolean;
 };
 
 const STATUS_FILTER_ALL = "all";
@@ -73,12 +77,24 @@ const STATUS_FILTER_ITEMS = {
   ...VOUCHER_STATUS_LABELS,
 };
 
+const VIEW_ITEMS = { active: "Active", archived: "Archived" };
+type VoucherView = keyof typeof VIEW_ITEMS;
+
 function voucherColumns({
   canUpdate,
+  canDelete,
+  busyId,
   onEmail,
+  onToggleArchived,
+  onDelete,
 }: {
   canUpdate: boolean;
+  canDelete: boolean;
+  /** The voucher being archived or restored. */
+  busyId: string | null;
   onEmail: (voucher: VoucherListItem) => void;
+  onToggleArchived: (voucher: VoucherListItem) => void;
+  onDelete: (voucher: VoucherListItem) => void;
 }): ColumnDef<VoucherListItem>[] {
   return [
     {
@@ -152,22 +168,23 @@ function voucherColumns({
       header: () => <span className="sr-only">Actions</span>,
       cell: ({ row }) => {
         const voucher = row.original;
-        if (!voucher.templateId) {
-          return <span className="text-sm whitespace-nowrap text-muted-foreground">No design</span>;
-        }
         return (
-          // Clicks here open the PDF or email dialog, not the edit dialog.
-          <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Open voucher ${voucher.voucherNo} PDF`}
-              title="Open PDF"
-              render={<a href={`/admin/vouchers/${voucher.id}/pdf`} target="_blank" rel="noreferrer" />}
-            >
-              <FileDownIcon />
-            </Button>
-            {canUpdate ? (
+          // Clicks here are for the buttons, not the edit dialog.
+          <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+            {voucher.templateId ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Open voucher ${voucher.voucherNo} PDF`}
+                title="Open PDF"
+                render={<a href={`/admin/vouchers/${voucher.id}/pdf`} target="_blank" rel="noreferrer" />}
+              >
+                <FileDownIcon />
+              </Button>
+            ) : (
+              <span className="text-sm whitespace-nowrap text-muted-foreground">No design</span>
+            )}
+            {canUpdate && voucher.templateId && !voucher.isArchived ? (
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -176,6 +193,29 @@ function voucherColumns({
                 onClick={() => onEmail(voucher)}
               >
                 <MailIcon />
+              </Button>
+            ) : null}
+            {canUpdate ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`${voucher.isArchived ? "Restore" : "Archive"} voucher ${voucher.voucherNo}`}
+                title={voucher.isArchived ? "Restore" : "Archive"}
+                disabled={busyId === voucher.id}
+                onClick={() => onToggleArchived(voucher)}
+              >
+                {voucher.isArchived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+              </Button>
+            ) : null}
+            {canDelete ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Delete voucher ${voucher.voucherNo}`}
+                title="Delete"
+                onClick={() => onDelete(voucher)}
+              >
+                <TrashIcon />
               </Button>
             ) : null}
           </div>
@@ -198,6 +238,7 @@ export function VoucherTable({
 }) {
   const canCreate = useCan("vouchers", "create");
   const canUpdate = useCan("vouchers", "update");
+  const canDelete = useCan("vouchers", "delete");
   const router = useRouter();
   const [globalFilter, setGlobalFilter] = useState("");
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
@@ -208,8 +249,33 @@ export function VoucherTable({
   const [isBatchOpen, setIsBatchOpen] = useState(false);
   const [emailing, setEmailing] = useState<VoucherEmailTarget | null>(null);
 
+  const [view, setView] = useState<VoucherView>("active");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<VoucherDeleteTarget | null>(null);
+
+  async function toggleArchived(voucher: VoucherListItem) {
+    setBusyId(voucher.id);
+    try {
+      const result = await setVoucherArchived(voucher.id, !voucher.isArchived);
+      if (result.ok) {
+        toast.success(`Voucher ${voucher.voucherNo} ${voucher.isArchived ? "restored" : "archived"}.`);
+        router.refresh();
+      } else {
+        toast.error(result.error);
+      }
+    } catch {
+      toast.error("Something went wrong. Please try again.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   const columns = voucherColumns({
     canUpdate,
+    canDelete,
+    busyId,
+    onToggleArchived: toggleArchived,
+    onDelete: ({ id, voucherNo, title }) => setDeleting({ id, voucherNo, title }),
     onEmail: (voucher) =>
       setEmailing({
         id: voucher.id,
@@ -220,8 +286,13 @@ export function VoucherTable({
       }),
   });
 
+  const shownVouchers = useMemo(
+    () => vouchers.filter((v) => v.isArchived === (view === "archived")),
+    [vouchers, view]
+  );
+
   const table = useReactTable({
-    data: vouchers,
+    data: shownVouchers,
     columns,
     state: { globalFilter, columnFilters },
     onGlobalFilterChange: setGlobalFilter,
@@ -242,7 +313,7 @@ export function VoucherTable({
   });
 
   const rows = table.getRowModel().rows;
-  const hasVouchers = vouchers.length > 0;
+  const hasVouchers = shownVouchers.length > 0;
   const hasNoMatches = hasVouchers && rows.length === 0;
 
   const statusFilterValue =
@@ -289,6 +360,18 @@ export function VoucherTable({
             {VOUCHER_STATUSES.map((status) => (
               <SelectItem key={status} value={status}>
                 {VOUCHER_STATUS_LABELS[status]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select items={VIEW_ITEMS} value={view} onValueChange={(value) => setView(value as VoucherView)}>
+          <SelectTrigger className="w-full sm:w-32" aria-label="Active or archived">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(VIEW_ITEMS).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
               </SelectItem>
             ))}
           </SelectContent>
@@ -341,7 +424,11 @@ export function VoucherTable({
         ) : null}
       </DataTableToolbar>
 
-      {hasNoMatches ? (
+      {view === "archived" && !hasVouchers ? (
+        <p className="rounded-xl bg-card p-8 text-muted-foreground ring-1 ring-foreground/10">
+          No archived vouchers.
+        </p>
+      ) : hasNoMatches ? (
         <div className="flex flex-col items-start gap-3 rounded-xl bg-card p-8 ring-1 ring-foreground/10">
           <h2 className="font-heading text-[20px] leading-[1.2] font-semibold">
             No vouchers match your search
@@ -425,6 +512,8 @@ export function VoucherTable({
           )}
         </DialogContent>
       </Dialog>
+
+      <VoucherDeleteDialog voucher={deleting} onClose={() => setDeleting(null)} />
 
       <VoucherSendDialog voucher={emailing} onOpenChange={(open) => !open && setEmailing(null)} />
     </div>

@@ -7,8 +7,9 @@ import { db, mockRequests, resetMock, unique } from "./helpers";
 /**
  * Vouchers on uploaded designs (20261218120001_voucher_numbers_and_templates.sql):
  * every voucher is numbered <2-digit year>-100001; staff upload a PNG/JPG
- * design, mark where the voucher no. prints, generate a print run as one
- * PDF, and email single vouchers. Designs are in the fake S3
+ * design (front and back), mark where the voucher no. prints, generate a print run as one
+ * PDF, email single vouchers, and archive or delete them
+ * (20261227152542_voucher_backs_archive_delete.sql). Designs are in the fake S3
  * (e2e/mock-server.ts).
  */
 
@@ -23,9 +24,9 @@ function yy(): string {
 }
 
 /** A plain RGB PNG of the given size. */
-function png(width: number, height: number): Buffer {
+function png(width: number, height: number, rgb = [30, 120, 200]): Buffer {
   const row = Buffer.alloc(width * 3 + 1);
-  for (let x = 0; x < width; x++) row.set([30, 120, 200], 1 + x * 3);
+  for (let x = 0; x < width; x++) row.set(rgb, 1 + x * 3);
   const raw = Buffer.concat(Array.from({ length: height }, () => row));
   const table = Array.from({ length: 256 }, (_, n) => {
     let c = n;
@@ -65,22 +66,24 @@ function readPdf(pdf: Buffer) {
   const pages = raw.match(/\/Type\s*\/Page(?!s)/g)?.length ?? 0;
   const images = raw.match(/\/Subtype\s*\/Image/g)?.length ?? 0;
   const lines: string[] = [];
+  let content = "";
   const streams = /stream\r?\n/g;
   let m: RegExpExecArray | null;
   while ((m = streams.exec(raw))) {
     const start = m.index + m[0].length;
-    let content: string;
+    let stream: string;
     try {
-      content = inflateSync(pdf.subarray(start, raw.indexOf("endstream", start))).toString("latin1");
+      stream = inflateSync(pdf.subarray(start, raw.indexOf("endstream", start))).toString("latin1");
     } catch {
       continue;
     }
-    for (const block of content.match(/BT[\s\S]*?ET/g) ?? []) {
+    content += stream;
+    for (const block of stream.match(/BT[\s\S]*?ET/g) ?? []) {
       const hex = block.match(/<([0-9a-fA-F]*)>/g) ?? [];
       lines.push(hex.map((h) => Buffer.from(h.slice(1, -1), "hex").toString("latin1")).join(""));
     }
   }
-  return { pages, width: box[2], height: box[3], images, text: lines.join("\n") };
+  return { pages, width: box[2], height: box[3], images, text: lines.join("\n"), content };
 }
 
 async function storedKeys(): Promise<string[]> {
@@ -95,7 +98,7 @@ async function addDesign(page: Page, name: string) {
   await page.getByRole("button", { name: "Add Design" }).click();
   const dialog = page.getByRole("dialog");
   await dialog
-    .getByLabel("Voucher design image")
+    .getByLabel("Voucher front image")
     .setInputFiles({ name: "design.png", mimeType: "image/png", buffer: png(1200, 600) });
 
   // 1200 px at 300 DPI is about 102 mm.
@@ -104,16 +107,31 @@ async function addDesign(page: Page, name: string) {
   await dialog.getByLabel("Name").fill(name);
   await dialog.getByLabel("Printed width (mm)").fill("100");
 
-  // Click three quarters across, a fifth down.
-  const preview = dialog.getByTestId("template-preview");
+  // Both sides are needed, in the same shape.
+  const save = dialog.getByRole("button", { name: "Add Design" });
+  await expect(save).toBeDisabled();
+  const backInput = dialog.getByLabel("Voucher back image");
+  await backInput.setInputFiles({ name: "back.png", mimeType: "image/png", buffer: png(600, 600) });
+  await expect(dialog.getByText(/The back must be the same shape as the front/)).toBeVisible();
+  await expect(save).toBeDisabled();
+  await backInput.setInputFiles({ name: "back.png", mimeType: "image/png", buffer: png(1200, 600, [200, 60, 30]) });
+  await expect(dialog.getByText(/The back must be the same shape as the front/)).toBeHidden();
+
+  // Click the back three quarters across, a fifth down.
+  const preview = dialog.getByTestId("template-preview-back");
   const box = (await preview.boundingBox())!;
   await preview.click({ position: { x: box.width * 0.75, y: box.height * 0.2 } });
   await expect(dialog.getByLabel("Across (%)")).toHaveValue(/^7[45](\.\d)?$/);
   await dialog.getByLabel("Across (%)").fill("75");
   await dialog.getByLabel("Down (%)").fill("20");
   await dialog.getByLabel("Size (pt)").fill("14");
+  await expect(dialog.getByRole("combobox", { name: "Prints on" })).toContainText("Back");
+  await dialog.getByRole("combobox", { name: "Direction" }).click();
+  await page.getByRole("option", { name: "Vertical, reads upwards" }).click();
+  await expect(preview.getByText("26-100001")).toBeVisible();
+  await expect(dialog.getByTestId("template-preview-front").getByText("26-100001")).toHaveCount(0);
 
-  await dialog.getByRole("button", { name: "Add Design" }).click();
+  await save.click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("Design added.")).toBeVisible();
 
@@ -130,19 +148,31 @@ test("a design is uploaded, a print run is generated on it, and one voucher is e
     content_type: "image/png",
     image_width: 1200,
     image_height: 600,
+    back_content_type: "image/png",
+    back_image_width: 1200,
+    back_image_height: 600,
     width_mm: 100,
     is_archived: false,
   });
   expect(template.fields).toEqual([
-    { key: "voucher_no", x: 0.75, y: 0.2, fontSize: 14, color: "#000000", font: "Helvetica-Bold", align: "center" },
+    {
+      key: "voucher_no", x: 0.75, y: 0.2, fontSize: 14, color: "#000000", font: "Helvetica-Bold", align: "center",
+      side: "back", direction: "up",
+    },
   ]);
   expect(template.storage_key).toMatch(/^voucher-templates\/[0-9a-f-]{36}\.png$/);
-  expect(await storedKeys()).toContain(`e2e-private/${template.storage_key}`);
+  expect(template.back_storage_key).toMatch(/^voucher-templates\/[0-9a-f-]{36}\.png$/);
+  expect(await storedKeys()).toEqual(
+    expect.arrayContaining([`e2e-private/${template.storage_key}`, `e2e-private/${template.back_storage_key}`])
+  );
 
   // The design's image opens through the admin route (a private bucket link).
   const image = await page.request.get(`/admin/vouchers/templates/${template.id}/image`);
   expect(image.status()).toBe(200);
   expect(image.headers()["content-type"]).toBe("image/png");
+  const backImage = await page.request.get(`/admin/vouchers/templates/${template.id}/image?side=back`);
+  expect(backImage.status()).toBe(200);
+  expect(await backImage.body()).not.toEqual(await image.body());
 
   // Generate a print run of 3.
   const title = unique("Free Breakfast");
@@ -171,19 +201,21 @@ test("a design is uploaded, a print run is generated on it, and one voucher is e
   expect(made!.every((v) => v.template_id === template.id && v.status === "available" && v.type === "physical")).toBe(true);
   await expect(dialog.getByTestId("voucher-batch-result")).toContainText(`${numbers[0]} to ${numbers[2]}`);
 
-  // The print run PDF: one page per voucher at 100 mm wide, the design embedded once.
+  // The print run PDF: a front and a back page per voucher at 100 mm wide, each side embedded once.
   const batch = await page.request.get(`/admin/vouchers/batches/${made![0].batch_id}/pdf?download=1`);
   expect(batch.status()).toBe(200);
   expect(batch.headers()["content-disposition"]).toBe(
     `attachment; filename="Vouchers-${numbers[0]}-to-${numbers[2]}.pdf"`
   );
   const batchPdf = readPdf(await batch.body());
-  expect(batchPdf.pages).toBe(3);
-  expect(batchPdf.images).toBe(1);
+  expect(batchPdf.pages).toBe(6);
+  expect(batchPdf.images).toBe(2);
   // 100 x 50 mm in whole points.
   expect(batchPdf.width).toBe(283);
   expect(batchPdf.height).toBe(142);
-  for (const n of numbers) expect(batchPdf.text).toContain(n);
+  for (const n of numbers) expect(batchPdf.text.split(n)).toHaveLength(2);
+  // Turned a quarter: the number reads up the voucher.
+  expect(batchPdf.content).toMatch(/(^|\n)0 -1 1 0 \S+ \S+ cm/);
 
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toBeHidden();
@@ -210,7 +242,7 @@ test("a design is uploaded, a print run is generated on it, and one voucher is e
   expect(body.attachments[0].filename).toBe(`Voucher-${numbers[0]}.pdf`);
   const content = body.attachments[0].content;
   const emailed = readPdf(typeof content === "string" ? Buffer.from(content, "base64") : Buffer.from(content.data));
-  expect(emailed.pages).toBe(1);
+  expect(emailed.pages).toBe(2);
   expect(emailed.text).toContain(numbers[0]);
   expect(emailed.text).not.toContain(numbers[1]);
 
@@ -271,8 +303,11 @@ test("a design that isn't really an image is refused and its upload removed", as
 
   // Looks like a PNG to the browser (right type, opens as an image)...
   await dialog
-    .getByLabel("Voucher design image")
+    .getByLabel("Voucher front image")
     .setInputFiles({ name: "design.png", mimeType: "image/png", buffer: png(800, 400) });
+  await dialog
+    .getByLabel("Voucher back image")
+    .setInputFiles({ name: "back.png", mimeType: "image/png", buffer: png(800, 400) });
   await dialog.getByLabel("Name").fill(name);
   const keysBefore = await storedKeys();
 
@@ -286,6 +321,127 @@ test("a design that isn't really an image is refused and its upload removed", as
 
   const { data } = await db().from("voucher_templates").select("id").eq("name", name);
   expect(data).toEqual([]);
-  // The bad upload was deleted again.
+  // The bad uploads were deleted again.
   expect((await storedKeys()).sort()).toEqual(keysBefore.sort());
+});
+
+test("a design saved before backs were required gets its back added, and keeps its placement", async ({ page }) => {
+  // As such a design was saved: no back, no side or direction on the field.
+  const made = await addDesign(page, unique("Two Sided"));
+  const name = unique("Old Design");
+  const key = `voucher-templates/${crypto.randomUUID()}.png`;
+  const { data: old, error } = await db()
+    .from("voucher_templates")
+    .insert({
+      name,
+      storage_key: key,
+      content_type: "image/png",
+      image_width: 1200,
+      image_height: 600,
+      width_mm: 100,
+      fields: [
+        { key: "voucher_no", x: 0.3, y: 0.6, fontSize: 14, color: "#000000", font: "Helvetica-Bold", align: "center" },
+      ],
+    })
+    .select("id")
+    .single();
+  if (error) throw error;
+
+  await page.reload();
+  await page.getByRole("tab", { name: "Designs" }).click();
+  const card = page.getByTestId("voucher-template-card").filter({ hasText: name });
+  await expect(card.getByText("No back yet")).toBeVisible();
+  await card.getByRole("button", { name: "Edit" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Save Changes" })).toBeDisabled();
+  await dialog
+    .getByLabel("Voucher back image")
+    .setInputFiles({ name: "back.png", mimeType: "image/png", buffer: png(1200, 600) });
+  await dialog.getByRole("button", { name: "Save Changes" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(card.getByText("No back yet")).toHaveCount(0);
+
+  const { data: after } = await db().from("voucher_templates").select("*").eq("id", old!.id).single();
+  expect(after.back_storage_key).toMatch(/^voucher-templates\//);
+  expect(after.fields[0]).toMatchObject({ x: 0.3, y: 0.6, side: "front", direction: "horizontal" });
+
+  // Once there, a back can't be swapped, even directly in the database.
+  await db().from("voucher_templates").update({ back_storage_key: "voucher-templates/x.png" }).eq("id", made.id);
+  const { data: kept } = await db().from("voucher_templates").select("back_storage_key").eq("id", made.id).single();
+  expect(kept!.back_storage_key).toBe(made.back_storage_key);
+});
+
+async function addVoucher(values: Record<string, unknown> = {}) {
+  const { data, error } = await db()
+    .from("vouchers")
+    .insert({ type: "digital", title: unique("Voucher"), value_label: "₱500 off", ...values })
+    .select("id, voucher_no")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+const voucherExists = async (id: string) =>
+  ((await db().from("vouchers").select("id").eq("id", id)).data ?? []).length === 1;
+
+test("a voucher is archived, restored and permanently deleted", async ({ page }) => {
+  const voucher = await addVoucher();
+  const no = voucher.voucher_no;
+  await page.goto("/admin/vouchers");
+  await page.getByPlaceholder(/Search by voucher no\./).fill(no);
+  const row = page.getByRole("row", { name: new RegExp(no) });
+  const view = page.getByRole("combobox", { name: "Active or archived" });
+
+  await row.getByRole("button", { name: `Archive voucher ${no}` }).click();
+  await expect(page.getByText(`Voucher ${no} archived.`)).toBeVisible();
+  await expect(row).toHaveCount(0);
+
+  await view.click();
+  await page.getByRole("option", { name: "Archived" }).click();
+  await row.getByRole("button", { name: `Restore voucher ${no}` }).click();
+  await expect(page.getByText(`Voucher ${no} restored.`)).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await view.click();
+  await page.getByRole("option", { name: "Active" }).click();
+
+  // Not issued: a plain confirmation, and Cancel keeps it.
+  await row.getByRole("button", { name: `Delete voucher ${no}` }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog.getByRole("heading", { name: `Delete voucher ${no}?` })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Delete" })).toBeEnabled();
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(await voucherExists(voucher.id)).toBe(true);
+
+  await row.getByRole("button", { name: `Delete voucher ${no}` }).click();
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText(`Voucher ${no} deleted.`)).toBeVisible();
+  await expect(row).toHaveCount(0);
+  expect(await voucherExists(voucher.id)).toBe(false);
+});
+
+test("deleting an issued voucher, archived or not, warns first and says why", async ({ page }) => {
+  const redeemed = await addVoucher({ status: "redeemed", redeemed_at: new Date().toISOString() });
+  const emailed = await addVoucher({ archived_at: new Date().toISOString() });
+  const { error } = await db()
+    .from("voucher_emails")
+    .insert({ voucher_id: emailed.id, sent_to: "guest@example.com", subject: "Voucher", status: "sent" });
+  if (error) throw error;
+
+  await page.goto("/admin/vouchers");
+  const dialog = page.getByRole("alertdialog");
+
+  await page.getByRole("button", { name: `Delete voucher ${redeemed.voucher_no}` }).click();
+  await expect(dialog.getByRole("heading", { name: `Voucher ${redeemed.voucher_no} has been issued` })).toBeVisible();
+  await expect(dialog.getByRole("alert")).toContainText("It has been redeemed.");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(await voucherExists(redeemed.id)).toBe(true);
+
+  await page.getByRole("combobox", { name: "Active or archived" }).click();
+  await page.getByRole("option", { name: "Archived" }).click();
+  await page.getByRole("button", { name: `Delete voucher ${emailed.voucher_no}` }).click();
+  await expect(dialog.getByRole("alert")).toContainText("It was emailed to a customer.");
+  await dialog.getByRole("button", { name: "Delete issued voucher" }).click();
+  await expect(page.getByText(`Voucher ${emailed.voucher_no} deleted.`)).toBeVisible();
+  expect(await voucherExists(emailed.id)).toBe(false);
 });

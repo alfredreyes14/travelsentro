@@ -44,3 +44,13 @@ export const VOUCHER_STATUS_BADGE_CLASSNAME: Partial<
 > = {
   redeemed: "bg-green-600 text-white border-transparent hover:bg-green-600/90",
 };
+
+/** What makes a voucher count as issued (already with a customer). */
+export type VoucherIssueReason = "assigned" | "redeemed" | "emailed" | "on_soa";
+
+export const VOUCHER_ISSUE_REASON_LABELS: Record<VoucherIssueReason, string> = {
+  assigned: "It is assigned to a customer.",
+  redeemed: "It has been redeemed.",
+  emailed: "It was emailed to a customer.",
+  on_soa: "It is used as a discount on an SOA.",
+};

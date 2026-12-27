@@ -10,6 +10,8 @@ export function isTemplateContentType(type: string): type is (typeof TEMPLATE_CO
   return (TEMPLATE_CONTENT_TYPES as readonly string[]).includes(type);
 }
 
+export const MISSING_BACK_MESSAGE = "Please upload the back of the design too.";
+
 /** Where designs are kept in the private bucket. */
 export const TEMPLATE_KEY_PREFIX = "voucher-templates/";
 

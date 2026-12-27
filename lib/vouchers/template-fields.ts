@@ -8,7 +8,9 @@ import { z } from "zod";
  * A field's position is a point on the design, as fractions of its width
  * (x) and height (y), 0-1. The text's vertical middle sits on that point;
  * `align` says whether the text starts at it, is centred on it, or ends
- * at it. Font sizes are points on the printed voucher.
+ * at it. `side` is the side it prints on, and `direction` whether it runs
+ * horizontally or is turned to read up or down the voucher (it turns
+ * around its point). Font sizes are points on the printed voucher.
  *
  * Only the voucher no. for now. A new field is a new key here plus its
  * value in fieldValue() below.
@@ -68,6 +70,25 @@ export const TEMPLATE_FONT_CSS: Record<TemplateFont, { fontFamily: string; fontW
 export const TEMPLATE_ALIGNS = ["left", "center", "right"] as const;
 export type TemplateAlign = (typeof TEMPLATE_ALIGNS)[number];
 
+export const TEMPLATE_SIDES = ["front", "back"] as const;
+export type TemplateSide = (typeof TEMPLATE_SIDES)[number];
+
+export const TEMPLATE_SIDE_LABELS: Record<TemplateSide, string> = {
+  front: "Front",
+  back: "Back",
+};
+
+export const TEMPLATE_DIRECTIONS = ["horizontal", "up", "down"] as const;
+export type TemplateDirection = (typeof TEMPLATE_DIRECTIONS)[number];
+
+export const TEMPLATE_DIRECTION_LABELS: Record<TemplateDirection, string> = {
+  horizontal: "Horizontal",
+  up: "Vertical, reads upwards",
+  down: "Vertical, reads downwards",
+};
+
+const DIRECTION_DEGREES: Record<TemplateDirection, number> = { horizontal: 0, up: -90, down: 90 };
+
 export const templateFieldSchema = z.object({
   key: z.enum(TEMPLATE_FIELD_KEYS),
   x: z.number().min(0).max(1),
@@ -76,6 +97,9 @@ export const templateFieldSchema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #000000"),
   font: z.enum(TEMPLATE_FONTS),
   align: z.enum(TEMPLATE_ALIGNS),
+  // Fields saved before these existed are horizontal, on the front.
+  side: z.enum(TEMPLATE_SIDES).default("front"),
+  direction: z.enum(TEMPLATE_DIRECTIONS).default("horizontal"),
 });
 
 export type TemplateField = z.infer<typeof templateFieldSchema>;
@@ -88,7 +112,17 @@ export const templateFieldsSchema = z
   });
 
 export function defaultField(key: TemplateFieldKey): TemplateField {
-  return { key, x: 0.5, y: 0.5, fontSize: 18, color: "#000000", font: "Helvetica-Bold", align: "center" };
+  return {
+    key,
+    x: 0.5,
+    y: 0.5,
+    fontSize: 18,
+    color: "#000000",
+    font: "Helvetica-Bold",
+    align: "center",
+    side: "front",
+    direction: "horizontal",
+  };
 }
 
 /**
@@ -102,6 +136,21 @@ export function parseTemplateFields(value: unknown): TemplateField[] {
     return parsed.success ? [parsed.data] : [];
   });
 }
+
+/**
+ * Whether the back can print at the front's size without being visibly
+ * stretched: the same shape, give or take 1% for rounded pixels.
+ */
+export function sameShape(
+  front: { width: number; height: number },
+  back: { width: number; height: number }
+): boolean {
+  const ratio = (front.width * back.height) / (front.height * back.width);
+  return Math.abs(ratio - 1) <= 0.01;
+}
+
+export const BACK_SHAPE_MESSAGE =
+  "The back must be the same shape as the front. Please export both at the same size.";
 
 const MM_PER_INCH = 25.4;
 const POINTS_PER_INCH = 72;
@@ -135,24 +184,39 @@ export function widthMmAt300Dpi(imageWidth: number): number {
 
 /**
  * The box one field's text is laid out in, in the page's own units (points
- * in the PDF, pixels in the preview). The box is a page wide so the text
- * never wraps; it is placed so the text starts, centres or ends on the
- * field's point. Line height is the font size.
+ * in the PDF, pixels in the preview). The box is as long as the page side
+ * the text runs along so the text never wraps; it is placed so the text
+ * starts, centres or ends on the field's point, then turned around that
+ * point by `degrees` (`origin` is the point within the box, in the form
+ * CSS and react-pdf both take). Line height is the font size.
  */
 export function fieldBox(
-  field: Pick<TemplateField, "x" | "y" | "fontSize" | "align">,
+  field: Pick<TemplateField, "x" | "y" | "fontSize" | "align" | "direction">,
   page: { width: number; height: number },
   scale = 1
-): { left: number; top: number; width: number; fontSize: number; textAlign: TemplateAlign } {
+): {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  fontSize: number;
+  textAlign: TemplateAlign;
+  degrees: number;
+  origin: string;
+} {
   const fontSize = field.fontSize * scale;
   const x = field.x * page.width;
-  const left =
-    field.align === "left" ? x : field.align === "right" ? x - page.width : x - page.width / 2;
+  const width = field.direction === "horizontal" ? page.width : page.height;
+  // How far along the box the point is.
+  const along = field.align === "left" ? 0 : field.align === "right" ? 1 : 0.5;
   return {
-    left,
+    left: x - width * along,
     top: field.y * page.height - fontSize / 2,
-    width: page.width,
+    width,
+    height: fontSize,
     fontSize,
     textAlign: field.align,
+    degrees: DIRECTION_DEGREES[field.direction],
+    origin: `${along * 100}% 50%`,
   };
 }
