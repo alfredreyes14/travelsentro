@@ -178,6 +178,41 @@ test("the database blocks every way of making a duplicate booking for a B2C lead
   expect(rebook.error).toBeNull();
 });
 
+test("Other services on the same date are one trip only when the typed text matches", async () => {
+  const lead = await seedLead({ name: unique("E2E Other Services") });
+  const departure = manilaDay(15);
+  const confirm = (serviceOther: string) =>
+    db()
+      .from("statements")
+      .insert({
+        contact_id: lead.id,
+        bill_to_name: lead.name,
+        subtotal_amount: 1000,
+        total_amount: 1000,
+        service_type: "other",
+        service_other: serviceOther,
+        travel_start: departure,
+        status: "confirmed",
+      })
+      .select("id, soa_no")
+      .single();
+
+  const ticket = await confirm("Dummy Ticket");
+  expect(ticket.error).toBeNull();
+  const insurance = await confirm("Travel Insurance");
+  expect(insurance.error).toBeNull();
+
+  const again = await confirm("dummy  ticket");
+  expect(again.error?.hint).toBe("duplicate_booking");
+  expect(again.error?.details).toBe(ticket.data!.soa_no);
+
+  // Retyping one into the other is refused too; changing only its case isn't.
+  const retype = await db().from("statements").update({ service_other: "DUMMY TICKET" }).eq("id", insurance.data!.id);
+  expect(retype.error?.hint).toBe("duplicate_booking");
+  const recase = await db().from("statements").update({ service_other: "travel insurance" }).eq("id", insurance.data!.id);
+  expect(recase.error).toBeNull();
+});
+
 test("a B2B lead (agency) can confirm two SOAs for the same trip", async () => {
   const agency = await seedLead({ name: unique("E2E Agency"), clientType: "b2b" });
   const departure = manilaDay(25);

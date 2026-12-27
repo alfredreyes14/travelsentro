@@ -242,6 +242,43 @@ test("Data to fix links to the SOAs with missing costs, no service or a late con
   }
 });
 
+test("What was sold names sales by service, matching typed ones in any case", async ({ page }) => {
+  // A month no other test uses.
+  const month = { from: "2031-07-01", to: "2031-07-31", day: "2031-07-15" };
+  const row = (service_type: string | null, service_other: string | null, total: number) => ({
+    bill_to_name: unique("Sold E2E"),
+    description: "Not a service",
+    issue_date: month.day,
+    subtotal_amount: total,
+    total_amount: total,
+    status: "confirmed",
+    service_type,
+    service_other,
+  });
+  const { data: soas, error } = await db()
+    .from("statements")
+    .insert([
+      row("other", "Dummy Ticket", 1000),
+      row("other", "dummy  ticket", 500),
+      row("visa_services", null, 700),
+      row(null, null, 300),
+    ])
+    .select("id");
+  if (error) throw error;
+
+  try {
+    await page.goto(`/admin/dashboard?from=${month.from}&to=${month.to}`);
+    const card = page.locator("[data-slot='card']").filter({ hasText: "What was sold" });
+    await expect(card.getByText("Dummy Ticket", { exact: true })).toHaveCount(1);
+    await expect(card.getByText("₱1,500.00")).toBeVisible();
+    await expect(card.getByText("Visa Services", { exact: true })).toBeVisible();
+    await expect(card.getByText("Not a service")).toHaveCount(0);
+    await expect(card.getByText(/not shown above: no service set/)).toBeVisible();
+  } finally {
+    await db().from("statements").delete().in("id", soas.map((s) => s.id));
+  }
+});
+
 test("staff without Costs can't see costs, and only admins see the dashboard and taxes", async ({ browser }) => {
   const { data: soa } = await db()
     .from("statements")

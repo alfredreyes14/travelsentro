@@ -61,6 +61,7 @@ type SoaHeaderValues = {
   remarks?: string;
   description?: string;
   serviceType?: ServiceKey | "";
+  serviceOther?: string;
   packageId?: string;
   travelStart?: string;
   travelEnd?: string;
@@ -355,11 +356,7 @@ export function SoaBillToFields({
   );
 }
 
-const SERVICE_ITEMS = [
-  // Base UI treats "" as "nothing picked", so "Not set" is a sentinel.
-  { value: "none", label: "Not set" },
-  ...SERVICE_KEYS.map((key) => ({ value: key, label: SERVICE_LABELS[key] })),
-];
+const SERVICE_ITEMS = SERVICE_KEYS.map((key) => ({ value: key, label: SERVICE_LABELS[key] }));
 
 /**
  * What was sold, for the sales dashboard. Only the travel dates print on
@@ -368,6 +365,7 @@ const SERVICE_ITEMS = [
 export function SoaBookingFields({ packages }: { packages: SoaPackageOption[] }) {
   const form = useFormContext<SoaHeaderValues>();
   const packageId = useWatch({ control: form.control, name: "packageId" });
+  const isOther = useWatch({ control: form.control, name: "serviceType" }) === "other";
   const selectedPackage = packages.find((p) => p.id === packageId) ?? null;
 
   return (
@@ -381,14 +379,12 @@ export function SoaBookingFields({ packages }: { packages: SoaPackageOption[] })
               <FormLabel>Service</FormLabel>
               <Select
                 items={SERVICE_ITEMS}
-                value={field.value || "none"}
-                onValueChange={(value) =>
-                  field.onChange(!value || value === "none" ? "" : value)
-                }
+                value={field.value || null}
+                onValueChange={(value) => field.onChange(value ?? "")}
               >
                 <FormControl>
                   <SelectTrigger className="w-full">
-                    <SelectValue />
+                    <SelectValue placeholder="Pick a service..." />
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
@@ -436,6 +432,28 @@ export function SoaBookingFields({ packages }: { packages: SoaPackageOption[] })
           </FormItem>
         ) : null}
       </div>
+      {isOther ? (
+        <FormField
+          control={form.control}
+          name="serviceOther"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>What is the service?</FormLabel>
+              <FormControl>
+                <Textarea
+                  {...field}
+                  value={field.value ?? ""}
+                  rows={2}
+                  maxLength={100}
+                  placeholder="e.g. Dummy Ticket"
+                />
+              </FormControl>
+              <FormDescription>Shown under &ldquo;What was sold&rdquo; on the dashboard.</FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-[1fr_1fr_120px]">
         <FormField
           control={form.control}

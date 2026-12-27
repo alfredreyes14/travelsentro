@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
 import { MOCK_URL } from "./env";
-import { db, pickCustomer, seedLead, unique } from "./helpers";
+import { db, pickCustomer, pickService, seedLead, unique } from "./helpers";
 
 /**
  * The SOA maker form: what it refuses to save, and that fixing a field
@@ -38,6 +38,7 @@ async function addSoa(name: string) {
       bill_to_name: name,
       contact_id: customer.id,
       issue_date: manilaDay(),
+      service_type: "tour_package",
       line_items: [
         { section: "inclusion", description: "Adult", priced: true, quantity: 2, unitPrice: 1000 },
       ],
@@ -100,10 +101,12 @@ test("required fields are flagged, and once filled in the statement is created",
   await saveExpectingErrors(page, "Create Statement");
   await expect(page.getByText("Pick the customer this SOA is for")).toBeVisible();
   await expect(page.getByText("Please enter who this is billed to")).toBeVisible();
+  await expect(page.getByText("Pick a service", { exact: true })).toBeVisible();
   await expect(page.getByText("Please type this line")).toBeVisible();
   await expect(page.getByText("Please enter an amount")).toBeVisible();
 
   await pickCustomer(page, customer.name);
+  await pickService(page);
   await page.getByLabel("Bill to", { exact: true }).fill(billTo);
   await page.locator('input[name="lineItems.0.description"]').fill("Adult");
   await page.locator('input[name="lineItems.0.unitPrice"]').fill("1500");
@@ -111,6 +114,37 @@ test("required fields are flagged, and once filled in the statement is created",
 
   const soa = await statement(billTo);
   expect(soa.total_amount).toBe(1500);
+  await removeStatement(billTo);
+});
+
+test("an Other service must be typed in, and is dropped when the service changes", async ({ page }) => {
+  const billTo = unique("SOA other service E2E");
+  const id = await addSoa(billTo);
+  const saved = async () => {
+    const { data } = await db().from("statements").select("service_type, service_other").eq("id", id).single();
+    return data;
+  };
+  await open(page, `/admin/soa/${id}`);
+
+  const other = page.getByLabel("What is the service?");
+  await expect(other).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Service" }).click();
+  await expect(page.getByRole("option", { name: "Not set" })).toHaveCount(0);
+  await page.getByRole("option", { name: "Other", exact: true }).click();
+  await saveExpectingErrors(page, "Save Changes");
+  await expect(page.getByText("Type what the service is")).toBeVisible();
+
+  await other.fill("dummy ticket");
+  await press(page, "Save Changes");
+  await expect(page.getByText("Statement saved.")).toBeVisible();
+  expect(await saved()).toEqual({ service_type: "other", service_other: "dummy ticket" });
+
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(other).toHaveValue("dummy ticket");
+  await pickService(page, "Visa Services");
+  await expect(other).toHaveCount(0);
+  await press(page, "Save Changes");
+  await expect.poll(saved).toEqual({ service_type: "visa_services", service_other: null });
   await removeStatement(billTo);
 });
 
@@ -175,6 +209,7 @@ test("a line with errors can be removed, or switched to no price", async ({ page
   const customer = await addCustomer();
   await open(page, "/admin/soa/new");
   await pickCustomer(page, customer.name);
+  await pickService(page);
   await page.getByLabel("Bill to", { exact: true }).fill(billTo);
   await page.locator('input[name="lineItems.0.description"]').fill("Adult");
   await page.locator('input[name="lineItems.0.unitPrice"]').fill("1000");
@@ -241,6 +276,7 @@ test("a new SOA starts with the default exclusion, which can be removed for good
   await open(page, "/admin/soa/new");
   await expect(page.locator('input[name="lineItems.1.description"]')).toHaveValue(DEFAULT_EXCLUSION);
   await pickCustomer(page, customer.name);
+  await pickService(page);
   await page.getByLabel("Bill to", { exact: true }).fill(billTo);
   await page.locator('input[name="lineItems.0.description"]').fill("Adult");
   await page.locator('input[name="lineItems.0.unitPrice"]').fill("1000");
@@ -274,6 +310,7 @@ test("installments must cover the total", async ({ page }) => {
   const customer = await addCustomer();
   await open(page, "/admin/soa/new");
   await pickCustomer(page, customer.name);
+  await pickService(page);
   await page.getByLabel("Bill to", { exact: true }).fill(billTo);
   await page.locator('input[name="lineItems.0.description"]').fill("Adult");
   await page.locator('input[name="lineItems.0.unitPrice"]').fill("1000");
@@ -300,6 +337,7 @@ test("with an AR already paid, a schedule only has to cover the balance", async 
   const customer = await addCustomer();
   await open(page, "/admin/soa/new");
   await pickCustomer(page, customer.name);
+  await pickService(page);
   await page.getByLabel("Bill to", { exact: true }).fill(billTo);
   await page.locator('input[name="lineItems.0.description"]').fill("Adult");
   await page.locator('input[name="lineItems.0.unitPrice"]').fill("1000");
@@ -350,6 +388,7 @@ test("a per-pax fee needs the pax, and is charged per pax", async ({ page }) => 
     const customer = await addCustomer();
     await open(page, "/admin/soa/new");
     await pickCustomer(page, customer.name);
+    await pickService(page);
     await page.getByLabel("Bill to", { exact: true }).fill(billTo);
     await page.locator('input[name="lineItems.0.description"]').fill("Adult");
     await page.locator('input[name="lineItems.0.unitPrice"]').fill("1000");
@@ -395,6 +434,7 @@ test("a previous SOA's cleared total shows blank, and retyping it saves", async 
       bill_to_name: billTo,
       contact_id: (await addCustomer()).id,
       issue_date: manilaDay(),
+      service_type: "tour_package",
       original_no: "OLD-0001",
       subtotal_amount: 5000,
       total_amount: 5000,
@@ -437,6 +477,7 @@ async function addPreviousSoaWithFile(
       bill_to_name: billTo,
       contact_id: (await addCustomer()).id,
       issue_date: manilaDay(),
+      service_type: "tour_package",
       subtotal_amount: 5000,
       total_amount: 5000,
       file_storage_key: key,
