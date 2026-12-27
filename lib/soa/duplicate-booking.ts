@@ -1,7 +1,8 @@
 import { formatSoaNo } from "@/lib/soa/soa-number";
 
 /**
- * The one-booking-per-trip rule (20261217130000_one_booking_per_trip.sql):
+ * The one-booking-per-trip rule (20261217130000_one_booking_per_trip.sql;
+ * an "Other" service is compared by its typed text, in any case):
  * a B2C lead can't have two confirmed SOAs for the same service, package
  * and departure date. The database refuses with hint 'duplicate_booking'
  * and the other SOA's number in `details`. An SOA is confirmed by saving
