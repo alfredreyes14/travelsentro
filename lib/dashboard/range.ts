@@ -36,6 +36,16 @@ export type DateRange = {
   previous: { from: string; to: string };
 };
 
+/** What one bar or point on the charts covers. */
+export type TrendBucket = "day" | "week" | "month";
+
+/** Days for up to a month, weeks for up to about a quarter, else months. */
+export function trendBucket(from: string, to: string): TrendBucket {
+  const days = differenceInCalendarDays(parseISO(to), parseISO(from)) + 1;
+  if (days <= 31) return "day";
+  return days <= 120 ? "week" : "month";
+}
+
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const day = (date: Date) => format(date, "yyyy-MM-dd");
 

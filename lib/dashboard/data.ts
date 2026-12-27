@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/types/database";
 import { manilaToday } from "@/lib/events/event-dates";
+import type { TrendBucket } from "@/lib/dashboard/range";
 import { logError } from "@/lib/log";
 import { addDays } from "@/lib/payment-reminders/schedule";
 
@@ -83,15 +84,23 @@ export type DueRow = {
   balance: number;
 };
 
+/** One day, week or month of the chosen range, cut to the range's dates. */
 export type TrendRow = {
-  month: string;
+  start: string;
+  end: string;
+  /** Starts after today. */
+  future: boolean;
   bookings: number;
   netSales: number;
   withCost: number;
-  /** Costs of the SOAs with costs entered. Null when the database doesn't return them yet. */
-  costs: number | null;
+  /** Costs of the SOAs with costs entered. */
+  costs: number;
   profit: number;
   collected: number;
+  /** Still owed today on this row's sales. */
+  outstanding: number;
+  overdue: number;
+  overdueCount: number;
 };
 
 /** The top 10 of by_package by one measure; the other one breaks ties. */
@@ -161,23 +170,36 @@ export async function loadGapSales(
   return { missingCost: rows(cost), missingService: rows(service), staleIssued: rows(stale) };
 }
 
+/** The range split into days, weeks or months. Null when it fails. */
 export async function loadSalesTrend(
   supabase: SupabaseClient<Database>,
-  months = 12
-): Promise<TrendRow[]> {
-  const { data, error } = await supabase.rpc("sales_trend", { p_months: months });
-  if (error) {
-    logError("sales_trend failed", error);
-    return [];
+  from: string,
+  to: string,
+  bucket: TrendBucket
+): Promise<TrendRow[] | null> {
+  const { data, error } = await supabase.rpc("sales_trend_by_range", {
+    p_from: from,
+    p_to: to,
+    p_bucket: bucket,
+  });
+  if (error || !data) {
+    logError("sales_trend_by_range failed", error);
+    return null;
   }
-  return (data ?? []).map((row) => ({
-    month: row.month,
+  const today = manilaToday();
+  return data.map((row) => ({
+    start: row.bucket_start,
+    end: row.bucket_end,
+    future: row.bucket_start > today,
     bookings: Number(row.bookings),
     netSales: Number(row.net_sales),
     withCost: Number(row.with_cost),
-    costs: row.costs == null ? null : Number(row.costs),
+    costs: Number(row.costs),
     profit: Number(row.profit),
     collected: Number(row.collected),
+    outstanding: Number(row.outstanding),
+    overdue: Number(row.overdue),
+    overdueCount: Number(row.overdue_count),
   }));
 }
 

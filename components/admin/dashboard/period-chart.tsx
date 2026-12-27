@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { format, parseISO } from "date-fns";
 
 import { compactPeso, lineSegments, niceScale } from "@/lib/dashboard/chart";
 import { formatPeso } from "@/lib/soa/totals";
@@ -15,7 +14,7 @@ export type ChartSeries = {
   fill: string;
   stroke: string;
   bg: string;
-  /** One per month; null when there is nothing to plot (never drawn as ₱0). */
+  /** One per point; null when there is nothing to plot (never drawn as ₱0). */
   values: Array<number | null>;
 };
 
@@ -23,8 +22,12 @@ const H = 260;
 const AXIS_W = 60;
 const PAD = { top: 16, bottom: 28 };
 const PLOT_H = H - PAD.top - PAD.bottom;
-/** Below this the months scroll sideways instead of squeezing together. */
+/** Below this the plot scrolls sideways instead of squeezing together. */
 const MIN_PLOT_W = 520;
+/** Narrowest day, week or month that still fits its bars and a tap. */
+const MIN_BAND = 24;
+/** Room for one axis label, like "Dec 24". */
+const TICK_W = 44;
 const MAX_BAR_W = 24;
 const TIP_GAP = 14;
 
@@ -35,21 +38,24 @@ function barPath(x: number, w: number, top: number, zero: number): string {
 }
 
 /**
- * The shared monthly chart: bars side by side and lines on one peso axis,
- * with a tooltip for the month under the pointer. A tap or the arrow keys
- * work too. The axis stays put while the months scroll on phones, and the
+ * The shared chart over days, weeks or months: bars side by side and lines on one peso axis,
+ * with a tooltip for the one under the pointer. A tap or the arrow keys
+ * work too. The axis stays put while the plot scrolls on phones, and the
  * tooltip sits outside the scrolling part so it is never cut off.
  */
-export function MonthChart({
-  months,
+export function PeriodChart({
+  points,
+  latest,
   series,
   notes,
   label,
 }: {
-  /** First day of each month, YYYY-MM-DD. */
-  months: string[];
+  /** `tick` goes under the axis, `name` in the tooltip. */
+  points: Array<{ key: string; tick: string; name: string }>;
+  /** Index of the point that has today, or the last one. Phones start there. */
+  latest: number;
   series: ChartSeries[];
-  /** One short line per month, shown under the values in the tooltip. */
+  /** One short line per point, shown under the values in the tooltip. */
   notes: string[];
   label: string;
 }) {
@@ -62,20 +68,26 @@ export function MonthChart({
   const [active, setActive] = useState<number | null>(null);
   const [byKeyboard, setByKeyboard] = useState(false);
 
+  const count = points.length;
+  const minPlotW = Math.max(MIN_PLOT_W, count * MIN_BAND);
+
   // Draw at the real width, so text and bars keep their size at any width.
-  // On phones, start at the latest months.
+  // On phones, start at the latest point.
   useEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller) return;
     let first = true;
     const observer = new ResizeObserver(() => {
       setViewW(scroller.clientWidth);
-      if (first) scroller.scrollLeft = scroller.scrollWidth;
+      if (first) {
+        const plotW = Math.max(scroller.clientWidth, minPlotW);
+        scroller.scrollLeft = (plotW / Math.max(count, 1)) * (latest + 1) - scroller.clientWidth;
+      }
       first = false;
     });
     observer.observe(scroller);
     return () => observer.disconnect();
-  }, []);
+  }, [count, latest, minPlotW]);
 
   // While a tooltip is open: measure it, and close it on a tap elsewhere.
   useEffect(() => {
@@ -93,9 +105,9 @@ export function MonthChart({
     };
   }, [active]);
 
-  const count = months.length;
-  const plotW = Math.max(viewW, MIN_PLOT_W);
+  const plotW = Math.max(viewW, minPlotW);
   const band = plotW / Math.max(count, 1);
+  const tickEvery = Math.ceil(TICK_W / band);
   const { min, max, ticks } = niceScale(
     series.flatMap((s) => s.values.filter((v): v is number => v !== null))
   );
@@ -109,7 +121,7 @@ export function MonthChart({
   const barX = (i: number, n: number) =>
     center(i) - (bars.length * (barW + 2) - 2) / 2 + n * (barW + 2);
 
-  const monthAt = (clientX: number, plot: Element) => {
+  const indexAt = (clientX: number, plot: Element) => {
     const i = Math.floor((clientX - plot.getBoundingClientRect().left) / band);
     return Math.min(count - 1, Math.max(0, i));
   };
@@ -140,7 +152,7 @@ export function MonthChart({
     }
   };
 
-  // Beside the month when there is room, else above the plot (phones).
+  // Beside the point when there is room, else above the plot (phones).
   const x = active === null ? 0 : center(active) - scrollLeft;
   const inView = active !== null && x >= 0 && x <= viewW;
   const beside =
@@ -157,7 +169,6 @@ export function MonthChart({
           bottom: H - PAD.top + 4,
         };
 
-  const monthName = (i: number) => format(parseISO(months[i]), "MMMM yyyy");
   const amount = (value: number | null) => (value === null ? "—" : formatPeso(value));
 
   return (
@@ -176,7 +187,7 @@ export function MonthChart({
         </div>
       ) : null}
 
-      <div ref={frameRef} className="relative flex" data-slot="month-chart">
+      <div ref={frameRef} className="relative flex" data-slot="period-chart">
         <svg width={AXIS_W} height={H} className="shrink-0" aria-hidden>
           {ticks.map((t) => (
             <text
@@ -201,7 +212,7 @@ export function MonthChart({
           onScroll={(event) => setScrollLeft(event.currentTarget.scrollLeft)}
           onKeyDown={onKeyDown}
           onFocus={(event) => {
-            if (event.currentTarget.matches(":focus-visible") && count > 0) moveTo(count - 1);
+            if (event.currentTarget.matches(":focus-visible") && count > 0) moveTo(latest);
           }}
           onBlur={() => setActive(null)}
         >
@@ -214,21 +225,21 @@ export function MonthChart({
             onPointerMove={(event) => {
               if (event.pointerType === "touch") return;
               setByKeyboard(false);
-              setActive(monthAt(event.clientX, event.currentTarget));
+              setActive(indexAt(event.clientX, event.currentTarget));
             }}
             onPointerLeave={(event) => {
               if (event.pointerType !== "touch") setActive(null);
             }}
             onClick={(event) => {
               setByKeyboard(false);
-              setActive(monthAt(event.clientX, event.currentTarget));
+              setActive(indexAt(event.clientX, event.currentTarget));
             }}
           >
             {/* Makes the empty parts of the plot react to the pointer too. */}
             <rect width={plotW} height={H} fill="transparent" />
             {active !== null ? (
               <rect
-                data-slot="month-highlight"
+                data-slot="point-highlight"
                 x={band * active}
                 y={PAD.top}
                 width={band}
@@ -252,7 +263,7 @@ export function MonthChart({
               s.values.map((value, i) =>
                 value !== null && value > 0 ? (
                   <path
-                    key={`${s.label}-${months[i]}`}
+                    key={`${s.label}-${points[i].key}`}
                     className={s.fill}
                     d={barPath(barX(i, n), barW, y(value), zero)}
                   />
@@ -277,7 +288,7 @@ export function MonthChart({
                 {s.values.map((value, i) =>
                   value !== null ? (
                     <circle
-                      key={months[i]}
+                      key={points[i].key}
                       cx={center(i)}
                       cy={y(value)}
                       r={i === active ? 6 : 5}
@@ -288,17 +299,20 @@ export function MonthChart({
                 )}
               </g>
             ))}
-            {months.map((month, i) => (
-              <text
-                key={month}
-                x={center(i)}
-                y={H - 8}
-                textAnchor="middle"
-                className={`text-[11px] ${i === active ? "fill-foreground font-medium" : "fill-muted-foreground"}`}
-              >
-                {format(parseISO(month), count > 8 ? "MMM" : "MMM yy")}
-              </text>
-            ))}
+            {points.map((point, i) =>
+              i % tickEvery === 0 ? (
+                <text
+                  key={point.key}
+                  // Kept inside the plot at both ends, where it would be cut off.
+                  x={Math.min(Math.max(center(i), TICK_W / 2), plotW - TICK_W / 2)}
+                  y={H - 8}
+                  textAnchor="middle"
+                  className={`text-[11px] ${i === active ? "fill-foreground font-medium" : "fill-muted-foreground"}`}
+                >
+                  {point.tick}
+                </text>
+              ) : null
+            )}
           </svg>
         </div>
 
@@ -310,7 +324,7 @@ export function MonthChart({
             style={tipStyle}
             className="pointer-events-none absolute z-10 flex w-max max-w-full flex-col gap-1 rounded-lg border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md"
           >
-            <span className="text-muted-foreground">{monthName(active)}</span>
+            <span className="text-muted-foreground">{points[active].name}</span>
             {series.map((s) => (
               <span key={s.label} className="flex items-center gap-2">
                 <span className={`h-0.5 w-3 shrink-0 rounded-full ${s.bg}`} />
@@ -325,10 +339,10 @@ export function MonthChart({
         ) : null}
       </div>
 
-      {/* Reads the month out when it was reached with the keyboard. */}
+      {/* Reads the point out when it was reached with the keyboard. */}
       <span className="sr-only" aria-live="polite">
         {byKeyboard && active !== null
-          ? `${monthName(active)}: ${series
+          ? `${points[active].name}: ${series
               .map((s) => `${s.label} ${s.values[active] === null ? "none" : amount(s.values[active])}`)
               .join(", ")}. ${notes[active]}`
           : ""}

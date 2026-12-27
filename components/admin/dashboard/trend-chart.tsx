@@ -1,29 +1,44 @@
 "use client";
 
-import { format, parseISO } from "date-fns";
-
 import type { TrendRow } from "@/lib/dashboard/data";
+import { bucketLabels, profitPoint } from "@/lib/dashboard/chart";
+import type { TrendBucket } from "@/lib/dashboard/range";
 import { formatPeso } from "@/lib/soa/totals";
-import { MonthChart } from "@/components/admin/dashboard/month-chart";
+import { PeriodChart } from "@/components/admin/dashboard/period-chart";
+
+/** The point that has today; the last one when the range is all past. */
+export const latestPoint = (rows: TrendRow[]) =>
+  Math.max(0, rows.findLastIndex((row) => !row.future));
 
 /**
- * Net sales vs cash collected per month: grouped bars on one peso axis.
- * The table below also has each month's costs and profit.
+ * Net sales vs cash collected over the chosen dates: grouped bars on one peso axis.
+ * The table below also has costs and profit.
  * Colors: reference categorical slots 1-2, validated in both modes.
  */
-export function TrendChart({ rows }: { rows: TrendRow[] }) {
-  if (rows.length === 0) {
+export function TrendChart({
+  rows,
+  bucket,
+  phrase,
+}: {
+  rows: TrendRow[] | null;
+  bucket: TrendBucket;
+  /** The range inside a sentence: "this month". */
+  phrase: string;
+}) {
+  if (!rows) {
     return (
       <p className="text-sm text-muted-foreground">
         The chart couldn&apos;t load. Refresh the page to try again.
       </p>
     );
   }
+  const labels = bucketLabels(rows, bucket);
   return (
     <figure className="flex flex-col gap-3">
-      <MonthChart
-        label="Net sales and cash collected per month for the last 12 months. Use the left and right arrow keys to read each month, or open the table below."
-        months={rows.map((row) => row.month)}
+      <PeriodChart
+        label={`Net sales and cash collected per ${bucket} ${phrase}. Use the left and right arrow keys to read each ${bucket}, or open the table below.`}
+        points={rows.map((row, i) => ({ key: row.start, ...labels[i] }))}
+        latest={latestPoint(rows)}
         notes={rows.map((row) =>
           row.bookings === 0
             ? "No confirmed bookings"
@@ -56,7 +71,7 @@ export function TrendChart({ rows }: { rows: TrendRow[] }) {
           <table className="w-full min-w-[560px] text-right tabular-nums">
             <thead className="text-muted-foreground">
               <tr>
-                <th className="py-1 text-left font-medium">Month</th>
+                <th className="py-1 text-left font-medium capitalize">{bucket}</th>
                 <th className="py-1 font-medium">Bookings</th>
                 <th className="py-1 font-medium">Net sales</th>
                 <th className="py-1 font-medium">Costs*</th>
@@ -65,14 +80,14 @@ export function TrendChart({ rows }: { rows: TrendRow[] }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <tr key={row.month} className="border-t">
-                  <td className="py-1 text-left">{format(parseISO(row.month), "MMM yyyy")}</td>
+              {rows.map((row, i) => (
+                <tr key={row.start} className="border-t">
+                  <td className="py-1 text-left">{labels[i].name}</td>
                   <td>{row.bookings}</td>
                   <td>{formatPeso(row.netSales)}</td>
-                  <td>{row.withCost > 0 && row.costs !== null ? formatPeso(row.costs) : "—"}</td>
+                  <td>{profitPoint(row) === null ? "—" : formatPeso(row.costs)}</td>
                   <td>
-                    {row.withCost > 0 ? formatPeso(row.profit) : "—"}
+                    {profitPoint(row) === null ? "—" : formatPeso(row.profit)}
                     {row.withCost > 0 && row.withCost < row.bookings ? (
                       <span className="text-muted-foreground"> ({row.withCost}/{row.bookings})</span>
                     ) : null}

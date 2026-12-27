@@ -81,8 +81,8 @@ async function deleteCustomer(page: Page, contactId: string, name: string) {
 
 async function netSales(page: Page) {
   await page.goto(`/admin/dashboard?from=${MONTH.from}&to=${MONTH.to}`);
-  // The tile, not the chart's table header of the same name.
-  const tile = page.getByText("Net sales", { exact: true }).first().locator("..");
+  // The tile: its label names the chosen dates.
+  const tile = page.getByText(/^Net sales from /).locator("..");
   await expect(tile).toBeVisible();
   return (await tile.textContent())?.trim();
 }
