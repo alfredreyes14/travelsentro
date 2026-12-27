@@ -2314,6 +2314,7 @@ export type Database = {
         Returns: {
           bookings: number;
           collected: number;
+          costs: number;
           month: string;
           net_sales: number;
           profit: number;

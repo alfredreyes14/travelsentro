@@ -77,24 +77,10 @@ export function KpiTile({
   );
 }
 
-/** A label/amount line in a "how the numbers add up" breakdown. */
-export function Line({
-  label,
-  value,
-  strong,
-  muted,
-}: {
-  label: React.ReactNode;
-  value: string;
-  strong?: boolean;
-  muted?: boolean;
-}) {
+/** A label on the left, its amount on the right. */
+export function Line({ label, value }: { label: React.ReactNode; value: string }) {
   return (
-    <div
-      className={`flex items-baseline justify-between gap-4 text-sm ${
-        strong ? "border-t pt-1.5 font-semibold" : ""
-      } ${muted ? "text-muted-foreground" : ""}`}
-    >
+    <div className="flex items-baseline justify-between gap-4 text-sm">
       <span className="min-w-0">{label}</span>
       <span className="shrink-0 tabular-nums">{value}</span>
     </div>

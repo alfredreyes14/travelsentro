@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import { logError } from "@/lib/log";
 
-/** What sales_dashboard() returns (supabase/migrations/20261130120000_sales_tracking.sql). */
+/** What sales_dashboard() returns (latest: supabase/migrations/*_sales_dashboard_costs_and_leads.sql). */
 export type SalesSummary = {
   sales: {
     bookings: number;
@@ -30,7 +30,18 @@ export type SalesSummary = {
   };
   by_service: Array<{ key: string; bookings: number; net_sales: number; with_cost: number; profit: number }>;
   by_client_type: Array<{ key: string; bookings: number; net_sales: number }>;
-  by_package: Array<{ label: string; bookings: number; pax: number; net_sales: number }>;
+  /**
+   * kind 'package': label is the package name. kind 'service': a sale with
+   * no package, label is its service key. No kind: the database doesn't
+   * have the newer function yet, and label is ready to show.
+   */
+  by_package: Array<{
+    kind?: "package" | "service";
+    label: string;
+    bookings: number;
+    pax: number;
+    net_sales: number;
+  }>;
   by_staff: Array<{ label: string; bookings: number; net_sales: number }>;
   by_source: Array<{ key: string; bookings: number; net_sales: number }>;
   lead_conversion: Array<{ key: string; leads: number; converted: number }>;
@@ -68,6 +79,8 @@ export type TrendRow = {
   bookings: number;
   netSales: number;
   withCost: number;
+  /** Costs of the SOAs with costs entered. Null when the database doesn't return them yet. */
+  costs: number | null;
   profit: number;
   collected: number;
 };
@@ -101,6 +114,7 @@ export async function loadSalesTrend(
     bookings: Number(row.bookings),
     netSales: Number(row.net_sales),
     withCost: Number(row.with_cost),
+    costs: row.costs == null ? null : Number(row.costs),
     profit: Number(row.profit),
     collected: Number(row.collected),
   }));

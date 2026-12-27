@@ -16,11 +16,11 @@ import {
 import { todayInManila } from "@/components/admin/soa/soa-form-schema";
 
 export const RANGE_PRESETS = [
-  { key: "this_month", label: "This month" },
-  { key: "last_month", label: "Last month" },
-  { key: "this_quarter", label: "This quarter" },
-  { key: "this_year", label: "This year" },
-  { key: "last_12_months", label: "Last 12 months" },
+  { key: "this_month", label: "This month", phrase: "this month" },
+  { key: "last_month", label: "Last month", phrase: "last month" },
+  { key: "this_quarter", label: "This quarter", phrase: "this quarter" },
+  { key: "this_year", label: "This year", phrase: "this year" },
+  { key: "last_12_months", label: "Last 12 months", phrase: "in the last 12 months" },
 ] as const;
 
 export type RangePreset = (typeof RANGE_PRESETS)[number]["key"] | "custom";
@@ -30,6 +30,8 @@ export type DateRange = {
   from: string;
   to: string;
   label: string;
+  /** The range inside a sentence: "25% margin this month". */
+  phrase: string;
   /** The same number of days just before, for "vs previous period". */
   previous: { from: string; to: string };
 };
@@ -58,11 +60,13 @@ export function resolveRange(params: { range?: string; from?: string; to?: strin
     params.from <= params.to &&
     differenceInCalendarDays(parseISO(params.to), parseISO(params.from)) <= 366 * 3
   ) {
+    const [first, last] = [params.from, params.to].map((d) => format(parseISO(d), "MMM d, yyyy"));
     return {
       preset: "custom",
       from: params.from,
       to: params.to,
-      label: `${format(parseISO(params.from), "MMM d, yyyy")} – ${format(parseISO(params.to), "MMM d, yyyy")}`,
+      label: `${first} – ${last}`,
+      phrase: first === last ? `on ${first}` : `from ${first} to ${last}`,
       previous: previousOf(params.from, params.to),
     };
   }
@@ -70,7 +74,8 @@ export function resolveRange(params: { range?: string; from?: string; to?: strin
   let from: Date;
   let to: Date;
   let previous: { from: string; to: string } | null = null;
-  const preset = (RANGE_PRESETS.find((p) => p.key === params.range)?.key ?? "this_month") as RangePreset;
+  const chosen = RANGE_PRESETS.find((p) => p.key === params.range) ?? RANGE_PRESETS[0];
+  const preset = chosen.key;
 
   switch (preset) {
     case "last_month": {
@@ -106,7 +111,8 @@ export function resolveRange(params: { range?: string; from?: string; to?: strin
     preset,
     from: day(from),
     to: day(to),
-    label: RANGE_PRESETS.find((p) => p.key === preset)?.label ?? "",
+    label: chosen.label,
+    phrase: chosen.phrase,
     previous: previous ?? previousOf(day(from), day(to)),
   };
 }

@@ -9,6 +9,7 @@ import { SERVICE_LABELS, toServiceKeys } from "@/lib/crm/services";
 import { CLIENT_TYPE_LABELS, toClientType } from "@/lib/crm/stage";
 import { formatPeso } from "@/lib/soa/totals";
 import { PageHeader } from "@/components/admin/page-header";
+import { ProfitChart } from "@/components/admin/dashboard/profit-chart";
 import { TrendChart } from "@/components/admin/dashboard/trend-chart";
 import {
   BreakdownList,
@@ -76,7 +77,12 @@ export default async function SalesDashboardPage({
 
   const s = current.sales;
   const prev = previous?.sales;
-  const margin = s.net_sales_with_cost > 0 ? pct(s.profit, s.net_sales_with_cost) : null;
+  // Same SOAs on both sides: the period's confirmed SOAs with costs entered.
+  const margin =
+    s.net_sales_with_cost > 0
+      ? `${pct(s.profit, s.net_sales_with_cost)} margin ${range.phrase}`
+      : null;
+  const cancelledPaid = current.collected.cancelled;
   const gaps = current.gaps;
   const hasGaps =
     gaps.confirmed_leads_without_sale_count > 0 ||
@@ -129,7 +135,11 @@ export default async function SalesDashboardPage({
           label="Cash collected"
           value={current.collected.confirmed}
           previous={previous?.collected.confirmed}
-          note="Payments on confirmed SOAs, by the date paid"
+          note={
+            cancelledPaid > 0
+              ? `Payments on confirmed SOAs, by the date paid · leaves out ${formatPeso(cancelledPaid)} paid on cancelled SOAs (check for refunds owed)`
+              : "Payments on confirmed SOAs, by the date paid"
+          }
         />
         <KpiTile
           label="Profit"
@@ -138,7 +148,7 @@ export default async function SalesDashboardPage({
           note={
             s.with_cost === 0
               ? "No costs entered yet for these sales"
-              : `${margin} margin · from ${s.with_cost} of ${s.bookings} sales with costs entered`
+              : `${margin ? `${margin} · ` : ""}from ${s.with_cost} of ${s.bookings} sales with costs entered`
           }
         />
         <KpiTile
@@ -152,58 +162,16 @@ export default async function SalesDashboardPage({
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
-        <DashCard title="Last 12 months">
-          <TrendChart rows={trend} />
-        </DashCard>
+      <DashCard title="Sales and cash collected, last 12 months">
+        <TrendChart rows={trend} />
+      </DashCard>
 
-        <DashCard
-          title="How the numbers add up"
-          description="Confirmed SOAs dated in this period."
-        >
-          <div className="flex flex-col gap-1.5">
-            <Line label="Billed before discounts" value={formatPeso(s.subtotal)} />
-            <Line label="Less: discounts & vouchers" value={formatPeso(-s.discounts)} />
-            <Line label="Net sales" value={formatPeso(s.net_sales)} strong />
-            <Line label="Add: taxes billed" value={formatPeso(s.taxes)} />
-            <Line label="Total billed to customers" value={formatPeso(s.gross_total)} strong />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Line
-              label={`Net sales with costs entered (${s.with_cost} of ${s.bookings})`}
-              value={formatPeso(s.net_sales_with_cost)}
-            />
-            <Line label="Less: costs" value={formatPeso(-s.costs)} />
-            <Line label="Profit" value={formatPeso(s.profit)} strong />
-            {s.with_cost < s.bookings ? (
-              <p className="text-sm text-muted-foreground">
-                {s.bookings - s.with_cost} sale{s.bookings - s.with_cost === 1 ? "" : "s"} without
-                costs {s.bookings - s.with_cost === 1 ? "is" : "are"} left out of profit, not
-                counted as ₱0 cost.
-              </p>
-            ) : null}
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Line label="Collected on confirmed SOAs" value={formatPeso(current.collected.confirmed)} />
-            <Line
-              label="Collected on cancelled SOAs"
-              value={formatPeso(current.collected.cancelled)}
-              muted
-            />
-            {current.receivables.overpaid > 0 ? (
-              <Line
-                label="Customer credit (overpaid, confirmed SOAs)"
-                value={formatPeso(current.receivables.overpaid)}
-                muted
-              />
-            ) : null}
-            <p className="text-sm text-muted-foreground">
-              Only the first line counts as cash collected. Check cancelled-SOA payments for
-              refunds owed.
-            </p>
-          </div>
-        </DashCard>
-      </div>
+      <DashCard
+        title="Costs and profit, last 12 months"
+        description="Only confirmed SOAs with costs entered. Months without any have no bar or point."
+      >
+        <ProfitChart rows={trend} />
+      </DashCard>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 xl:grid-cols-3">
         <DashCard title="By service" description="Net sales; profit where costs are entered.">
@@ -232,12 +200,15 @@ export default async function SalesDashboardPage({
           />
         </DashCard>
 
-        <DashCard title="By package" description="Top 10 by net sales.">
+        <DashCard
+          title="By package"
+          description="Top 10 by net sales. Sales without a package are listed by their service."
+        >
           <BreakdownList
             empty="No confirmed sales in this period."
             rows={current.by_package.map((row) => ({
-              key: row.label,
-              label: row.label,
+              key: `${row.kind ?? "package"}:${row.label}`,
+              label: row.kind === "service" ? serviceLabel(row.label) : row.label,
               value: row.net_sales,
               detail: `${row.bookings} booking${row.bookings === 1 ? "" : "s"}${row.pax > 0 ? ` · ${row.pax} pax` : ""}`,
             }))}
@@ -270,10 +241,10 @@ export default async function SalesDashboardPage({
 
         <DashCard
           title="Conversion"
-          description="New leads and quotes made in this period that have a confirmed SOA (any date)."
+          description="Leads who came in or booked in this period, and quotes made in it. Booked means they have a confirmed SOA, whatever its date."
         >
           {current.lead_conversion.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No new leads in this period.</p>
+            <p className="text-sm text-muted-foreground">No leads came in or booked in this period.</p>
           ) : (
             <table className="w-full text-sm tabular-nums">
               <thead className="text-muted-foreground">

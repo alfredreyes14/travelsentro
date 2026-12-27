@@ -140,6 +140,37 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   const departures = page.locator("[data-slot='card']").filter({ hasText: "Departing in the next 30 days" });
   await expect(departures.getByRole("link", { name: formatSoaNo(soa!.soa_no) })).toBeVisible();
 
+  // The margin names the chosen period, and the old breakdown card is gone.
+  await expect(page.getByText(/% margin this month · from \d+ of \d+ sales with costs entered/)).toBeVisible();
+  await expect(page.getByText("How the numbers add up")).toHaveCount(0);
+
+  // The customer booked this month, so their source has at least one booked lead.
+  const conversion = page.locator("[data-slot='card']").filter({ hasText: "Conversion" });
+  await expect(conversion.getByRole("row", { name: /Added by staff/ }).getByRole("cell").nth(2)).not.toHaveText("0");
+
+  // Both charts show a month's amounts on hover and with the keyboard.
+  for (const [title, first, second] of [
+    ["Sales and cash collected, last 12 months", "Net sales", "Cash collected"],
+    ["Costs and profit, last 12 months", "Costs", "Profit"],
+  ]) {
+    const card = page.locator("[data-slot='card']").filter({ hasText: title });
+    const plot = card.getByRole("group");
+    const tooltip = card.locator("[data-slot='chart-tooltip']");
+    await plot.hover();
+    await expect(tooltip).toContainText(first);
+    await expect(tooltip).toContainText(second);
+    await page.getByRole("heading", { name: "Sales Dashboard" }).hover();
+    await expect(tooltip).toHaveCount(0);
+    await plot.focus();
+    await page.keyboard.press("End");
+    await expect(tooltip).toContainText(manilaDay().slice(0, 4));
+    await page.keyboard.press("Escape");
+    await expect(tooltip).toHaveCount(0);
+  }
+
+  await page.goto("/admin/dashboard?range=last_12_months");
+  await expect(page.getByText(/% margin in the last 12 months ·/)).toBeVisible();
+
   // Cancelling takes it off the dashboard's sales.
   await page.goto(`/admin/soa/${soa!.id}`);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
