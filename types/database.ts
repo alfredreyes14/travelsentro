@@ -2345,6 +2345,10 @@ export type Database = {
         Returns: boolean;
       };
       is_admin: { Args: { uid: string }; Returns: boolean };
+      leads_trend_by_range: {
+        Args: { p_bucket: string; p_from: string; p_to: string };
+        Returns: { bucket_start: string; leads: number }[];
+      };
       list_expired_travel_documents: {
         Args: { p_days?: number; p_limit?: number };
         Returns: { contact_id: string; id: string; storage_key: string }[];
