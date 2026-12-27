@@ -174,8 +174,8 @@ export default async function SalesDashboardPage({
       </DashCard>
 
       <DashCard
-        title="Costs and profit, last 12 months"
-        description="Only confirmed SOAs with costs entered. Months without any have no bar or point."
+        title="Profit, last 12 months"
+        description="Net sales less costs. Only confirmed SOAs with costs entered; months without any have no point."
       >
         <ProfitChart rows={trend} />
       </DashCard>

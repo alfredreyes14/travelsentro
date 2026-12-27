@@ -149,16 +149,15 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   await expect(conversion.getByRole("row", { name: /Added by staff/ }).getByRole("cell").nth(2)).not.toHaveText("0");
 
   // Both charts show a month's amounts on hover and with the keyboard.
-  for (const [title, first, second] of [
+  for (const [title, ...labels] of [
     ["Sales and cash collected, last 12 months", "Net sales", "Cash collected"],
-    ["Costs and profit, last 12 months", "Costs", "Profit"],
+    ["Profit, last 12 months", "Profit"],
   ]) {
     const card = page.locator("[data-slot='card']").filter({ hasText: title });
     const plot = card.getByRole("group", { name: /per month for the last 12 months/ });
     const tooltip = card.locator("[data-slot='chart-tooltip']");
     await plot.hover();
-    await expect(tooltip).toContainText(first);
-    await expect(tooltip).toContainText(second);
+    for (const label of labels) await expect(tooltip).toContainText(label);
     await page.getByRole("heading", { name: "Sales Dashboard" }).hover();
     await expect(tooltip).toHaveCount(0);
     await plot.focus();
