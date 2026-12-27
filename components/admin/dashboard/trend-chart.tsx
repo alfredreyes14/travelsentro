@@ -73,7 +73,7 @@ export function TrendChart({
                 <th className="py-1 text-left font-medium capitalize">{bucket}</th>
                 <th className="py-1 font-medium">Bookings</th>
                 <th className="py-1 font-medium">Net sales</th>
-                <th className="py-1 font-medium">SOA costs*</th>
+                <th className="py-1 font-medium">Supplier costs*</th>
                 <th className="py-1 font-medium">Business costs</th>
                 <th className="py-1 font-medium">Profit*</th>
                 {soFar ? <th className="py-1 font-medium">Profit so far*</th> : null}
@@ -101,7 +101,7 @@ export function TrendChart({
             </tbody>
           </table>
           <p className="mt-1 text-muted-foreground">
-            *SOA costs and profit count only SOAs with costs entered (shown as costed/total when some
+            *Supplier costs and profit count only SOAs with costs entered (shown as costed/total when some
             are missing). Profit is after business costs.
           </p>
         </div>

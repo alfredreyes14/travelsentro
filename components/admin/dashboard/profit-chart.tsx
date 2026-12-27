@@ -17,7 +17,7 @@ function tooltipNote(row: TrendRow): string {
       : withCost === bookings
         ? `${bookings} sale${bookings === 1 ? "" : "s"}`
         : `${withCost} of ${bookings} sale${bookings === 1 ? "" : "s"} counted (costs entered)`;
-  return `SOA costs ${formatPeso(row.costs)}\nBusiness costs ${formatPeso(row.businessCosts ?? 0)}\n${sales}`;
+  return `Supplier costs ${formatPeso(row.costs)}\nBusiness costs ${formatPeso(row.businessCosts ?? 0)}\n${sales}`;
 }
 
 const sumPesos = (values: number[]) =>
@@ -25,7 +25,7 @@ const sumPesos = (values: number[]) =>
 
 /**
  * Sales and total costs as bars, with the profit or loss of each day, week or
- * month printed above them. No costs is ₱0. Sales without SOA costs entered
+ * month printed above them. No costs is ₱0. Sales without supplier costs entered
  * are left out (they'd overstate profit) and named under the chart.
  * Colors: reference categorical slots 1 (net sales, as on the trend chart)
  * and 5, validated in both modes.
@@ -68,8 +68,7 @@ export function ProfitChart({
             values: sales.map((s) => s.counted),
           },
           {
-            label: "Costs",
-            legend: "Costs (SOA + business)",
+            label: "Total costs",
             fill: "fill-[#ee7fac] dark:fill-[#e24d8b]",
             bg: "bg-[#ee7fac] dark:bg-[#e24d8b]",
             values: rows.map((row) => sumPesos([row.costs, row.businessCosts ?? 0])),
@@ -85,7 +84,7 @@ export function ProfitChart({
       {leftOut > 0 ? (
         <p className="text-sm text-muted-foreground">
           {leftOut} sale{leftOut === 1 ? "" : "s"} ({formatPeso(sumPesos(sales.map((s) => s.leftOut)))})
-          not counted: no costs entered. See &ldquo;Data to fix&rdquo; below.
+          not counted: no supplier costs entered. See &ldquo;Data to fix&rdquo; below.
         </p>
       ) : null}
     </div>
