@@ -138,6 +138,9 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   await page.goto("/admin/dashboard");
   await expect(page.getByRole("heading", { name: "Sales Dashboard" })).toBeVisible();
   const departures = page.locator("[data-slot='card']").filter({ hasText: "Departing in the next 30 days" });
+  // Only the first 5 show at first; other tests' trips can come before this one.
+  const showMore = departures.getByText(/^Show \d+ more$/);
+  if (await showMore.isVisible()) await showMore.click();
   await expect(departures.getByRole("link", { name: formatSoaNo(soa!.soa_no) })).toBeVisible();
 
   // The margin names the chosen period, and the old breakdown card is gone.

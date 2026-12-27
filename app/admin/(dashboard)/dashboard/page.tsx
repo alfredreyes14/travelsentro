@@ -369,6 +369,7 @@ export default async function SalesDashboardPage({
         </DashCard>
         <DashCard title="Departing in the next 30 days" description="Amount shown is the balance still owed.">
           <SoaLinkList
+            limit={5}
             empty="No departures in the next 30 days (or no travel dates entered)."
             dateLabel={(d) => `departs ${shortDate(d)}`}
             rows={current.departures.map((row) => ({

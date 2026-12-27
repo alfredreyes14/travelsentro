@@ -137,38 +137,53 @@ export function SoaLinkList({
   empty,
   dateLabel,
   action,
+  limit,
 }: {
   rows: SoaLinkRow[];
   empty: string;
   dateLabel: (date: string) => string;
   /** Shown under a row, e.g. a "Send reminder" button. */
   action?: (row: SoaLinkRow) => ReactNode;
+  /** Rows to show before "Show more"; omit to show them all. */
+  limit?: number;
 }) {
   if (rows.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
+  const item = (row: SoaLinkRow) => (
+    <li key={row.id} className="flex flex-col gap-0.5 py-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <Link
+          href={`/admin/soa/${row.id}`}
+          className="font-medium text-primary underline-offset-4 hover:underline"
+        >
+          {formatSoaNo(row.soaNo)}
+        </Link>
+        <span className="tabular-nums">{formatPeso(row.amount)}</span>
+      </div>
+      <div className="flex items-baseline justify-between gap-3 text-muted-foreground">
+        <span className="min-w-0 truncate">{row.name}</span>
+        <span className="shrink-0">
+          {dateLabel(row.date)}
+          {row.extra ? ` · ${row.extra}` : ""}
+        </span>
+      </div>
+      {action ? <div className="flex justify-end pt-1">{action(row)}</div> : null}
+    </li>
+  );
+  const first = rows.slice(0, limit);
+  const rest = rows.slice(first.length);
   return (
-    <ul className="flex flex-col divide-y divide-border text-sm">
-      {rows.map((row) => (
-        <li key={row.id} className="flex flex-col gap-0.5 py-2">
-          <div className="flex items-baseline justify-between gap-3">
-            <Link
-              href={`/admin/soa/${row.id}`}
-              className="font-medium text-primary underline-offset-4 hover:underline"
-            >
-              {formatSoaNo(row.soaNo)}
-            </Link>
-            <span className="tabular-nums">{formatPeso(row.amount)}</span>
-          </div>
-          <div className="flex items-baseline justify-between gap-3 text-muted-foreground">
-            <span className="min-w-0 truncate">{row.name}</span>
-            <span className="shrink-0">
-              {dateLabel(row.date)}
-              {row.extra ? ` · ${row.extra}` : ""}
-            </span>
-          </div>
-          {action ? <div className="flex justify-end pt-1">{action(row)}</div> : null}
-        </li>
-      ))}
-    </ul>
+    <div className="text-sm">
+      <ul className="flex flex-col divide-y divide-border">{first.map(item)}</ul>
+      {rest.length > 0 ? (
+        <details className="group border-t">
+          <summary className="cursor-pointer py-2 text-muted-foreground">
+            <span className="group-open:hidden">Show {rest.length} more</span>
+            <span className="hidden group-open:inline">Show fewer</span>
+          </summary>
+          <ul className="flex flex-col divide-y divide-border border-t">{rest.map(item)}</ul>
+        </details>
+      ) : null}
+    </div>
   );
 }
 
