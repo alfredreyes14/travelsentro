@@ -16,5 +16,5 @@ export function voucherEmailSubject(voucherNo: string): string {
 
 /** The send dialog's starting text. */
 export function defaultVoucherMessage(voucher: { title: string; valueLabel: string }): string {
-  return `Your TravelSentro voucher is attached to this email: ${voucher.title} (${voucher.valueLabel}).\n\nTo use it, show us the voucher when you book, either printed or on your phone.\n\n${CONTACT_US_LINE}\n\nThank you!`;
+  return `Your TravelSentro voucher is attached to this email: ${voucher.title} (${voucher.valueLabel}).\n\nTo use it, show us a printed or digital copy when you book.\n\n${CONTACT_US_LINE}\n\nThank you!`;
 }

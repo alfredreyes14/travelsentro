@@ -118,7 +118,7 @@ export const FOLLOW_UP_COPY: Record<FollowUpSequence, SequenceCopy> = {
           subject: "Are you still planning your trip?",
           body:
             `This is our last check-in about ${trip} for now. If you're still interested, message us using either button below and a travel consultant will take it from there.\n\n` +
-            "If now isn't the right time, that's completely fine. We won't keep reminding you.",
+            "If now isn't the right time, that's completely fine. You can message us anytime when you're ready.",
         }),
         sms: "Hi {{name}}, our last check-in for now from TravelSentro. Still keen on your trip? Chat with us:",
         messenger:
@@ -140,10 +140,10 @@ export const FOLLOW_UP_COPY: Record<FollowUpSequence, SequenceCopy> = {
       },
       {
         label: "Group trip",
-        email: (trip) => ({
+        email: () => ({
           subject: "Traveling with family or friends?",
           body:
-            `Would you like to make ${trip} a group trip? We arrange trips for families, friends, and teams.\n\n` +
+            "Are you planning to travel with a group? We arrange trips for families, friends, and teams.\n\n" +
             "Tell us who's coming and we'll put together options for your group.",
         }),
         sms: "Hi {{name}}, traveling with family or friends? TravelSentro arranges group trips. Chat with us:",
@@ -156,7 +156,7 @@ export const FOLLOW_UP_COPY: Record<FollowUpSequence, SequenceCopy> = {
           subject: "Need help with a visa?",
           body:
             `If ${trip} needs a visa, we can help with that too, from the list of requirements to your application.\n\n` +
-            "Send us a message and we'll tell you exactly what you need.",
+            "Send us a message and we'll guide you through the requirements.",
         }),
         sms: "Hi {{name}}, need a visa for your trip? TravelSentro also helps with visa applications. Chat with us:",
         messenger:
@@ -183,7 +183,7 @@ export const FOLLOW_UP_COPY: Record<FollowUpSequence, SequenceCopy> = {
         email: (trip) => ({
           subject: `Ready to reserve ${trip}?`,
           body:
-            `Thank you for planning ${trip} with TravelSentro. When you're ready to reserve, send us a passport copy for each traveler and we'll secure your slots.\n\n` +
+            `Thank you for considering TravelSentro for ${trip}. When you're ready to reserve, send us a passport copy for each traveler. We'll check availability and guide you through the next steps.\n\n` +
             "You can send the copies on Messenger or WhatsApp using the buttons below.",
         }),
         sms: "Hi {{name}}, ready to reserve your trip? Just send passport copies of all travelers on chat:",
@@ -220,7 +220,7 @@ export const FOLLOW_UP_COPY: Record<FollowUpSequence, SequenceCopy> = {
           subject: "Are you still interested in your quote?",
           body:
             `This is our last check-in about your quote for ${trip}. If you'd still like to go, message us using either button below and we'll check if slots are still available.\n\n` +
-            "If your plans have changed, that's completely fine. We won't keep reminding you.",
+            "If your plans have changed, that's completely fine. You can message us anytime when you're ready.",
         }),
         sms: "Hi {{name}}, last check-in on your TravelSentro quote. Still planning to go? Chat with us:",
         messenger:
@@ -245,8 +245,8 @@ export const FOLLOW_UP_COPY: Record<FollowUpSequence, SequenceCopy> = {
         email: (trip) => ({
           subject: "Not sure which travel documents you need?",
           body:
-            `If you're not sure what documents ${trip} needs, or whether you need a visa, we can guide you through the requirements.\n\n` +
-            "Send us a message and we'll tell you exactly what to prepare.",
+            `Are you unsure what documents ${trip} needs, or whether you need a visa? We can help.\n\n` +
+            "Send us a message and we'll guide you through the requirements.",
         }),
         sms: "Hi {{name}}, unsure about visas or documents for your trip? TravelSentro can guide you. Chat with us:",
         messenger:
@@ -258,7 +258,7 @@ export const FOLLOW_UP_COPY: Record<FollowUpSequence, SequenceCopy> = {
           subject: "Is anyone else joining your trip?",
           body:
             `If more family or friends would like to join ${trip}, let us know and we'll check slots for the whole group.\n\n` +
-            "Just send us a message with the updated number of travelers.",
+            "Send us the updated number of travelers.",
         }),
         sms: "Hi {{name}}, more people joining your trip? Send us the updated headcount on chat:",
         messenger:

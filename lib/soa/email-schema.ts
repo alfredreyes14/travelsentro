@@ -10,7 +10,7 @@ export type SoaEmailValues = z.infer<typeof soaEmailSchema>;
 
 /** How to reach us: closes every default document email (SOA, receipt, voucher). */
 export const CONTACT_US_LINE =
-  "If you have any questions, simply reply to this email or message us on WhatsApp or Facebook.";
+  "If you have any questions, reply to this email or message us on WhatsApp or Facebook.";
 
 /**
  * The send dialog's starting text. SoaEmail adds "Hi {name}," and the
@@ -20,7 +20,7 @@ export function defaultSoaEmail(soa: { soaNo: string; originalNo: string | null 
   const number = soa.originalNo ?? soa.soaNo;
   return {
     subject: `Statement of Account ${number} – TravelSentro`,
-    message: `Your Statement of Account (${number}) is attached to this email. Please take a moment to review it.\n\n${CONTACT_US_LINE}\n\nThank you!`,
+    message: `Your Statement of Account (${number}) is attached to this email. Please review the details and let us know if anything needs correcting.\n\n${CONTACT_US_LINE}\n\nThank you!`,
   };
 }
 
