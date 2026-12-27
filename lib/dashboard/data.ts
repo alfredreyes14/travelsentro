@@ -3,7 +3,9 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/types/database";
+import { manilaToday } from "@/lib/events/event-dates";
 import { logError } from "@/lib/log";
+import { addDays } from "@/lib/payment-reminders/schedule";
 
 /** What sales_dashboard() returns (latest: supabase/migrations/*_sales_dashboard_costs_and_leads.sql). */
 export type SalesSummary = {
@@ -98,6 +100,52 @@ export async function loadSalesSummary(
   }
   // jsonb numbers arrive as JSON numbers.
   return data as unknown as SalesSummary;
+}
+
+/** An SOA behind a "Data to fix" line. */
+export type GapSale = { id: string; soa_no: string; bill_to_name: string };
+
+export type GapSales = {
+  missingCost: GapSale[];
+  missingService: GapSale[];
+  staleIssued: GapSale[];
+};
+
+/** Same cap as the leads list sales_dashboard() returns. */
+const GAP_LIST_LIMIT = 20;
+
+/**
+ * The SOAs behind the counts in SalesSummary.gaps, with the same rules as
+ * sales_dashboard(). A list is empty when its query fails; the count from
+ * the summary still shows.
+ */
+export async function loadGapSales(
+  supabase: SupabaseClient<Database>,
+  from: string,
+  to: string
+): Promise<GapSales> {
+  const staleBefore = addDays(manilaToday(), -30);
+  // statement_costs is only embedded to find the SOAs that have none.
+  const live = () =>
+    supabase
+      .from("statements")
+      .select("id, soa_no, bill_to_name, statement_costs(statement_id)")
+      .is("deleted_at", null)
+      .order("issue_date", { ascending: false })
+      .limit(GAP_LIST_LIMIT);
+  const confirmed = () =>
+    live().eq("status", "confirmed").gte("issue_date", from).lte("issue_date", to);
+
+  const [cost, service, stale] = await Promise.all([
+    confirmed().is("statement_costs", null),
+    confirmed().is("service_type", null),
+    live().eq("status", "issued").lt("issue_date", staleBefore),
+  ]);
+  const rows = (result: typeof cost): GapSale[] => {
+    if (result.error) logError("Failed to load SOAs to fix", result.error);
+    return (result.data ?? []).map(({ id, soa_no, bill_to_name }) => ({ id, soa_no, bill_to_name }));
+  };
+  return { missingCost: rows(cost), missingService: rows(service), staleIssued: rows(stale) };
 }
 
 export async function loadSalesTrend(

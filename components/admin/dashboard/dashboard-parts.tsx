@@ -3,6 +3,7 @@ import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { ArrowDownRightIcon, ArrowUpRightIcon } from "lucide-react";
 
+import type { GapSale } from "@/lib/dashboard/data";
 import { formatPeso } from "@/lib/soa/totals";
 import { Card } from "@/components/ui/card";
 import { formatSoaNo } from "@/lib/soa/soa-number";
@@ -161,6 +162,24 @@ export function SoaLinkList({
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Links to the SOAs behind a "Data to fix" line. */
+export function GapSaleLinks({ sales }: { sales: GapSale[] }) {
+  if (sales.length === 0) return null;
+  return (
+    <span className="flex flex-wrap gap-x-3 gap-y-1">
+      {sales.map((sale) => (
+        <Link
+          key={sale.id}
+          href={`/admin/soa/${sale.id}`}
+          className="text-primary underline-offset-4 hover:underline"
+        >
+          {formatSoaNo(sale.soa_no)} · {sale.bill_to_name}
+        </Link>
+      ))}
+    </span>
   );
 }
 
