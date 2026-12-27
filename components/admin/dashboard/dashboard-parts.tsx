@@ -92,6 +92,8 @@ export type BreakdownRow = {
   key: string;
   label: string;
   value: number;
+  /** What to print for the value. Defaults to the value in pesos. */
+  valueLabel?: string;
   detail?: string;
 };
 
@@ -107,8 +109,10 @@ export function BreakdownList({ rows, empty }: { rows: BreakdownRow[]; empty: st
       {rows.map((row) => (
         <li key={row.key} className="flex flex-col gap-1 text-sm">
           <div className="flex items-baseline justify-between gap-3">
-            <span className="min-w-0 truncate font-medium">{row.label}</span>
-            <span className="shrink-0 tabular-nums">{formatPeso(row.value)}</span>
+            <span className="line-clamp-2 min-w-0 break-words font-medium" title={row.label}>
+              {row.label}
+            </span>
+            <span className="shrink-0 tabular-nums">{row.valueLabel ?? formatPeso(row.value)}</span>
           </div>
           <div className="h-2 w-full rounded-full bg-muted" aria-hidden>
             <div
@@ -165,7 +169,7 @@ export function SoaLinkList({
   );
 }
 
-/** Links to the SOAs behind a "Data to fix" line. */
+/** Links to SOAs that need fixing. */
 export function GapSaleLinks({ sales }: { sales: GapSale[] }) {
   if (sales.length === 0) return null;
   return (

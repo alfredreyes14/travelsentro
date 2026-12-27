@@ -7,7 +7,7 @@ import { manilaToday } from "@/lib/events/event-dates";
 import { logError } from "@/lib/log";
 import { addDays } from "@/lib/payment-reminders/schedule";
 
-/** What sales_dashboard() returns (latest: supabase/migrations/*_sales_dashboard_costs_and_leads.sql). */
+/** What sales_dashboard() returns (latest: supabase/migrations/*_sales_dashboard_sale_descriptions.sql). */
 export type SalesSummary = {
   sales: {
     bookings: number;
@@ -33,17 +33,24 @@ export type SalesSummary = {
   by_service: Array<{ key: string; bookings: number; net_sales: number; with_cost: number; profit: number }>;
   by_client_type: Array<{ key: string; bookings: number; net_sales: number }>;
   /**
-   * kind 'package': label is the package name. kind 'service': a sale with
-   * no package, label is its service key. No kind: the database doesn't
-   * have the newer function yet, and label is ready to show.
+   * kind 'item': label is the package name, or the SOA's description when it
+   * has no package. Any other kind means the database doesn't have the newer
+   * function yet: 'service' has a service key as its label, the rest are
+   * ready to show. Holds the top 10 by net sales and the top 10 by bookings
+   * together, so sort and cut it to 10 with topPackages().
    */
   by_package: Array<{
-    kind?: "package" | "service";
+    kind?: "item" | "package" | "service";
     label: string;
     bookings: number;
     pax: number;
     net_sales: number;
   }>;
+  /**
+   * Sales with no package and no description, left out of by_package. sales
+   * lists up to 20. Missing when the database doesn't have the newer function.
+   */
+  undescribed?: { count: number; net_sales: number; sales: GapSale[] };
   by_staff: Array<{ label: string; bookings: number; net_sales: number }>;
   by_source: Array<{ key: string; bookings: number; net_sales: number }>;
   lead_conversion: Array<{ key: string; leads: number; converted: number }>;
@@ -87,6 +94,12 @@ export type TrendRow = {
   collected: number;
 };
 
+/** The top 10 of by_package by one measure; the other one breaks ties. */
+export function topPackages(rows: SalesSummary["by_package"], by: "net_sales" | "bookings") {
+  const other = by === "net_sales" ? "bookings" : "net_sales";
+  return [...rows].sort((a, b) => b[by] - a[by] || b[other] - a[other]).slice(0, 10);
+}
+
 /** Admin-only (the function itself checks). Null when it fails. */
 export async function loadSalesSummary(
   supabase: SupabaseClient<Database>,
@@ -102,7 +115,7 @@ export async function loadSalesSummary(
   return data as unknown as SalesSummary;
 }
 
-/** An SOA behind a "Data to fix" line. */
+/** An SOA the dashboard links to so it can be fixed. */
 export type GapSale = { id: string; soa_no: string; bill_to_name: string };
 
 export type GapSales = {
