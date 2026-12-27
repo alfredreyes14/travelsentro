@@ -34,7 +34,7 @@ export function TrendChart({
   }
   const labels = bucketLabels(rows, bucket);
   const profit = rows.map(profitPoint);
-  // The profit chart's line is a running total, except by month.
+  // By month, each month's own profit is what matters.
   const soFar = bucket === "month" ? null : runningProfit(rows);
   return (
     <figure className="flex flex-col gap-3">
@@ -51,18 +51,14 @@ export function TrendChart({
           {
             label: "Net sales",
             legend: "Net sales (confirmed SOAs, by statement date)",
-            type: "bar",
             fill: "fill-[#257de0] dark:fill-[#338ced]",
-            stroke: "stroke-[#257de0] dark:stroke-[#338ced]",
             bg: "bg-[#257de0] dark:bg-[#338ced]",
             values: rows.map((row) => row.netSales),
           },
           {
             label: "Cash collected",
             legend: "Cash collected (by payment date)",
-            type: "bar",
             fill: "fill-[#f47230] dark:fill-[#e76624]",
-            stroke: "stroke-[#f47230] dark:stroke-[#e76624]",
             bg: "bg-[#f47230] dark:bg-[#e76624]",
             values: rows.map((row) => row.collected),
           },

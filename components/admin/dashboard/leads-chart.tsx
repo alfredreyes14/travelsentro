@@ -44,18 +44,14 @@ export function LeadsChart({
           {
             label: "New leads",
             legend: "New leads (by the date they first reached out)",
-            type: "bar",
             fill: "fill-[#00b894] dark:fill-[#00a888]",
-            stroke: "stroke-[#00b894] dark:stroke-[#00a888]",
             bg: "bg-[#00b894] dark:bg-[#00a888]",
             values: newLeads,
           },
           {
             label: "Bookings",
             legend: "Bookings (confirmed SOAs, by statement date)",
-            type: "bar",
             fill: "fill-[#6a4ce2] dark:fill-[#9887ef]",
-            stroke: "stroke-[#6a4ce2] dark:stroke-[#9887ef]",
             bg: "bg-[#6a4ce2] dark:bg-[#9887ef]",
             values: rows.map((row) => row.bookings),
           },

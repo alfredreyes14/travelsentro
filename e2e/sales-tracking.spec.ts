@@ -154,7 +154,7 @@ test("an SOA with VAT is costed, confirmed by its receipt and shows on the dashb
   // The charts follow the chosen period and show a day's amounts on hover and with the keyboard.
   for (const [title, ...labels] of [
     ["Sales and cash collected this month", "Net sales", "Cash collected"],
-    ["Sales less costs", "Sales", "Costs", "Profit so far", "Business costs"],
+    ["Sales less costs", "Sales", "Costs", "Profit", "Business costs"],
     ["New leads and bookings this month", "New leads", "Bookings"],
   ]) {
     const card = page.locator("[data-slot='card']").filter({ hasText: title });
@@ -295,6 +295,7 @@ test("business costs are added, changed and deleted, and come off the profit cha
     await expect(tile).toContainText("₱5,000.00 from sales less ₱7,000.50 business costs");
     const chart = page.locator("[data-slot='card']").filter({ hasText: "Sales less costs" });
     await expect(chart.getByText("1 sale (₱9,000.00) not counted: no costs entered.")).toBeVisible();
+    await expect(chart.locator("svg text", { hasText: /^-₱2K$/ })).toBeVisible();
     await page.getByText("Show as a table").first().click();
     await expect(row("Aug 15, 2031")).toContainText("₱7,000.50");
     await expect(row("Aug 15, 2031")).toContainText(/2,000\.50 \(1\/2\)/);

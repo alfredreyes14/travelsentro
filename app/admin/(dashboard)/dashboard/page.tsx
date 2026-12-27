@@ -245,11 +245,7 @@ export default async function SalesDashboardPage({
 
       <DashCard
         title={`Profit ${range.phrase}`}
-        description={`Sales less costs. ${
-          bucket === "month"
-            ? "The number above each month is what's left: green is a profit, red is a loss."
-            : `Bars are per ${bucket}; the green line adds up profit from ${shortDate(range.from)}.`
-        }`}
+        description={`Sales less costs. The number above each ${bucket} is what's left: green is a profit, red is a loss.`}
       >
         <ProfitChart key={rangeKey} rows={trend} bucket={bucket} phrase={range.phrase} />
       </DashCard>

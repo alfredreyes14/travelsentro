@@ -12,11 +12,11 @@ import {
   compactPeso,
   countedSales,
   dateSpan,
-  lineSegments,
   niceScale,
   profitLabel,
   profitPoint,
   runningProfit,
+  stackLabels,
   subtractPesos,
 } from "../lib/dashboard/chart";
 import { SERVICE_LABELS, toServiceTitle } from "../lib/crm/services";
@@ -124,10 +124,12 @@ const checks: Array<[string, () => void]> = [
     },
   ],
   [
-    "the profit line breaks at months with nothing to show",
+    "profit labels that would touch move up; the others stay put",
     () => {
-      assert.deepEqual(lineSegments([5, null, -1, 0, null, null]), [[[0, 5]], [[2, -1], [3, 0]]]);
-      assert.deepEqual(lineSegments([null, null]), []);
+      const at = (x: number, y: number) => ({ x, y, width: 50 });
+      assert.deepEqual(stackLabels([at(0, 100), at(28, 95), at(56, 95), at(200, 100)], 14), [100, 86, 72, 100]);
+      assert.deepEqual(stackLabels([at(0, 100), at(28, 60)], 14), [100, 60]);
+      assert.deepEqual(stackLabels([at(0, 100.1), at(28, 86.1), at(10, 100.1)], 14).map(Math.round), [100, 86, 72]);
     },
   ],
   [

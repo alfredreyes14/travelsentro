@@ -14,7 +14,7 @@ export function compactPeso(value: number): string {
   return `${sign}₱${short(abs)}`;
 }
 
-/** Profit above a month's bars: "+₱27.5K", "-₱7.5K" or "₱0". To one decimal, so it fits. */
+/** Profit above a day, week or month's bars: "+₱27.5K", "-₱7.5K" or "₱0". To one decimal, so it fits. */
 export function profitLabel(value: number): string {
   const size = Math.abs(value) >= 1_000_000 ? 1_000_000 : Math.abs(value) >= 1_000 ? 1_000 : 1;
   const short = compactPeso((Math.round((value / size) * 10) / 10) * size);
@@ -43,20 +43,26 @@ export function niceScale(values: number[], whole = false): { min: number; max: 
   return { min: ticks[0], max: ticks[ticks.length - 1], ticks };
 }
 
-/** Runs of neighbouring values, broken at null, as [index, value] points. */
-export function lineSegments(values: Array<number | null>): Array<Array<[number, number]>> {
-  const segments: Array<Array<[number, number]>> = [];
-  let open = false;
-  values.forEach((value, i) => {
-    if (value === null) {
-      open = false;
-      return;
+/**
+ * Where to print labels so none cover each other: a label that would touch an
+ * earlier one moves up until it's clear. x is the middle, y the baseline.
+ */
+export function stackLabels(
+  labels: Array<{ x: number; y: number; width: number }>,
+  lineHeight: number
+): number[] {
+  const placed: Array<{ x: number; y: number; width: number }> = [];
+  for (const label of labels) {
+    const near = placed.filter((p) => Math.abs(p.x - label.x) < (p.width + label.width) / 2);
+    let y = label.y;
+    for (;;) {
+      const hit = near.find((p) => Math.abs(p.y - y) < lineHeight - 0.01);
+      if (!hit) break;
+      y = hit.y - lineHeight;
     }
-    if (!open) segments.push([]);
-    open = true;
-    segments[segments.length - 1].push([i, value]);
-  });
-  return segments;
+    placed.push({ ...label, y });
+  }
+  return placed.map((p) => p.y);
 }
 
 /** "Dec 7 – 13, 2026": two dates without repeating the month or year. */
