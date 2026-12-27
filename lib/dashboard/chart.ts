@@ -14,6 +14,13 @@ export function compactPeso(value: number): string {
   return `${sign}₱${short(abs)}`;
 }
 
+/** Profit above a day, week or month's bars: "+₱27.5K", "-₱7.5K" or "₱0". To one decimal, so it fits. */
+export function profitLabel(value: number): string {
+  const size = Math.abs(value) >= 1_000_000 ? 1_000_000 : Math.abs(value) >= 1_000 ? 1_000 : 1;
+  const short = compactPeso((Math.round((value / size) * 10) / 10) * size);
+  return value > 0 ? `+${short}` : short;
+}
+
 /**
  * An axis that covers every value and always includes zero, with ticks on
  * round numbers (1, 2, 2.5 or 5 x 10^n apart). Goes below zero for losses.
@@ -36,20 +43,26 @@ export function niceScale(values: number[], whole = false): { min: number; max: 
   return { min: ticks[0], max: ticks[ticks.length - 1], ticks };
 }
 
-/** Runs of neighbouring values, broken at null, as [index, value] points. */
-export function lineSegments(values: Array<number | null>): Array<Array<[number, number]>> {
-  const segments: Array<Array<[number, number]>> = [];
-  let open = false;
-  values.forEach((value, i) => {
-    if (value === null) {
-      open = false;
-      return;
+/**
+ * Where to print labels so none cover each other: a label that would touch an
+ * earlier one moves up until it's clear. x is the middle, y the baseline.
+ */
+export function stackLabels(
+  labels: Array<{ x: number; y: number; width: number }>,
+  lineHeight: number
+): number[] {
+  const placed: Array<{ x: number; y: number; width: number }> = [];
+  for (const label of labels) {
+    const near = placed.filter((p) => Math.abs(p.x - label.x) < (p.width + label.width) / 2);
+    let y = label.y;
+    for (;;) {
+      const hit = near.find((p) => Math.abs(p.y - y) < lineHeight - 0.01);
+      if (!hit) break;
+      y = hit.y - lineHeight;
     }
-    if (!open) segments.push([]);
-    open = true;
-    segments[segments.length - 1].push([i, value]);
-  });
-  return segments;
+    placed.push({ ...label, y });
+  }
+  return placed.map((p) => p.y);
 }
 
 /** "Dec 7 – 13, 2026": two dates without repeating the month or year. */
@@ -80,15 +93,46 @@ export function bucketLabels(
 }
 
 /**
- * Profit to show for one day, week or month. No sales is ₱0. Null when it
- * isn't known: sales without any costs entered, or dates still to come.
+ * Profit to show for one day, week or month: profit of the SOAs with costs
+ * entered, less the business costs. No sales and no costs is ₱0. Null for
+ * dates still to come with nothing on them, or when the business costs
+ * couldn't load.
  */
 export function profitPoint(row: {
   future: boolean;
   bookings: number;
-  withCost: number;
   profit: number;
+  businessCosts: number | null;
 }): number | null {
-  if (row.withCost > 0) return row.profit;
-  return row.bookings > 0 || row.future ? null : 0;
+  if (row.businessCosts === null) return null;
+  if (row.future && row.bookings === 0 && row.businessCosts === 0) return null;
+  return subtractPesos(row.profit, row.businessCosts);
+}
+
+/**
+ * Profit from the start of the range up to each row, so the last point is the
+ * range's profit. Null where the row itself has nothing to show.
+ */
+export function runningProfit(rows: Array<Parameters<typeof profitPoint>[0]>): Array<number | null> {
+  let cents = 0;
+  return rows.map((row) => {
+    const profit = profitPoint(row);
+    if (profit === null) return null;
+    cents += Math.round(profit * 100);
+    return cents / 100;
+  });
+}
+
+/**
+ * Net sales split into those counted in profit (SOAs with costs entered,
+ * whose sales are their profit plus their costs) and those left out.
+ */
+export function countedSales(row: { netSales: number; costs: number; profit: number }) {
+  const counted = Math.round(row.profit * 100) + Math.round(row.costs * 100);
+  return { counted: counted / 100, leftOut: (Math.round(row.netSales * 100) - counted) / 100 };
+}
+
+/** a - b in whole centavos, so 0.3 - 0.1 is 0.2. */
+export function subtractPesos(a: number, b: number): number {
+  return (Math.round(a * 100) - Math.round(b * 100)) / 100;
 }

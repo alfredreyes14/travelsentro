@@ -1,7 +1,7 @@
 "use client";
 
 import type { TrendRow } from "@/lib/dashboard/data";
-import { bucketLabels, profitPoint } from "@/lib/dashboard/chart";
+import { bucketLabels, profitPoint, runningProfit } from "@/lib/dashboard/chart";
 import type { TrendBucket } from "@/lib/dashboard/range";
 import { formatPeso } from "@/lib/soa/totals";
 import { PeriodChart } from "@/components/admin/dashboard/period-chart";
@@ -33,6 +33,9 @@ export function TrendChart({
     );
   }
   const labels = bucketLabels(rows, bucket);
+  const profit = rows.map(profitPoint);
+  // By month, each month's own profit is what matters.
+  const soFar = bucket === "month" ? null : runningProfit(rows);
   return (
     <figure className="flex flex-col gap-3">
       <PeriodChart
@@ -48,18 +51,14 @@ export function TrendChart({
           {
             label: "Net sales",
             legend: "Net sales (confirmed SOAs, by statement date)",
-            type: "bar",
             fill: "fill-[#257de0] dark:fill-[#338ced]",
-            stroke: "stroke-[#257de0] dark:stroke-[#338ced]",
             bg: "bg-[#257de0] dark:bg-[#338ced]",
             values: rows.map((row) => row.netSales),
           },
           {
             label: "Cash collected",
             legend: "Cash collected (by payment date)",
-            type: "bar",
             fill: "fill-[#f47230] dark:fill-[#e76624]",
-            stroke: "stroke-[#f47230] dark:stroke-[#e76624]",
             bg: "bg-[#f47230] dark:bg-[#e76624]",
             values: rows.map((row) => row.collected),
           },
@@ -68,14 +67,16 @@ export function TrendChart({
       <details className="text-sm">
         <summary className="cursor-pointer text-muted-foreground">Show as a table</summary>
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[560px] text-right tabular-nums">
+          <table className="w-full min-w-[760px] text-right tabular-nums">
             <thead className="text-muted-foreground">
               <tr>
                 <th className="py-1 text-left font-medium capitalize">{bucket}</th>
                 <th className="py-1 font-medium">Bookings</th>
                 <th className="py-1 font-medium">Net sales</th>
-                <th className="py-1 font-medium">Costs*</th>
+                <th className="py-1 font-medium">Supplier costs*</th>
+                <th className="py-1 font-medium">Business costs</th>
                 <th className="py-1 font-medium">Profit*</th>
+                {soFar ? <th className="py-1 font-medium">Profit so far*</th> : null}
                 <th className="py-1 font-medium">Collected</th>
               </tr>
             </thead>
@@ -85,21 +86,23 @@ export function TrendChart({
                   <td className="py-1 text-left">{labels[i].name}</td>
                   <td>{row.bookings}</td>
                   <td>{formatPeso(row.netSales)}</td>
-                  <td>{profitPoint(row) === null ? "—" : formatPeso(row.costs)}</td>
+                  <td>{formatPeso(row.costs)}</td>
+                  <td>{row.businessCosts === null ? "—" : formatPeso(row.businessCosts)}</td>
                   <td>
-                    {profitPoint(row) === null ? "—" : formatPeso(row.profit)}
-                    {row.withCost > 0 && row.withCost < row.bookings ? (
+                    {profit[i] === null ? "—" : formatPeso(profit[i])}
+                    {row.withCost < row.bookings ? (
                       <span className="text-muted-foreground"> ({row.withCost}/{row.bookings})</span>
                     ) : null}
                   </td>
+                  {soFar ? <td>{soFar[i] === null ? "—" : formatPeso(soFar[i])}</td> : null}
                   <td>{formatPeso(row.collected)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           <p className="mt-1 text-muted-foreground">
-            *Costs and profit count only SOAs with costs entered (shown as costed/total when some are
-            missing).
+            *Supplier costs and profit count only SOAs with costs entered (shown as costed/total when some
+            are missing). Profit is after business costs.
           </p>
         </div>
       </details>

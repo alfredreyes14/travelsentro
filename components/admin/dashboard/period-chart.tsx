@@ -2,21 +2,43 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { compactPeso, lineSegments, niceScale } from "@/lib/dashboard/chart";
+import { compactPeso, niceScale, profitLabel, stackLabels } from "@/lib/dashboard/chart";
 import { formatPeso } from "@/lib/soa/totals";
 
 export type ChartSeries = {
   label: string;
   /** Legend text when it needs more words than the tooltip. */
   legend?: string;
-  type: "bar" | "line";
-  /** Fill, stroke and background classes of the series color, light and dark. */
+  /** Fill and background classes of the series color, light and dark. */
   fill: string;
-  stroke: string;
   bg: string;
   /** One per point; null when there is nothing to plot (never drawn as ₱0). */
   values: Array<number | null>;
 };
+
+/** A result printed above each point's bars, like a month's profit. */
+export type ChartResult = {
+  label: string;
+  legend: string;
+  /** Narrowest day, week or month to draw. Below about 56px labels may stack. */
+  minBand: number;
+  /** One per point; null prints nothing. */
+  values: Array<number | null>;
+};
+
+/** Gain or loss. The sign is always printed too, so color is never the only cue. */
+const resultFill = (value: number) =>
+  value > 0
+    ? "fill-[#006c10] dark:fill-[#0aac23]"
+    : value < 0
+      ? "fill-[#c02526] dark:fill-[#eb6263]"
+      : "fill-muted-foreground";
+const resultText = (value: number) =>
+  value > 0
+    ? "text-[#006c10] dark:text-[#0aac23]"
+    : value < 0
+      ? "text-[#c02526] dark:text-[#eb6263]"
+      : "";
 
 const H = 260;
 const AXIS_W = 60;
@@ -26,6 +48,11 @@ const PLOT_H = H - PAD.top - PAD.bottom;
 const MIN_PLOT_W = 520;
 /** Narrowest day, week or month that still fits its bars and a tap. */
 const MIN_BAND = 24;
+/** Size of a result above the bars: its line height, and its width per character. */
+const RESULT_LINE = 14;
+const RESULT_CHAR = 7;
+/** Half the widest result, so the first and last ones aren't cut off at the edge. */
+const RESULT_HALF = 30;
 /** Room for one axis label, like "Dec 24". */
 const TICK_W = 44;
 const MAX_BAR_W = 24;
@@ -38,7 +65,7 @@ function barPath(x: number, w: number, top: number, zero: number): string {
 }
 
 /**
- * The shared chart over days, weeks or months: bars side by side and lines on one axis (pesos or counts),
+ * The shared chart over days, weeks or months: bars side by side on one axis (pesos or counts),
  * with a tooltip for the one under the pointer. A tap or the arrow keys
  * work too. The axis stays put while the plot scrolls on phones, and the
  * tooltip sits outside the scrolling part so it is never cut off.
@@ -47,6 +74,7 @@ export function PeriodChart({
   points,
   latest,
   series,
+  result,
   notes,
   label,
   unit = "peso",
@@ -56,7 +84,8 @@ export function PeriodChart({
   /** Index of the point that has today, or the last one. Phones start there. */
   latest: number;
   series: ChartSeries[];
-  /** One short line per point, shown under the values in the tooltip; "" for none. */
+  result?: ChartResult;
+  /** Short text per point (a line break starts a new line), shown under the values in the tooltip; "" for none. */
   notes: string[];
   label: string;
   /** "count" for whole numbers of things, like bookings. */
@@ -72,7 +101,9 @@ export function PeriodChart({
   const [byKeyboard, setByKeyboard] = useState(false);
 
   const count = points.length;
-  const minPlotW = Math.max(MIN_PLOT_W, count * MIN_BAND);
+  /** Empty space left and right of the bars. */
+  const inset = result ? Math.max(0, RESULT_HALF - result.minBand / 2) : 0;
+  const minPlotW = Math.max(MIN_PLOT_W, count * (result?.minBand ?? MIN_BAND) + 2 * inset);
 
   // Draw at the real width, so text and bars keep their size at any width.
   // On phones, start at the latest point.
@@ -84,13 +115,14 @@ export function PeriodChart({
       setViewW(scroller.clientWidth);
       if (first) {
         const plotW = Math.max(scroller.clientWidth, minPlotW);
-        scroller.scrollLeft = (plotW / Math.max(count, 1)) * (latest + 1) - scroller.clientWidth;
+        const perPoint = (plotW - 2 * inset) / Math.max(count, 1);
+        scroller.scrollLeft = 2 * inset + perPoint * (latest + 1) - scroller.clientWidth;
       }
       first = false;
     });
     observer.observe(scroller);
     return () => observer.disconnect();
-  }, [count, latest, minPlotW]);
+  }, [count, inset, latest, minPlotW]);
 
   // While a tooltip is open: measure it, and close it on a tap elsewhere.
   useEffect(() => {
@@ -109,24 +141,44 @@ export function PeriodChart({
   }, [active]);
 
   const plotW = Math.max(viewW, minPlotW);
-  const band = plotW / Math.max(count, 1);
+  const band = (plotW - 2 * inset) / Math.max(count, 1);
+  const left = (i: number) => inset + band * i;
   const tickEvery = Math.ceil(TICK_W / band);
   const { min, max, ticks } = niceScale(
     series.flatMap((s) => s.values.filter((v): v is number => v !== null)),
     unit === "count"
   );
-  const y = (value: number) => PAD.top + ((max - value) / (max - min)) * PLOT_H;
-  const center = (i: number) => band * i + band / 2;
+  const center = (i: number) => left(i) + band / 2;
+  const depth = (value: number) => ((max - value) / (max - min)) * PLOT_H;
+
+  // Results sit above their tallest bar. Where they stack up past the top,
+  // the chart grows to make room.
+  const barTops = points.map((_, i) => depth(Math.max(0, ...series.map((s) => s.values[i] ?? 0))));
+  const results = (result?.values ?? []).flatMap((value, i) => {
+    if (value === null) return [];
+    const text = profitLabel(value);
+    // Clears a neighbor's bar that ends right behind the text.
+    const reaches = (text.length * RESULT_CHAR) / 2 > band / 2;
+    const behind = (reaches ? [barTops[i - 1], barTops[i + 1]] : []).filter(
+      (t) => t !== undefined && t < barTops[i] && barTops[i] - t < RESULT_LINE + 6
+    );
+    return [{ i, value, text, barTop: Math.min(barTops[i], ...behind) }];
+  });
+  const resultY = stackLabels(
+    results.map((r) => ({ x: center(r.i), y: r.barTop - 6, width: r.text.length * RESULT_CHAR })),
+    RESULT_LINE
+  );
+  const top = Math.max(PAD.top, RESULT_LINE - Math.min(0, ...resultY));
+  const height = H - PAD.top + top;
+  const y = (value: number) => top + depth(value);
   const zero = y(0);
 
-  const bars = series.filter((s) => s.type === "bar");
-  const lines = series.filter((s) => s.type === "line");
-  const barW = Math.min(MAX_BAR_W, (band - 10) / Math.max(bars.length, 1) - 2);
+  const barW = Math.min(MAX_BAR_W, (band - 10) / Math.max(series.length, 1) - 2);
   const barX = (i: number, n: number) =>
-    center(i) - (bars.length * (barW + 2) - 2) / 2 + n * (barW + 2);
+    center(i) - (series.length * (barW + 2) - 2) / 2 + n * (barW + 2);
 
   const indexAt = (clientX: number, plot: Element) => {
-    const i = Math.floor((clientX - plot.getBoundingClientRect().left) / band);
+    const i = Math.floor((clientX - plot.getBoundingClientRect().left - inset) / band);
     return Math.min(count - 1, Math.max(0, i));
   };
 
@@ -135,9 +187,9 @@ export function PeriodChart({
     setActive(i);
     const scroller = scrollRef.current;
     if (!scroller) return;
-    if (band * i < scroller.scrollLeft) scroller.scrollLeft = band * i;
-    else if (band * (i + 1) > scroller.scrollLeft + scroller.clientWidth) {
-      scroller.scrollLeft = band * (i + 1) - scroller.clientWidth;
+    if (left(i) < scroller.scrollLeft) scroller.scrollLeft = left(i);
+    else if (left(i + 1) > scroller.scrollLeft + scroller.clientWidth) {
+      scroller.scrollLeft = left(i + 1) - scroller.clientWidth;
     }
   };
 
@@ -167,10 +219,10 @@ export function PeriodChart({
         : null;
   const tipStyle: React.CSSProperties =
     beside !== null
-      ? { left: beside, top: PAD.top }
+      ? { left: beside, top: top }
       : {
           left: Math.min(Math.max(AXIS_W + x - tipW / 2, 0), Math.max(AXIS_W + viewW - tipW, 0)),
-          bottom: H - PAD.top + 4,
+          bottom: height - top + 4,
         };
 
   const amount = (value: number | null) => 
@@ -184,16 +236,24 @@ export function PeriodChart({
           {series.map((s) => (
             <span key={s.label} className="flex items-center gap-2">
               <span
-                className={`shrink-0 ${s.type === "bar" ? "size-3 rounded-[3px]" : "h-0.5 w-4 rounded-full"} ${s.bg}`}
+                className={`size-3 shrink-0 rounded-[3px] ${s.bg}`}
               />
               {s.legend ?? s.label}
             </span>
           ))}
+          {result ? (
+            <span className="flex items-center gap-2">
+              <span className="font-semibold">
+                <span className={resultText(1)}>+₱</span> / <span className={resultText(-1)}>-₱</span>
+              </span>
+              {result.legend}
+            </span>
+          ) : null}
         </div>
       ) : null}
 
       <div ref={frameRef} className="relative flex" data-slot="period-chart">
-        <svg width={AXIS_W} height={H} className="shrink-0" aria-hidden>
+        <svg width={AXIS_W} height={height} className="shrink-0" aria-hidden>
           {ticks.map((t) => (
             <text
               key={t}
@@ -223,7 +283,7 @@ export function PeriodChart({
         >
           <svg
             width={plotW}
-            height={H}
+            height={height}
             className="block"
             aria-hidden
             // Touch waits for the tap, so scrolling past doesn't open it.
@@ -241,12 +301,12 @@ export function PeriodChart({
             }}
           >
             {/* Makes the empty parts of the plot react to the pointer too. */}
-            <rect width={plotW} height={H} fill="transparent" />
+            <rect width={plotW} height={height} fill="transparent" />
             {active !== null ? (
               <rect
                 data-slot="point-highlight"
-                x={band * active}
-                y={PAD.top}
+                x={left(active)}
+                y={top}
                 width={band}
                 height={PLOT_H}
                 className="fill-muted"
@@ -259,12 +319,12 @@ export function PeriodChart({
               <line
                 x1={center(active)}
                 x2={center(active)}
-                y1={PAD.top}
-                y2={PAD.top + PLOT_H}
+                y1={top}
+                y2={top + PLOT_H}
                 className="stroke-muted-foreground"
               />
             ) : null}
-            {bars.map((s, n) =>
+            {series.map((s, n) =>
               s.values.map((value, i) =>
                 value !== null && value > 0 ? (
                   <path
@@ -276,33 +336,20 @@ export function PeriodChart({
               )
             )}
             <line x1={0} x2={plotW} y1={zero} y2={zero} className="stroke-muted-foreground" />
-            {lines.map((s) => (
-              <g key={s.label}>
-                {lineSegments(s.values).map((points) => {
-                  const d = points
-                    .map(([i, v], n) => `${n ? "L" : "M"}${center(i)},${y(v)}`)
-                    .join(" ");
-                  return (
-                    <g key={points[0][0]} fill="none" strokeLinejoin="round" strokeLinecap="round">
-                      {/* Surface-colored edge, so the line stands out where it crosses a bar. */}
-                      <path d={d} className="stroke-card" strokeWidth={5} />
-                      <path d={d} className={s.stroke} strokeWidth={2} />
-                    </g>
-                  );
-                })}
-                {s.values.map((value, i) =>
-                  value !== null ? (
-                    <circle
-                      key={points[i].key}
-                      cx={center(i)}
-                      cy={y(value)}
-                      r={i === active ? 6 : 5}
-                      className={`${s.fill} stroke-card`}
-                      strokeWidth={2}
-                    />
-                  ) : null
-                )}
-              </g>
+            {results.map((r, n) => (
+              <text
+                key={points[r.i].key}
+                x={center(r.i)}
+                y={top + resultY[n]}
+                textAnchor="middle"
+                // Card-colored edge, so it stays readable next to a taller bar.
+                strokeWidth={3}
+                strokeLinejoin="round"
+                paintOrder="stroke"
+                className={`stroke-card text-[12px] tabular-nums ${r.value === 0 ? "" : "font-semibold"} ${resultFill(r.value)}`}
+              >
+                {r.text}
+              </text>
             ))}
             {points.map((point, i) =>
               i % tickEvery === 0 ? (
@@ -310,7 +357,7 @@ export function PeriodChart({
                   key={point.key}
                   // Kept inside the plot at both ends, where it would be cut off.
                   x={Math.min(Math.max(center(i), TICK_W / 2), plotW - TICK_W / 2)}
-                  y={H - 8}
+                  y={height - 8}
                   textAnchor="middle"
                   className={`text-[11px] ${i === active ? "fill-foreground font-medium" : "fill-muted-foreground"}`}
                 >
@@ -339,8 +386,18 @@ export function PeriodChart({
                 </span>
               </span>
             ))}
+            {result ? (
+              <span className="flex items-center gap-2 border-t pt-1">
+                <span className="text-muted-foreground">{result.label}</span>
+                <span
+                  className={`ml-auto pl-3 font-semibold tabular-nums ${resultText(result.values[active] ?? 0)}`}
+                >
+                  {amount(result.values[active])}
+                </span>
+              </span>
+            ) : null}
             {notes[active] ? (
-              <span className="text-xs text-muted-foreground">{notes[active]}</span>
+              <span className="text-xs whitespace-pre-line text-muted-foreground">{notes[active]}</span>
             ) : null}
           </div>
         ) : null}
@@ -349,7 +406,7 @@ export function PeriodChart({
       {/* Reads the point out when it was reached with the keyboard. */}
       <span className="sr-only" aria-live="polite">
         {byKeyboard && active !== null
-          ? `${points[active].name}: ${series
+          ? `${points[active].name}: ${[...series, ...(result ? [result] : [])]
               .map((s) => `${s.label} ${s.values[active] === null ? "none" : amount(s.values[active])}`)
               .join(", ")}. ${notes[active]}`
           : ""}

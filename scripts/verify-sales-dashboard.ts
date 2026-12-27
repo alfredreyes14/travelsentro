@@ -7,7 +7,18 @@
 import assert from "node:assert/strict";
 import { mock } from "node:test";
 
-import { bucketLabels, compactPeso, dateSpan, lineSegments, niceScale, profitPoint } from "../lib/dashboard/chart";
+import {
+  bucketLabels,
+  compactPeso,
+  countedSales,
+  dateSpan,
+  niceScale,
+  profitLabel,
+  profitPoint,
+  runningProfit,
+  stackLabels,
+  subtractPesos,
+} from "../lib/dashboard/chart";
 import { SERVICE_LABELS, toServiceTitle } from "../lib/crm/services";
 import { resolveRange, trendBucket } from "../lib/dashboard/range";
 
@@ -113,10 +124,12 @@ const checks: Array<[string, () => void]> = [
     },
   ],
   [
-    "the profit line breaks at months with nothing to show",
+    "profit labels that would touch move up; the others stay put",
     () => {
-      assert.deepEqual(lineSegments([5, null, -1, 0, null, null]), [[[0, 5]], [[2, -1], [3, 0]]]);
-      assert.deepEqual(lineSegments([null, null]), []);
+      const at = (x: number, y: number) => ({ x, y, width: 50 });
+      assert.deepEqual(stackLabels([at(0, 100), at(28, 95), at(56, 95), at(200, 100)], 14), [100, 86, 72, 100]);
+      assert.deepEqual(stackLabels([at(0, 100), at(28, 60)], 14), [100, 60]);
+      assert.deepEqual(stackLabels([at(0, 100.1), at(28, 86.1), at(10, 100.1)], 14).map(Math.round), [100, 86, 72]);
     },
   ],
   [
@@ -142,13 +155,49 @@ const checks: Array<[string, () => void]> = [
     },
   ],
   [
-    "no sales is a profit of 0; unknown profit and future dates stay empty",
+    "profit is after business costs; no costs is 0; empty future dates stay empty",
     () => {
-      const row = { future: false, bookings: 0, withCost: 0, profit: 0 };
+      const row = { future: false, bookings: 0, profit: 0, businessCosts: 0 };
       assert.equal(profitPoint(row), 0);
-      assert.equal(profitPoint({ ...row, bookings: 2 }), null);
+      assert.equal(profitPoint({ ...row, bookings: 2 }), 0);
       assert.equal(profitPoint({ ...row, future: true }), null);
-      assert.equal(profitPoint({ ...row, bookings: 2, withCost: 1, profit: -50 }), -50);
+      assert.equal(profitPoint({ ...row, future: true, businessCosts: 500 }), -500);
+      assert.equal(profitPoint({ ...row, bookings: 2, profit: 5000, businessCosts: 1200 }), 3800);
+      assert.equal(profitPoint({ ...row, bookings: 2, profit: 5000 }), 5000);
+      assert.equal(profitPoint({ ...row, businessCosts: null }), null);
+      assert.equal(subtractPesos(0.3, 0.1), 0.2);
+    },
+  ],
+  [
+    "profit above the bars shows its sign, to one decimal",
+    () => {
+      assert.deepEqual([27500, -7500, 0, 900, 1234567, -2000.5].map(profitLabel), [
+        "+₱27.5K", "-₱7.5K", "₱0", "+₱900", "+₱1.2M", "-₱2K",
+      ]);
+    },
+  ],
+  [
+    "running profit ends on the range's profit, and skips empty future dates",
+    () => {
+      const row = { future: false, bookings: 0, profit: 0, businessCosts: 0 };
+      assert.deepEqual(
+        runningProfit([
+          { ...row, businessCosts: 15000 },
+          row,
+          { ...row, bookings: 1, profit: 20000.1 },
+          { ...row, businessCosts: 12500.3 },
+          { ...row, future: true },
+          { ...row, future: true, businessCosts: 100 },
+        ]),
+        [-15000, -15000, 5000.1, -7500.2, null, -7600.2]
+      );
+    },
+  ],
+  [
+    "sales without costs entered are split from the counted ones",
+    () => {
+      assert.deepEqual(countedSales({ netSales: 29000, costs: 15000, profit: 5000 }), { counted: 20000, leftOut: 9000 });
+      assert.deepEqual(countedSales({ netSales: 9000, costs: 0, profit: 0 }), { counted: 0, leftOut: 9000 });
     },
   ],
 ];

@@ -20,10 +20,12 @@ import {
   TicketIcon,
   UsersIcon,
   VariableIcon,
+  WalletIcon,
   type LucideIcon,
 } from "lucide-react";
 
 import { can, isAdmin, type PermissionSubject } from "@/lib/auth/permissions";
+import { BUSINESS_COSTS_PATH } from "@/lib/business-costs/schema";
 import { TAXES_AND_FEES_PATH, USD_CONVERSION_PATH } from "@/lib/variables/paths";
 
 /** The signed-in account; each link shows when it may read that module. */
@@ -60,6 +62,7 @@ export const ADMIN_NAV: NavSection[] = [
   {
     entries: [
       { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboardIcon, show: (p) => isAdmin(p) },
+      { href: BUSINESS_COSTS_PATH, label: "Business Costs", icon: WalletIcon, show: (p) => isAdmin(p) },
       {
         id: "sales",
         label: "Sales",

@@ -7,12 +7,15 @@ import { dateSpan } from "@/lib/dashboard/chart";
 import { RANGE_PRESETS, resolveRange, trendBucket } from "@/lib/dashboard/range";
 import {
   LEAD_SOURCE_LABELS,
+  loadBusinessCosts,
   loadGapSales,
   loadLeadsTrend,
   loadSalesSummary,
   loadSalesTrend,
   topPackages,
 } from "@/lib/dashboard/data";
+import { subtractPesos } from "@/lib/dashboard/chart";
+import { BUSINESS_COSTS_PATH } from "@/lib/business-costs/schema";
 import { SERVICE_LABELS, toServiceKeys, toServiceTitle } from "@/lib/crm/services";
 import { formatPeso } from "@/lib/soa/totals";
 import { PageHeader } from "@/components/admin/page-header";
@@ -45,6 +48,10 @@ const serviceLabel = (key: string) =>
     ? "Not set"
     : SERVICE_LABELS[toServiceKeys([key])[0] ?? "other"];
 
+/** Null when the costs couldn't load. */
+const sumCosts = (costs: Map<string, number> | null) =>
+  costs && [...costs.values()].reduce((sum, c) => sum + Math.round(c * 100), 0) / 100;
+
 const bookingsLabel = (count: number) => `${count} booking${count === 1 ? "" : "s"}`;
 
 /**
@@ -67,12 +74,14 @@ export default async function SalesDashboardPage({
   const rangeKey = `${range.from}:${range.to}`;
 
   const supabase = await createClient();
-  const [current, previous, trend, leads, gapSales] = await Promise.all([
+  const [current, previous, trend, leads, gapSales, costsByMonth, previousCostsByMonth] = await Promise.all([
     loadSalesSummary(supabase, range.from, range.to),
     loadSalesSummary(supabase, range.previous.from, range.previous.to),
     loadSalesTrend(supabase, range.from, range.to, bucket),
     loadLeadsTrend(supabase, range.from, range.to, bucket),
     loadGapSales(supabase, range.from, range.to),
+    loadBusinessCosts(supabase, range.from, range.to, "month"),
+    loadBusinessCosts(supabase, range.previous.from, range.previous.to, "month"),
   ]);
 
   const header = (
@@ -105,9 +114,12 @@ export default async function SalesDashboardPage({
     netSales: current.by_source.find((row) => row.key === key)?.net_sales ?? 0,
   }));
   // Same SOAs on both sides: the period's confirmed SOAs with costs entered.
+  const businessCosts = sumCosts(costsByMonth);
+  const previousCosts = sumCosts(previousCostsByMonth);
+  const profit = subtractPesos(s.profit, businessCosts ?? 0);
   const margin =
     s.net_sales_with_cost > 0
-      ? `${pct(s.profit, s.net_sales_with_cost)} margin ${range.phrase}`
+      ? `${pct(profit, s.net_sales_with_cost)} margin ${range.phrase}`
       : null;
   // Owed on the period's sales. Without the trend, only the all-dates total is known.
   const allOwed = current.receivables;
@@ -185,13 +197,35 @@ export default async function SalesDashboardPage({
         />
         <KpiTile
           label={`Profit ${range.phrase}`}
-          value={s.profit}
-          previous={prev && prev.with_cost > 0 ? prev.profit : undefined}
+          value={profit}
+          previous={
+            prev &&
+            businessCosts !== null &&
+            previousCosts !== null &&
+            (prev.with_cost > 0 || previousCosts > 0)
+              ? subtractPesos(prev.profit, previousCosts)
+              : undefined
+          }
           previousDates={previousDates}
           note={
-            s.with_cost === 0
-              ? "No costs entered yet for these sales"
-              : `${margin ? `${margin} · ` : ""}from ${s.with_cost} of ${s.bookings} sales with costs entered`
+            <>
+              {businessCosts === null ? (
+                "Business costs couldn't load, so they aren't taken off"
+              ) : (
+                <>
+                  {formatPeso(s.profit)} from sales less {formatPeso(businessCosts)}{" "}
+                  <Link
+                    href={BUSINESS_COSTS_PATH}
+                    className="text-primary underline-offset-4 hover:underline"
+                  >
+                    business costs
+                  </Link>
+                </>
+              )}
+              {s.bookings > 0
+                ? ` · ${margin ? `${margin} · ` : ""}from ${s.with_cost} of ${s.bookings} sales with costs entered`
+                : null}
+            </>
           }
         />
         <KpiTile
@@ -211,7 +245,7 @@ export default async function SalesDashboardPage({
 
       <DashCard
         title={`Profit ${range.phrase}`}
-        description={`Per ${bucket}. Net sales less costs, on confirmed SOAs with costs entered. No sales shows as ₱0; sales without any costs entered leave a gap.`}
+        description={`Sales less costs. The number above each ${bucket} is what's left: green is a profit, red is a loss.`}
       >
         <ProfitChart key={rangeKey} rows={trend} bucket={bucket} phrase={range.phrase} />
       </DashCard>
@@ -224,7 +258,7 @@ export default async function SalesDashboardPage({
       </DashCard>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <DashCard title="By service" description="Net sales; profit where costs are entered.">
+        <DashCard title="By service" description="Net sales; profit where costs are entered, before business costs.">
           <BreakdownList
             empty="No confirmed sales in this period."
             rows={current.by_service.map((row) => ({

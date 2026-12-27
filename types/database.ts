@@ -71,6 +71,54 @@ export type Database = {
         };
         Relationships: [];
       };
+      business_costs: {
+        Row: {
+          amount: number;
+          cost_date: string;
+          created_at: string;
+          created_by: string | null;
+          description: string;
+          id: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          amount: number;
+          cost_date: string;
+          created_at?: string;
+          created_by?: string | null;
+          description: string;
+          id?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          amount?: number;
+          cost_date?: string;
+          created_at?: string;
+          created_by?: string | null;
+          description?: string;
+          id?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "business_costs_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "business_costs_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       contact_documents: {
         Row: {
           contact_id: string;
@@ -2282,6 +2330,10 @@ export type Database = {
     Functions: {
       add_lead_from_chat: { Args: { p_psid: string }; Returns: string | null };
       apply_inbox_stage: { Args: { p_psid: string; p_stage: string }; Returns: string | null };
+      business_costs_by_range: {
+        Args: { p_bucket: string; p_from: string; p_to: string };
+        Returns: { bucket_start: string; total: number }[];
+      };
       check_inquiry_rate_limit: {
         Args: { p_limit: number; p_request_id: string; p_visitor_hash: string; p_window_seconds: number };
         Returns: boolean;
