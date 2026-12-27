@@ -167,7 +167,7 @@ export function SoaLinkList({
   );
 }
 
-/** Links to the SOAs behind a "Data to fix" line. */
+/** Links to SOAs that need fixing. */
 export function GapSaleLinks({ sales }: { sales: GapSale[] }) {
   if (sales.length === 0) return null;
   return (

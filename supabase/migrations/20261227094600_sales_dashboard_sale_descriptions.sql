@@ -1,12 +1,12 @@
 -- Sales dashboard: name a sale without a package by its SOA description.
 --
--- sales_dashboard(), unchanged from 20261227081816 except by_package:
---   * a sale is named by its package, else its SOA description, else its
---     service. A description that only says "Tour package" counts as blank,
---   * kind is 'item' (label is the package name or description) or 'service'
---     (label is the service key, 'unspecified' when not set),
---   * items with the same name, ignoring upper/lower case, are one row, so a
---     description that repeats a package name counts with that package.
+-- sales_dashboard(), unchanged from 20261227081816 except:
+--   * by_package: a sale is named by its package, else its SOA description
+--     (kind is always 'item'). Same names, ignoring upper/lower case, are one
+--     row, so a description that repeats a package name counts with it,
+--   * undescribed (new): the sales with neither, which by_package leaves out:
+--     how many, their net sales, and up to 20 of them to link to. A
+--     description that only says "Tour package" counts as blank.
 
 create or replace function public.sales_dashboard(p_from date, p_to date)
 returns jsonb
@@ -44,6 +44,21 @@ begin
   ),
   in_range as (
     select * from sales where issue_date between p_from and p_to
+  ),
+  -- What each sale was for: its package, else its SOA description. Null when
+  -- it has neither. "Tour package" is what the SOA form fills in when a quote
+  -- has no title, so it counts as blank.
+  named as (
+    select r.id, r.soa_no, r.bill_to_name, r.pax, r.net_amount,
+           coalesce(
+             pk.name,
+             nullif(case
+               when lower(btrim(r.description)) = 'tour package' then ''
+               else regexp_replace(btrim(r.description), '\s+', ' ', 'g')
+             end, '')
+           ) as item
+    from in_range r
+    left join packages pk on pk.id = r.package_id
   ),
   paid as (
     select s.status, r.amount
@@ -123,35 +138,34 @@ begin
     'by_package', coalesce((
       select jsonb_agg(row_to_json(t) order by t.net_sales desc)
       from (
-        select n.kind,
-               min(n.label) as label,
+        select 'item' as kind,
+               min(item) as label,
                count(*) as bookings,
-               coalesce(sum(n.pax), 0) as pax,
-               sum(n.net_amount) as net_sales
-        from (
-          select case when d.item is null then 'service' else 'item' end as kind,
-                 coalesce(d.item, r.service_type, 'unspecified') as label,
-                 r.pax,
-                 r.net_amount
-          from in_range r
-          left join packages pk on pk.id = r.package_id
-          -- "Tour package" is what the SOA form fills in when a quote has no
-          -- title; it says no more than the service does.
-          cross join lateral (
-            select coalesce(
-              pk.name,
-              nullif(case
-                when lower(btrim(r.description)) = 'tour package' then ''
-                else regexp_replace(btrim(r.description), '\s+', ' ', 'g')
-              end, '')
-            ) as item
-          ) d
-        ) n
-        group by n.kind, lower(n.label)
-        order by sum(n.net_amount) desc
+               coalesce(sum(pax), 0) as pax,
+               sum(net_amount) as net_sales
+        from named
+        where item is not null
+        group by lower(item)
+        order by sum(net_amount) desc
         limit 10
       ) t
     ), '[]'::jsonb),
+    'undescribed', jsonb_build_object(
+      'count', (select count(*) from named where item is null),
+      'net_sales', (select coalesce(sum(net_amount), 0) from named where item is null),
+      'sales', coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'id', t.id, 'soa_no', t.soa_no, 'bill_to_name', t.bill_to_name
+        ) order by t.net_amount desc, t.soa_no)
+        from (
+          select id, soa_no, bill_to_name, net_amount
+          from named
+          where item is null
+          order by net_amount desc, soa_no
+          limit 20
+        ) t
+      ), '[]'::jsonb)
+    ),
     'by_staff', coalesce((
       select jsonb_agg(row_to_json(t) order by t.net_sales desc)
       from (

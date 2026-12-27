@@ -41,10 +41,6 @@ const serviceLabel = (key: string) =>
     ? "Not set"
     : SERVICE_LABELS[toServiceKeys([key])[0] ?? "other"];
 
-/** A sale with no package and no description, so only its service is known. */
-const undescribedLabel = (key: string) =>
-  key === "unspecified" ? "No description" : `${serviceLabel(key)} (no description)`;
-
 /**
  * Sales dashboard. Admins only: the page checks, and the report functions
  * (sales_dashboard / sales_trend) refuse anyone else on their own.
@@ -95,6 +91,7 @@ export default async function SalesDashboardPage({
       : null;
   const cancelledPaid = current.collected.cancelled;
   const gaps = current.gaps;
+  const undescribed = current.undescribed;
   const hasGaps =
     gaps.confirmed_leads_without_sale_count > 0 ||
     gaps.missing_service > 0 ||
@@ -216,14 +213,29 @@ export default async function SalesDashboardPage({
           description="Top 10 by net sales. Named by package, or by the SOA's description if it has no package."
         >
           <BreakdownList
-            empty="No confirmed sales in this period."
+            empty={
+              undescribed && undescribed.count > 0
+                ? "No sales with a package or description in this period."
+                : "No confirmed sales in this period."
+            }
             rows={current.by_package.map((row) => ({
               key: `${row.kind ?? "item"}:${row.label}`,
-              label: row.kind === "service" ? undescribedLabel(row.label) : row.label,
+              label: row.kind === "service" ? serviceLabel(row.label) : row.label,
               value: row.net_sales,
               detail: `${row.bookings} booking${row.bookings === 1 ? "" : "s"}`,
             }))}
           />
+          {undescribed && undescribed.count > 0 ? (
+            <div className="flex flex-col gap-1 border-t pt-4 text-sm">
+              <span>
+                <span className="font-semibold">{undescribed.count}</span> sale
+                {undescribed.count === 1 ? "" : "s"} ({formatPeso(undescribed.net_sales)}) not shown
+                above: no package or description. Open the SOA
+                to add a description.
+              </span>
+              <GapSaleLinks sales={undescribed.sales} />
+            </div>
+          ) : null}
         </DashCard>
 
         <DashCard title="By staff" description="Who created the SOA.">

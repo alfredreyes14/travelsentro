@@ -34,9 +34,9 @@ export type SalesSummary = {
   by_client_type: Array<{ key: string; bookings: number; net_sales: number }>;
   /**
    * kind 'item': label is the package name, or the SOA's description when it
-   * has no package. kind 'service': a sale with neither, label is its service
-   * key. 'package' or no kind: the database doesn't have the newer function
-   * yet, and label is ready to show.
+   * has no package. Any other kind means the database doesn't have the newer
+   * function yet: 'service' has a service key as its label, the rest are
+   * ready to show.
    */
   by_package: Array<{
     kind?: "item" | "package" | "service";
@@ -45,6 +45,11 @@ export type SalesSummary = {
     pax: number;
     net_sales: number;
   }>;
+  /**
+   * Sales with no package and no description, left out of by_package. sales
+   * lists up to 20. Missing when the database doesn't have the newer function.
+   */
+  undescribed?: { count: number; net_sales: number; sales: GapSale[] };
   by_staff: Array<{ label: string; bookings: number; net_sales: number }>;
   by_source: Array<{ key: string; bookings: number; net_sales: number }>;
   lead_conversion: Array<{ key: string; leads: number; converted: number }>;
@@ -103,7 +108,7 @@ export async function loadSalesSummary(
   return data as unknown as SalesSummary;
 }
 
-/** An SOA behind a "Data to fix" line. */
+/** An SOA the dashboard links to so it can be fixed. */
 export type GapSale = { id: string; soa_no: string; bill_to_name: string };
 
 export type GapSales = {
