@@ -221,7 +221,7 @@ export default async function SalesDashboardPage({
               key: `${row.kind ?? "item"}:${row.label}`,
               label: row.kind === "service" ? undescribedLabel(row.label) : row.label,
               value: row.net_sales,
-              detail: `${row.bookings} booking${row.bookings === 1 ? "" : "s"}${row.pax > 0 ? ` · ${row.pax} pax` : ""}`,
+              detail: `${row.bookings} booking${row.bookings === 1 ? "" : "s"}`,
             }))}
           />
         </DashCard>
