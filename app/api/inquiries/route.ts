@@ -99,7 +99,7 @@ export async function POST(request: Request) {
         const result = await resend.emails.send({
           from: FROM_EMAIL,
           to: parsed.data.email,
-          subject: "We got your inquiry!",
+          subject: "We've received your inquiry",
           react: createElement(AutoReplyEmail, {
             name: parsed.data.name,
             packageName: parsed.data.packageName,

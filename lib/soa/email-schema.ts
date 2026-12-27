@@ -8,12 +8,19 @@ export const soaEmailSchema = z.object({
 
 export type SoaEmailValues = z.infer<typeof soaEmailSchema>;
 
-/** The send dialog's starting text. */
+/** How to reach us: closes every default document email (SOA, receipt, voucher). */
+export const CONTACT_US_LINE =
+  "If you have any questions, simply reply to this email or message us on WhatsApp or Facebook.";
+
+/**
+ * The send dialog's starting text. SoaEmail adds "Hi {name}," and the
+ * sign-off around it.
+ */
 export function defaultSoaEmail(soa: { soaNo: string; originalNo: string | null }) {
   const number = soa.originalNo ?? soa.soaNo;
   return {
     subject: `Statement of Account ${number} – TravelSentro`,
-    message: `Please find attached your Statement of Account (${number}).\n\nIf you have any questions, just reply to this email or message us on WhatsApp or Facebook.\n\nThank you!`,
+    message: `Your Statement of Account (${number}) is attached to this email. Please take a moment to review it.\n\n${CONTACT_US_LINE}\n\nThank you!`,
   };
 }
 
@@ -27,5 +34,5 @@ export type ReceiptEmailValues = z.infer<typeof receiptEmailSchema>;
 
 /** The receipt dialog's starting text. "PHP" matches the PDF. */
 export function defaultReceiptMessage(amountLabel: string): string {
-  return `Thank you for your payment of ${amountLabel}. Please find attached your Acknowledgement Receipt.\n\nIf you have any questions, just reply to this email or message us on WhatsApp or Facebook.`;
+  return `Thank you for your payment of ${amountLabel}. Your Acknowledgement Receipt is attached to this email for your records.\n\n${CONTACT_US_LINE}`;
 }

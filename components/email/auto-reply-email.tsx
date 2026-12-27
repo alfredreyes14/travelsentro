@@ -21,8 +21,7 @@ export function AutoReplyEmail({
     <Html>
       <Head />
       <Preview>
-        Thanks for reaching out to TravelSentro -- we&apos;ll be in touch
-        soon.
+        Thank you for contacting TravelSentro. We&apos;ll be in touch soon.
       </Preview>
       <Body style={{ backgroundColor: "#FAF7F2", fontFamily: "sans-serif" }}>
         <Container
@@ -33,15 +32,15 @@ export function AutoReplyEmail({
           }}
         >
           <Heading style={{ color: "#021F4A", fontSize: "24px" }}>
-            Thanks, {name}!
+            Hi {name},
           </Heading>
           <Text style={{ color: "#021F4A", fontSize: "16px" }}>
-            We&apos;ve received your inquiry
-            {packageName ? ` about ${packageName}` : ""} and a member of our
-            team will follow up with you soon.
+            Thank you for contacting TravelSentro. We&apos;ve received your
+            inquiry{packageName ? ` about ${packageName}` : ""}, and a member of
+            our team will follow up with you soon.
           </Text>
           <Text style={{ color: "#021F4A", fontSize: "16px" }}>
-            Want a faster reply? Message us directly on{" "}
+            If you&apos;d like a faster reply, message us on{" "}
             <a href={whatsappLink} style={{ color: "#F49314" }}>
               WhatsApp
             </a>{" "}
@@ -51,6 +50,7 @@ export function AutoReplyEmail({
             </a>
             .
           </Text>
+          <Text style={{ color: "#6B7280", fontSize: "14px" }}>The TravelSentro Team</Text>
         </Container>
       </Body>
     </Html>
