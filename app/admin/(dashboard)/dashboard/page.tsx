@@ -9,6 +9,7 @@ import {
   loadGapSales,
   loadSalesSummary,
   loadSalesTrend,
+  topPackages,
 } from "@/lib/dashboard/data";
 import { SERVICE_LABELS, toServiceKeys } from "@/lib/crm/services";
 import { CLIENT_TYPE_LABELS, toClientType } from "@/lib/crm/stage";
@@ -28,6 +29,7 @@ import {
 import { SendReminderButton } from "@/components/admin/payment-reminders/send-reminder-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export const metadata: Metadata = {
   title: "Sales Dashboard | TravelSentro Admin",
@@ -40,6 +42,8 @@ const serviceLabel = (key: string) =>
   key === "unspecified"
     ? "Not set"
     : SERVICE_LABELS[toServiceKeys([key])[0] ?? "other"];
+
+const bookingsLabel = (count: number) => `${count} booking${count === 1 ? "" : "s"}`;
 
 /**
  * Sales dashboard. Admins only: the page checks, and the report functions
@@ -210,21 +214,40 @@ export default async function SalesDashboardPage({
 
         <DashCard
           title="What was sold"
-          description="Top 10 by net sales. Named by package, or by the SOA's description if it has no package."
+          description="Top 10. Named by package, or by the SOA's description if it has no package."
         >
-          <BreakdownList
-            empty={
-              undescribed && undescribed.count > 0
-                ? "No sales with a package or description in this period."
-                : "No confirmed sales in this period."
-            }
-            rows={current.by_package.map((row) => ({
-              key: `${row.kind ?? "item"}:${row.label}`,
-              label: row.kind === "service" ? serviceLabel(row.label) : row.label,
-              value: row.net_sales,
-              detail: `${row.bookings} booking${row.bookings === 1 ? "" : "s"}`,
-            }))}
-          />
+          <Tabs defaultValue="net_sales" className="gap-4">
+            <TabsList aria-label="Rank by">
+              <TabsTrigger value="net_sales" className="px-3">
+                Amount
+              </TabsTrigger>
+              <TabsTrigger value="bookings" className="px-3">
+                Bookings
+              </TabsTrigger>
+            </TabsList>
+            {(["net_sales", "bookings"] as const).map((by) => (
+              <TabsContent key={by} value={by}>
+                <BreakdownList
+                  empty={
+                    undescribed && undescribed.count > 0
+                      ? "No sales with a package or description in this period."
+                      : "No confirmed sales in this period."
+                  }
+                  rows={topPackages(current.by_package, by).map((row) => {
+                    const amount = formatPeso(row.net_sales);
+                    const bookings = bookingsLabel(row.bookings);
+                    return {
+                      key: `${row.kind ?? "item"}:${row.label}`,
+                      label: row.kind === "service" ? serviceLabel(row.label) : row.label,
+                      value: row[by],
+                      valueLabel: by === "bookings" ? bookings : amount,
+                      detail: by === "bookings" ? amount : bookings,
+                    };
+                  })}
+                />
+              </TabsContent>
+            ))}
+          </Tabs>
           {undescribed && undescribed.count > 0 ? (
             <div className="flex flex-col gap-1 border-t pt-4 text-sm">
               <span>

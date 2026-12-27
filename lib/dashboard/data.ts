@@ -36,7 +36,8 @@ export type SalesSummary = {
    * kind 'item': label is the package name, or the SOA's description when it
    * has no package. Any other kind means the database doesn't have the newer
    * function yet: 'service' has a service key as its label, the rest are
-   * ready to show.
+   * ready to show. Holds the top 10 by net sales and the top 10 by bookings
+   * together, so sort and cut it to 10 with topPackages().
    */
   by_package: Array<{
     kind?: "item" | "package" | "service";
@@ -92,6 +93,12 @@ export type TrendRow = {
   profit: number;
   collected: number;
 };
+
+/** The top 10 of by_package by one measure; the other one breaks ties. */
+export function topPackages(rows: SalesSummary["by_package"], by: "net_sales" | "bookings") {
+  const other = by === "net_sales" ? "bookings" : "net_sales";
+  return [...rows].sort((a, b) => b[by] - a[by] || b[other] - a[other]).slice(0, 10);
+}
 
 /** Admin-only (the function itself checks). Null when it fails. */
 export async function loadSalesSummary(

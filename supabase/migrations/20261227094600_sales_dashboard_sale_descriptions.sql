@@ -3,7 +3,9 @@
 -- sales_dashboard(), unchanged from 20261227081816 except:
 --   * by_package: a sale is named by its package, else its SOA description
 --     (kind is always 'item'). Same names, ignoring upper/lower case, are one
---     row, so a description that repeats a package name counts with it,
+--     row, so a description that repeats a package name counts with it.
+--     Returns the top 10 by net sales and the top 10 by bookings together
+--     (up to 20 rows), each row with its place in both,
 --   * undescribed (new): the sales with neither, which by_package leaves out:
 --     how many, their net sales, and up to 20 of them to link to. A
 --     description that only says "Tour package" counts as blank.
@@ -142,13 +144,14 @@ begin
                min(item) as label,
                count(*) as bookings,
                coalesce(sum(pax), 0) as pax,
-               sum(net_amount) as net_sales
+               sum(net_amount) as net_sales,
+               row_number() over (order by sum(net_amount) desc, count(*) desc, lower(item)) as amount_rank,
+               row_number() over (order by count(*) desc, sum(net_amount) desc, lower(item)) as bookings_rank
         from named
         where item is not null
         group by lower(item)
-        order by sum(net_amount) desc
-        limit 10
       ) t
+      where t.amount_rank <= 10 or t.bookings_rank <= 10
     ), '[]'::jsonb),
     'undescribed', jsonb_build_object(
       'count', (select count(*) from named where item is null),
