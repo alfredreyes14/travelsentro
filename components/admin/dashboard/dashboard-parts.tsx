@@ -41,12 +41,15 @@ export function KpiTile({
   label,
   value,
   previous,
+  previousDates,
   note,
 }: {
   label: string;
   value: number;
   /** Same figure for the previous period; omit to skip the comparison. */
   previous?: number;
+  /** The dates `previous` covers: "Nov 1 – 10, 2026". */
+  previousDates?: string;
   note?: React.ReactNode;
 }) {
   const change = previous === undefined ? null : changePercent(value, previous);
@@ -59,7 +62,7 @@ export function KpiTile({
       {previous !== undefined ? (
         <span className="flex items-center gap-1 text-sm text-muted-foreground">
           {change === null ? (
-            <>No sales to compare in the previous period</>
+            <>Nothing to compare with in {previousDates}</>
           ) : (
             <>
               {change >= 0 ? (
@@ -67,7 +70,7 @@ export function KpiTile({
               ) : (
                 <ArrowDownRightIcon className="size-4" aria-hidden />
               )}
-              {change >= 0 ? "Up" : "Down"} {Math.abs(change)}% vs previous period (
+              {change >= 0 ? "Up" : "Down"} {Math.abs(change)}% vs {previousDates} (
               {formatPeso(previous)})
             </>
           )}

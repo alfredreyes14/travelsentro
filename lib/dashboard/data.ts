@@ -170,6 +170,28 @@ export async function loadGapSales(
   return { missingCost: rows(cost), missingService: rows(service), staleIssued: rows(stale) };
 }
 
+/** New leads by the first day of each TrendRow (its `start`). */
+export type LeadsTrend = Record<string, number>;
+
+/** New leads for the same days, weeks or months as loadSalesTrend(). Null when it fails. */
+export async function loadLeadsTrend(
+  supabase: SupabaseClient<Database>,
+  from: string,
+  to: string,
+  bucket: TrendBucket
+): Promise<LeadsTrend | null> {
+  const { data, error } = await supabase.rpc("leads_trend_by_range", {
+    p_from: from,
+    p_to: to,
+    p_bucket: bucket,
+  });
+  if (error || !data) {
+    logError("leads_trend_by_range failed", error);
+    return null;
+  }
+  return Object.fromEntries(data.map((row) => [row.bucket_start, Number(row.leads)]));
+}
+
 /** The range split into days, weeks or months. Null when it fails. */
 export async function loadSalesTrend(
   supabase: SupabaseClient<Database>,
